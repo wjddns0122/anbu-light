@@ -1,6 +1,6 @@
 # 디자인·프론트 (김용현, 조성은)
 
-| 만드는 것 | 기술 | 폴더 | 담당 (안, PRD 6.4) |
+| 만드는 것 | 기술 | 폴더 | 담당 (PRD 6.4) |
 |---|---|---|---|
 | 보호자 앱 | **Flutter**, 시범 운영은 **Android만** (APK 직접 설치), 푸시는 Firebase(FCM) | `software/frontend/app/` | 조성은 |
 | 기관 대시보드 | **React 웹** (Vite 또는 Next.js, 담당이 정함) | `software/frontend/dashboard/` | 김용현 |
