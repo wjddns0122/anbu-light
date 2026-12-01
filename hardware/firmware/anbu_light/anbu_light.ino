@@ -1,0 +1,415 @@
+// 제로 조작 안부등 펌웨어 (1대 단독 시험용). 배선은 hardware/배선.md를 따른다.
+//
+// !! 원본 기록 전송(uplink.h)만 있고 알림 서버는 아직 없다. "알림을 보냈어요" 음성이 나와도 실제로는 아무에게도 전달되지 않는다.
+// !! 시범 운영 전에는 서버 성공 응답을 받은 뒤에만 이 음성이 나오도록 바꾼다.
+//
+// 링 표시
+//   파랑(약)      PIR 예열
+//   초록(약)      정상. 야간에는 꺼짐
+//   초록(밝게)    버튼 확인 직후
+//   노랑          무동작 확인 요청, 고온·저온
+//   빨강          무응답 또는 비상 (알림 상태)
+//   (연결 끊김 표시는 서버 연동 때 추가)
+//
+// 버튼: 짧게 = "괜찮아요", 3초 길게 = 비상. 비상은 기기에서 취소할 수 없다.
+//
+// 시리얼 출력 (115200): event=<이름> ... uptime_s=..
+// 시리얼 시험 명령 (TEST_MODE일 때만, 한 글자)
+//   i 무동작 확인 바로 시작   h 더움 흉내   c 추움 흉내   x 흉내 해제
+//   n 야간 전환               r 보호자 확인(알림 종료)    s 현재 상태
+#include <ESP_I2S.h>
+#include <Wire.h>
+#include "uplink.h"
+#include "voice.h"
+
+// 시험할 때 true: 대기 시간이 몇 초로 줄고 시험 명령을 받는다.
+const bool TEST_MODE = true;
+
+const int PIN_PIR = 27;
+const int PIN_BUTTON = 32;
+const int PIN_SDA = 21;
+const int PIN_SCL = 22;
+const int PIN_RING = 18;
+const int PIN_BCLK = 26;
+const int PIN_LRC = 25;
+const int PIN_DIN = 33;
+
+// 판정값은 설계 초안(software/설계.md)의 임시값이다. 인터뷰와 시범 운영으로 바꾼다.
+const uint32_t IDLE_LIMIT_MS = TEST_MODE ? 30000UL : 8UL * 3600 * 1000;
+const uint32_t ASK_INTERVAL_MS = TEST_MODE ? 15000UL : 5UL * 60 * 1000;
+const int ASK_COUNT = 3;  // 마지막 질문 후 한 번 더 기다리고 무응답 처리
+const uint32_t TEMP_HOLD_MS = TEST_MODE ? 10000UL : 30UL * 60 * 1000;
+const float TEMP_HIGH_C = 33.0f;
+const float TEMP_LOW_C = 15.0f;
+const float TEMP_MARGIN_C = 0.5f;  // 경계에서 켜졌다 꺼졌다 하지 않게
+
+const uint32_t PIR_WARMUP_MS = 60000;
+const uint32_t ENV_PERIOD_MS = TEST_MODE ? 5000UL : 60000UL;
+const uint32_t ENV_RECORD_MS = 60000;  // 원본 기록에는 온습도를 1분마다 남긴다
+const uint32_t LONG_PRESS_MS = 3000;
+const uint32_t DEBOUNCE_MS = 30;
+const uint32_t OK_LIGHT_MS = 3000;
+
+const int LED_COUNT = 16;
+const uint8_t BRIGHT = 60;  // 255의 약 24%. 30%(76)를 넘기지 않는다.
+const uint8_t DIM = 10;
+const int SAMPLE_RATE = 16000;  // voice.h와 같아야 한다
+const int VOICE_PEAK = 6000;    // 최대 32767. 사인파 8000에서는 소리가 깨졌다.
+
+enum State { NORMAL, CHECKING, ALERT_NO_RESPONSE, ALERT_EMERGENCY };
+enum TempState { TEMP_OK, TEMP_HOT, TEMP_COLD };
+
+rmt_data_t symbols[LED_COUNT * 24];
+I2SClass i2s;
+bool ringReady = false;
+bool audioReady = false;
+uint8_t shtAddress = 0;
+
+State state = NORMAL;
+TempState tempState = TEMP_OK;
+TempState tempPending = TEMP_OK;
+uint32_t tempPendingAt = 0;
+float simulatedTemp = NAN;
+
+bool pirReady = false;
+bool night = false;  // 시험 모드에서는 명령으로만 바꾼다
+int motionState = LOW;
+uint32_t lastActivityAt = 0;
+uint32_t askAt = 0;
+int asked = 0;
+uint32_t okLightUntil = 0;
+
+const int16_t *voiceData = nullptr;
+size_t voiceLeft = 0;
+size_t tailLeft = 0;  // 음성 뒤 무음. 출력 버퍼에 남은 소리를 비운다.
+
+void logEvent(const char *name, int value = 0) {
+  uplinkPush(REC_EVENT, value, name);
+  Serial.printf("event=%s uptime_s=%lu\n", name, (unsigned long)(millis() / 1000));
+}
+
+// ---- LED 링 (SKC6812, GRB 24비트) ----
+void ringFill(uint8_t r, uint8_t g, uint8_t b) {
+  if (!ringReady) return;
+  uint32_t grb = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
+  int n = 0;
+  for (int i = 0; i < LED_COUNT; i++) {
+    for (int bit = 23; bit >= 0; bit--) {
+      bool one = grb & (1UL << bit);
+      symbols[n].level0 = 1;
+      symbols[n].duration0 = one ? 7 : 3;  // 1칸 = 0.1us
+      symbols[n].level1 = 0;
+      symbols[n].duration1 = one ? 6 : 9;
+      n++;
+    }
+  }
+  rmtWrite(PIN_RING, symbols, n, RMT_WAIT_FOR_EVER);
+  delayMicroseconds(300);
+}
+
+// 우선순위: 알림 > 확인 요청 > 온도 > 버튼 확인 > 예열 > 정상
+void updateRing() {
+  if (state == ALERT_EMERGENCY || state == ALERT_NO_RESPONSE) ringFill(BRIGHT, 0, 0);
+  else if (state == CHECKING) ringFill(BRIGHT, BRIGHT * 2 / 3, 0);
+  else if (okLightUntil != 0) ringFill(0, BRIGHT, 0);
+  else if (tempState != TEMP_OK) ringFill(BRIGHT, BRIGHT * 2 / 3, 0);
+  else if (!pirReady) ringFill(0, 0, DIM * 2);
+  else if (night) ringFill(0, 0, 0);
+  else ringFill(0, DIM, 0);
+}
+
+// ---- 음성: 조금씩 나눠 보내 버튼이 계속 반응하게 한다 ----
+void say(const int16_t *data, size_t length) {
+  voiceData = data;
+  voiceLeft = length;
+  tailLeft = SAMPLE_RATE / 5;
+}
+
+void pumpAudio() {
+  if (!audioReady || (voiceLeft == 0 && tailLeft == 0)) return;
+  static int16_t block[256 * 2];
+  int frames = 0;
+  while (frames < 256 && (voiceLeft > 0 || tailLeft > 0)) {
+    int16_t v = 0;
+    if (voiceLeft > 0) {
+      v = (int16_t)((int32_t)*voiceData++ * VOICE_PEAK / 32767);
+      voiceLeft--;
+    } else {
+      tailLeft--;
+    }
+    block[frames * 2] = block[frames * 2 + 1] = v;
+    frames++;
+  }
+  i2s.write((const uint8_t *)block, frames * 4);
+}
+
+// ---- 상태 전환 ----
+void startCheck() {
+  state = CHECKING;
+  asked = 1;
+  askAt = millis();
+  okLightUntil = 0;
+  logEvent("check_started");
+  logEvent("check_ask", 1);
+  say(VOICE_CHECK, VOICE_CHECK_LEN);
+  updateRing();
+}
+
+void updateCheck() {
+  if (state != CHECKING || millis() - askAt < ASK_INTERVAL_MS) return;
+  askAt = millis();
+  if (asked < ASK_COUNT) {
+    logEvent("check_ask", ++asked);
+    say(VOICE_CHECK, VOICE_CHECK_LEN);
+  } else {
+    state = ALERT_NO_RESPONSE;
+    logEvent("check_no_response");
+    say(VOICE_ALERT, VOICE_ALERT_LEN);
+    updateRing();
+  }
+}
+
+void shortPress() {
+  if (state == ALERT_EMERGENCY) {  // 당황해서 다시 눌러 취소되는 일을 막는다
+    logEvent("button_ignored_emergency");
+    say(VOICE_ALERT, VOICE_ALERT_LEN);
+    return;
+  }
+  if (state == CHECKING) logEvent("check_ok");
+  else if (state == ALERT_NO_RESPONSE) logEvent("check_ok_late");
+  else logEvent("button");
+  state = NORMAL;
+  lastActivityAt = millis();
+  okLightUntil = millis() + OK_LIGHT_MS;
+  say(VOICE_OK, VOICE_OK_LEN);
+  updateRing();
+}
+
+void emergency() {
+  state = ALERT_EMERGENCY;
+  okLightUntil = 0;
+  logEvent("emergency");
+  say(VOICE_ALERT, VOICE_ALERT_LEN);
+  updateRing();
+}
+
+// ---- 입력 ----
+void checkButton() {
+  static int stable = HIGH;
+  static int raw = HIGH;
+  static uint32_t changedAt = 0;
+  static uint32_t pressedAt = 0;
+  static bool longDone = false;
+  int now = digitalRead(PIN_BUTTON);
+  if (now != raw) {
+    raw = now;
+    changedAt = millis();
+  }
+  if (raw != stable && millis() - changedAt >= DEBOUNCE_MS) {
+    stable = raw;
+    uplinkPush(REC_BUTTON, stable == LOW ? 1 : 0);
+    if (stable == LOW) {
+      pressedAt = millis();
+      longDone = false;
+    } else if (!longDone) {
+      shortPress();
+    }
+  }
+  if (stable == LOW && !longDone && millis() - pressedAt >= LONG_PRESS_MS) {
+    longDone = true;
+    emergency();
+  }
+}
+
+void checkPir() {
+  if (!pirReady) {
+    if (millis() < PIR_WARMUP_MS) return;
+    pirReady = true;
+    lastActivityAt = millis();
+    logEvent("pir_ready");
+    updateRing();
+  }
+  int now = digitalRead(PIN_PIR);
+  if (now != motionState) {
+    motionState = now;
+    uplinkPush(REC_MOTION, now == HIGH ? 1 : 0);
+    Serial.printf("event=motion state=%d uptime_s=%lu\n", now == HIGH ? 1 : 0, (unsigned long)(millis() / 1000));
+  }
+  if (motionState == HIGH) lastActivityAt = millis();
+}
+
+void checkIdle() {
+  if (!pirReady || night || state != NORMAL) return;
+  if (millis() - lastActivityAt >= IDLE_LIMIT_MS) startCheck();
+}
+
+// ---- 온습도 ----
+uint8_t crc8(const uint8_t *data) {
+  uint8_t crc = 0xFF;
+  for (int i = 0; i < 2; i++) {
+    crc ^= data[i];
+    for (int b = 0; b < 8; b++) crc = (crc & 0x80) ? (crc << 1) ^ 0x31 : crc << 1;
+  }
+  return crc;
+}
+
+bool findSensor() {
+  for (uint8_t a : {0x44, 0x45}) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) {
+      shtAddress = a;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool readSensor(float &temperature, float &humidity) {
+  if (shtAddress == 0 && !findSensor()) return false;
+  Wire.beginTransmission(shtAddress);
+  Wire.write(0x24);
+  Wire.write(0x00);
+  if (Wire.endTransmission() != 0) return false;
+  delay(20);
+  if (Wire.requestFrom(shtAddress, (uint8_t)6) != 6) return false;
+  uint8_t d[6];
+  for (int i = 0; i < 6; i++) d[i] = Wire.read();
+  if (crc8(d) != d[2] || crc8(d + 3) != d[5]) return false;
+  temperature = -45.0f + 175.0f * ((d[0] << 8) | d[1]) / 65535.0f;
+  humidity = 100.0f * ((d[3] << 8) | d[4]) / 65535.0f;
+  return true;
+}
+
+void judgeTemp(float t) {
+  TempState target = tempState;
+  if (t >= TEMP_HIGH_C) target = TEMP_HOT;
+  else if (t <= TEMP_LOW_C) target = TEMP_COLD;
+  else if (t < TEMP_HIGH_C - TEMP_MARGIN_C && t > TEMP_LOW_C + TEMP_MARGIN_C) target = TEMP_OK;
+
+  if (target == tempState) {
+    tempPending = tempState;
+    return;
+  }
+  if (target != tempPending) {
+    tempPending = target;
+    tempPendingAt = millis();
+  }
+  // 위험 온도는 일정 시간 이어져야 알리고, 정상 복귀는 바로 반영한다.
+  if (target != TEMP_OK && millis() - tempPendingAt < TEMP_HOLD_MS) return;
+  tempState = target;
+  if (target == TEMP_HOT) logEvent("temp_high");
+  else if (target == TEMP_COLD) logEvent("temp_low");
+  else logEvent("temp_normal");
+  // 확인 요청이나 알림 중에는 그 음성을 덮지 않는다.
+  if (state == NORMAL) {
+    if (target == TEMP_HOT) say(VOICE_HOT, VOICE_HOT_LEN);
+    if (target == TEMP_COLD) say(VOICE_COLD, VOICE_COLD_LEN);
+  }
+  updateRing();
+}
+
+void checkEnv() {
+  static uint32_t lastAt = 0;
+  if (lastAt != 0 && millis() - lastAt < ENV_PERIOD_MS) return;
+  lastAt = millis();
+  float t, h;
+  if (!readSensor(t, h)) {
+    shtAddress = 0;
+    logEvent("sht31_error");
+    return;
+  }
+  bool simulated = !isnan(simulatedTemp);
+  if (simulated) t = simulatedTemp;
+  static uint32_t recordedAt = 0;
+  if (recordedAt == 0 || millis() - recordedAt >= ENV_RECORD_MS) {
+    recordedAt = millis();
+    uplinkPush(REC_ENV, simulated ? 1 : 0, nullptr, t, h);
+  }
+  Serial.printf("event=env temp_c=%.1f humidity=%.1f simulated=%d\n", t, h, simulated ? 1 : 0);
+  judgeTemp(t);
+}
+
+// 실제 모드에서는 맞춰진 시각으로 야간(22~07시)을 정한다.
+void checkNight() {
+  if (TEST_MODE || !clockReady()) return;
+  time_t now = time(nullptr);
+  tm local;
+  localtime_r(&now, &local);
+  bool isNight = local.tm_hour >= 22 || local.tm_hour < 7;
+  if (isNight != night) {
+    night = isNight;
+    lastActivityAt = millis();
+    logEvent("night", night ? 1 : 0);
+    updateRing();
+  }
+}
+
+// ---- 시험 명령 ----
+void checkCommands() {
+  if (!TEST_MODE || !Serial.available()) return;
+  switch (Serial.read()) {
+    case 'i':
+      if (state == NORMAL) startCheck();
+      break;
+    case 'h': simulatedTemp = 35.0f; Serial.println("cmd=hot"); break;
+    case 'c': simulatedTemp = 12.0f; Serial.println("cmd=cold"); break;
+    case 'x': simulatedTemp = NAN; Serial.println("cmd=clear"); break;
+    case 'n':
+      night = !night;
+      lastActivityAt = millis();
+      Serial.printf("cmd=night value=%d\n", night ? 1 : 0);
+      updateRing();
+      break;
+    case 'r':
+      if (state != NORMAL) {
+        state = NORMAL;
+        lastActivityAt = millis();
+        logEvent("alert_closed");
+        updateRing();
+      }
+      break;
+    case 's':
+      Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu\n", state, tempState,
+                    night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000));
+      break;
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
+  pinMode(PIN_PIR, INPUT_PULLDOWN);
+  Wire.begin(PIN_SDA, PIN_SCL);
+  delay(500);
+
+  ringReady = rmtInit(PIN_RING, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000);
+  if (!ringReady) Serial.println("event=error part=ring");
+  ringFill(0, 0, 0);  // 재시작 때 남은 불빛을 끄고, 전류가 적은 상태에서 무선을 켠다
+  delay(200);
+  uplinkBegin(TEST_MODE);
+  logEvent("boot", TEST_MODE ? 1 : 0);
+  delay(1500);
+
+  i2s.setPins(PIN_BCLK, PIN_LRC, PIN_DIN);
+  audioReady = i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+  if (!audioReady) Serial.println("event=error part=audio");
+  else say(VOICE_OK, 0);  // 무음만 보내 출력을 비운다
+
+  updateRing();
+}
+
+void loop() {
+  checkButton();
+  checkPir();
+  checkNight();
+  checkIdle();
+  updateCheck();
+  checkEnv();
+  checkCommands();
+  if (okLightUntil != 0 && (int32_t)(millis() - okLightUntil) >= 0) {
+    okLightUntil = 0;
+    updateRing();
+  }
+  pumpAudio();
+  delay(1);
+}

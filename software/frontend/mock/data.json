@@ -1,0 +1,126 @@
+{
+  "_note": "가짜 데이터. 화면 개발용이며 필드는 백엔드 I3 확정(12.10) 때 바뀔 수 있다. 시각은 KST.",
+  "now": "2026-12-30T10:05:00+09:00",
+  "households": [
+    {
+      "id": "h-001",
+      "alias": "상계동 A",
+      "device_id": "anbu-001",
+      "status": "emergency",
+      "last_seen_at": "2026-12-30T10:04:41+09:00",
+      "env": { "temp_c": 21.4, "humidity": 38.0, "at": "2026-12-30T10:04:00+09:00" },
+      "last_motion_at": "2026-12-30T09:58:12+09:00",
+      "open_alert_id": "a-103",
+      "guardians": [{ "name": "보호자1", "phone": "010-0000-0001" }]
+    },
+    {
+      "id": "h-002",
+      "alias": "중계동 B",
+      "device_id": "anbu-002",
+      "status": "alert",
+      "last_seen_at": "2026-12-30T10:04:55+09:00",
+      "env": { "temp_c": 22.0, "humidity": 41.5, "at": "2026-12-30T10:04:00+09:00" },
+      "last_motion_at": "2026-12-30T01:12:40+09:00",
+      "open_alert_id": "a-102",
+      "guardians": [{ "name": "보호자2", "phone": "010-0000-0002" }]
+    },
+    {
+      "id": "h-003",
+      "alias": "월계동 C",
+      "device_id": "anbu-003",
+      "status": "offline",
+      "last_seen_at": "2026-12-30T05:40:02+09:00",
+      "env": { "temp_c": 13.8, "humidity": 55.0, "at": "2026-12-30T05:40:00+09:00" },
+      "last_motion_at": "2026-12-30T05:31:09+09:00",
+      "open_alert_id": "a-101",
+      "guardians": [{ "name": "보호자3", "phone": "010-0000-0003" }]
+    },
+    {
+      "id": "h-004",
+      "alias": "공릉동 D",
+      "device_id": "anbu-004",
+      "status": "checking",
+      "last_seen_at": "2026-12-30T10:04:50+09:00",
+      "env": { "temp_c": 23.1, "humidity": 35.2, "at": "2026-12-30T10:04:00+09:00" },
+      "last_motion_at": "2026-12-30T01:55:00+09:00",
+      "open_alert_id": null,
+      "guardians": [{ "name": "보호자4", "phone": "010-0000-0004" }]
+    },
+    {
+      "id": "h-005",
+      "alias": "하계동 E",
+      "device_id": "anbu-005",
+      "status": "normal",
+      "last_seen_at": "2026-12-30T10:04:58+09:00",
+      "env": { "temp_c": 24.0, "humidity": 40.1, "at": "2026-12-30T10:04:00+09:00" },
+      "last_motion_at": "2026-12-30T10:03:20+09:00",
+      "open_alert_id": null,
+      "guardians": [{ "name": "보호자5", "phone": "010-0000-0005" }]
+    }
+  ],
+  "alerts": [
+    {
+      "id": "a-103",
+      "household_id": "h-001",
+      "kind": "emergency",
+      "stage": "agency",
+      "state": "open",
+      "created_at": "2026-12-30T09:59:30+09:00",
+      "actions": [
+        { "at": "2026-12-30T09:59:31+09:00", "by": "system", "type": "notified_guardian" },
+        { "at": "2026-12-30T09:59:31+09:00", "by": "system", "type": "notified_agency" }
+      ]
+    },
+    {
+      "id": "a-102",
+      "household_id": "h-002",
+      "kind": "no_response",
+      "stage": "guardian",
+      "state": "acknowledged",
+      "created_at": "2026-12-30T09:30:00+09:00",
+      "actions": [
+        { "at": "2026-12-30T09:30:01+09:00", "by": "system", "type": "notified_guardian" },
+        { "at": "2026-12-30T09:41:12+09:00", "by": "보호자2", "type": "acknowledged" }
+      ]
+    },
+    {
+      "id": "a-101",
+      "household_id": "h-003",
+      "kind": "offline",
+      "stage": "guardian",
+      "state": "open",
+      "created_at": "2026-12-30T08:40:02+09:00",
+      "actions": [
+        { "at": "2026-12-30T08:40:03+09:00", "by": "system", "type": "notified_guardian" }
+      ]
+    },
+    {
+      "id": "a-090",
+      "household_id": "h-005",
+      "kind": "temp_low",
+      "stage": "guardian",
+      "state": "closed",
+      "close_reason": "normal",
+      "created_at": "2026-12-29T06:10:00+09:00",
+      "closed_at": "2026-12-29T07:02:00+09:00",
+      "actions": [
+        { "at": "2026-12-29T06:10:01+09:00", "by": "system", "type": "notified_guardian" },
+        { "at": "2026-12-29T06:25:40+09:00", "by": "보호자5", "type": "acknowledged" },
+        { "at": "2026-12-29T07:02:00+09:00", "by": "보호자5", "type": "closed", "reason": "normal" }
+      ]
+    }
+  ],
+  "enums": {
+    "status": ["emergency", "alert", "offline", "checking", "normal"],
+    "alert_kind": ["emergency", "no_response", "temp_high", "temp_low", "offline"],
+    "alert_stage": ["guardian", "agency"],
+    "alert_state": ["open", "acknowledged", "visit_requested", "closed"],
+    "close_reason": ["normal", "outing", "hospital", "ems", "device_issue", "false_alarm"]
+  },
+  "hourly_activity_example": [
+    { "household_id": "h-005", "hour": "2026-12-30T06:00:00+09:00", "motion": 4, "temp": [22.8, 23.1, 23.4], "hum": [39, 40, 41] },
+    { "household_id": "h-005", "hour": "2026-12-30T07:00:00+09:00", "motion": 17, "temp": [23.3, 23.6, 24.0], "hum": [40, 41, 43] },
+    { "household_id": "h-005", "hour": "2026-12-30T08:00:00+09:00", "motion": 22, "temp": [23.8, 24.0, 24.2], "hum": [40, 40, 41] },
+    { "household_id": "h-005", "hour": "2026-12-30T09:00:00+09:00", "motion": 9, "temp": [23.9, 24.0, 24.1], "hum": [39, 40, 40] }
+  ]
+}

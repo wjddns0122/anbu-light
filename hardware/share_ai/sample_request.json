@@ -1,0 +1,19 @@
+{
+  "device_id": "sample-000",
+  "boot_id": 1,
+  "fw": "0.2.0",
+  "test_mode": true,
+  "dropped": 0,
+  "records": [
+    { "seq": 1, "uptime_ms": 812, "t_ms": null, "type": "event", "name": "boot", "value": 1 },
+    { "seq": 2, "uptime_ms": 2300, "t_ms": 1796083202300, "type": "env", "temp_c": 22.10, "humidity": 41.00, "simulated": false },
+    { "seq": 3, "uptime_ms": 60000, "t_ms": 1796083260000, "type": "event", "name": "pir_ready", "value": 0 },
+    { "seq": 4, "uptime_ms": 61200, "t_ms": 1796083261200, "type": "motion", "value": 1 },
+    { "seq": 5, "uptime_ms": 64800, "t_ms": 1796083264800, "type": "motion", "value": 0 },
+    { "seq": 6, "uptime_ms": 94800, "t_ms": 1796083294800, "type": "event", "name": "check_started", "value": 0 },
+    { "seq": 7, "uptime_ms": 94800, "t_ms": 1796083294800, "type": "event", "name": "check_ask", "value": 1 },
+    { "seq": 8, "uptime_ms": 99100, "t_ms": 1796083299100, "type": "button", "value": 1 },
+    { "seq": 9, "uptime_ms": 99300, "t_ms": 1796083299300, "type": "button", "value": 0 },
+    { "seq": 10, "uptime_ms": 99300, "t_ms": 1796083299300, "type": "event", "name": "check_ok", "value": 0 }
+  ]
+}

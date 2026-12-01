@@ -1,0 +1,107 @@
+openapi: 3.0.3
+info:
+  title: 안부등 기기 수신 API
+  version: "0.3.0"
+  description: >
+    ESP32 기기가 원본 기록을 보내는 API. 설명은 README.md.
+    성공은 정확히 200. 중복 제거 열쇠는 (device_id, boot_id, seq).
+servers:
+  - url: http://127.0.0.1:8787
+    description: 로컬 참고 수신기
+  - url: https://qkhalzavocecwtvshxgq.supabase.co/functions/v1
+    description: 클라우드 시험 수신 (Supabase)
+security:
+  - deviceToken: []
+paths:
+  /ingest:
+    post:
+      summary: 기록 묶음 받기
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Batch"
+      responses:
+        "200":
+          description: 저장함 (이미 있던 기록 포함). 기기는 보낸 기록을 지운다.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved: { type: integer }
+                  duplicated: { type: integer }
+        "400": { description: 형식 오류. 기기는 같은 묶음을 다시 보낸다. }
+        "401": { description: 토큰 오류 }
+        "413": { description: 본문이 비었거나 64KB 초과 }
+components:
+  securitySchemes:
+    deviceToken:
+      type: apiKey
+      in: header
+      name: X-Device-Token
+  schemas:
+    Batch:
+      type: object
+      required: [device_id, boot_id, fw, test_mode, dropped, records]
+      properties:
+        device_id: { type: string, pattern: "^[A-Za-z0-9_-]{1,32}$" }
+        boot_id: { type: integer, minimum: 0, maximum: 2147483647 }
+        fw: { type: string }
+        test_mode: { type: boolean }
+        dropped: { type: integer, minimum: 0 }
+        records:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/Toggle"
+              - $ref: "#/components/schemas/Env"
+              - $ref: "#/components/schemas/Event"
+            discriminator:
+              propertyName: type
+              mapping:
+                motion: "#/components/schemas/Toggle"
+                button: "#/components/schemas/Toggle"
+                env: "#/components/schemas/Env"
+                event: "#/components/schemas/Event"
+    Base:
+      type: object
+      required: [seq, uptime_ms, t_ms, type]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        uptime_ms: { type: integer, minimum: 0 }
+        t_ms: { type: integer, format: int64, nullable: true, description: UTC epoch ms }
+        type: { type: string, enum: [motion, button, env, event] }
+    Toggle:
+      allOf:
+        - $ref: "#/components/schemas/Base"
+        - type: object
+          required: [value]
+          properties:
+            value: { type: integer, enum: [0, 1] }
+    Env:
+      allOf:
+        - $ref: "#/components/schemas/Base"
+        - type: object
+          required: [temp_c, humidity, simulated]
+          properties:
+            temp_c: { type: number }
+            humidity: { type: number }
+            simulated: { type: boolean }
+    Event:
+      allOf:
+        - $ref: "#/components/schemas/Base"
+        - type: object
+          required: [name, value]
+          properties:
+            name:
+              type: string
+              description: >
+                boot, pir_ready, check_started, check_ask, check_ok, check_no_response,
+                check_ok_late, emergency, button, button_ignored_emergency, temp_high,
+                temp_low, temp_normal, alert_closed, night, sht31_error.
+                늘어날 수 있으므로 모르는 값도 저장한다.
+            value: { type: integer }
