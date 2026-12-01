@@ -21,19 +21,19 @@ Supabase(서울, 무료 요금제) 위에 DB·알림 단계·푸시·이상 판�
 
 Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 초대는 같은 조직의 다른 프로젝트도 보일 수 있으니 권한 범위를 먼저 확인한다. **기기 토큰과 secret 키(옛 `service_role`)는 채팅·저장소에 올리지 않는다.** 옛 `anon`·`service_role` 키는 2027년 초 폐지 예정이라 새 publishable·secret 키로 옮긴다. 지금 `ingest`는 `SUPABASE_SERVICE_ROLE_KEY` 환경 변수를 쓰므로 바꿀 때 같이 확인한다.
 
-푸시: 보호자 앱은 Flutter(Android)이고 **Firebase Cloud Messaging**으로 보낸다 (PRD D3-1). Supabase 문서에 FCM 푸시 예제가 있다. "알림 표 insert → DB webhook → 푸시 함수" 구조로 만들고, Firebase 서비스 계정 키는 Supabase secret에만 둔다 (저장소·채팅 금지). 대시보드는 푸시 없이 1분마다 새로 고친다.
+푸시: Firebase 프로젝트를 만들지 않기로 해서 FCM은 쓰지 않는다 (PRD D11). 보호자 앱에 알림을 보낼 방식은 12.17 통합 테스트 1 전에 다시 정한다. 대시보드는 푸시 없이 1분마다 새로 고친다.
 
 ## 이번 주 할 일
 
 | 순서 | 할 일 | 끝 | ID |
 |---|---|---|---|
 | 1 | Supabase 접근 받고 `send_sample.py`로 수신 확인 | 12.03 | B0 |
-| 2 | 표 설계: `households`, `members`(역할), `household_members`, `alerts`, `alert_actions`(종료 사유 포함), `voice_messages`, `push_tokens`(FCM), `devices`에 가구 연결 | 12.07 | B1 |
+| 2 | 표 설계: `households`, `members`(역할), `household_members`, `alerts`, `alert_actions`(종료 사유 포함), `voice_messages`, `push_tokens`(푸시 방식이 정해지면), `devices`에 가구 연결 | 12.07 | B1 |
 | 3 | RLS 정책: 보호자는 자기 가구, 담당자는 배정 가구 | 12.10 | B2 |
 | 4 | **I2 확정** (하드웨어와): 응답에 알림 결과, 종료 명령 | 12.10 | B3 |
 | 5 | **I3 확정** (프론트와): 조회할 뷰, 상태 변경 함수(`ack_alert`, `close_alert(reason)` 등) | 12.10 | B7 |
 | 6 | 알림 단계·끊김 검사 예약 작업 (1분) | 12.14 | B4, B5 |
-| 7 | Firebase 프로젝트, FCM 푸시 발송 함수 | 12.17 통합 테스트 | B6 |
+| 7 | 푸시 방식 결정(PRD D11), 발송 함수 | 12.17 통합 테스트 | B6 |
 | 8 | QR 기기 등록(B9), 가족 음성 저장·내려받기 주소(B8) | 12.23 | B8, B9 |
 
 프론트는 12.10까지 [frontend/mock/data.json](../frontend/mock/data.json)으로 만든다. 뷰의 필드 이름을 이 파일과 맞추면 프론트가 바로 붙일 수 있다. 다르게 정하면 이 파일도 같이 고친다.
