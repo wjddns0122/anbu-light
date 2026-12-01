@@ -38,3 +38,6 @@ build/
 .vite/
 __pycache__/
 *.pyc
+
+# 개인 Claude 설정 (CLAUDE.md를 덮어쓰는 개인 메모)
+CLAUDE.local.md
