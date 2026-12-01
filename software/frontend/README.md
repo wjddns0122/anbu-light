@@ -61,11 +61,15 @@
 
 ## 주의
 
-- 푸시를 받으면 앱이 꺼져 있어도 알림이 떠야 한다 (백그라운드 수신). 시범 운영 폰의 배터리 최적화 예외도 확인한다.
+- 푸시를 받으면 앱이 꺼져 있어도 알림이 떠야 한다 (백그라운드 수신). 앱이 켜져 있을 때는 기본으로 안 뜨므로 중요도 높음 채널을 만든다. 시범 운영 폰의 배터리 최적화 예외도 확인한다.
+- 녹음: Android가 모든 기기에서 보장하는 샘플레이트는 44.1 kHz뿐이다. 시범 폰에서 16 kHz 모노 WAV가 실제로 나오는지 먼저 확인하고, 안 되면 44.1 kHz로 올려 서버에서 변환한다 (구승민과 합의).
+- 로그인은 이메일 6자리 코드(OTP)가 간단하다 (매직링크는 딥링크 설정 필요).
 - Supabase는 새 **publishable 키**를 쓴다 (옛 anon 키는 2027년 초 폐지 예정). secret 키(옛 `service_role`)는 앱·대시보드에 절대 넣지 않는다.
 - `google-services.json`, `.env`는 커밋하지 않는다 (`.gitignore`에 있음). 팀 공유는 직접 전달.
 - 실제 어르신 데이터, 사람 이름·주소는 쓰지 않는다. 별칭만 (예: "상계동 A").
 
 ## 참고
 
-[docs/참고자료.md](../../docs/참고자료.md)의 "디자인·프론트" 절.
+[docs/참고자료.md](../../docs/참고자료.md)의 "먼저 알아 둘 것" 표, 1-A(Flutter 앱), 1-B(React 대시보드), 1-C(접근성).
+
+추천 패키지 (2026-12-01): 앱 `supabase_flutter`, `firebase_messaging`, `flutter_local_notifications`, `mobile_scanner`, `record`, `url_launcher` / 대시보드 Vite `react-ts`, `@supabase/supabase-js`, TanStack Query·Table, Recharts.
