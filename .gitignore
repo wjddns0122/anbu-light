@@ -5,6 +5,12 @@ hardware/firmware/anbu_light/secrets.h
 .env
 .env.*
 !.env.example
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*.jks
+*.keystore
+key.properties
 **/supabase/.temp/
 **/supabase/.branches/
 

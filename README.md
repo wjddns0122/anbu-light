@@ -11,8 +11,8 @@
 | 담당 | 맡은 일 | 시작 문서 | 폴더 |
 |---|---|---|---|
 | 노정운 (팀장, 정보통신) | ESP32 하드웨어·펌웨어, 케이스, PPT | [hardware/README.md](hardware/README.md) | `hardware/`, `docs/` |
-| 김용현, 조성은 | 디자인, 보호자 앱·기관 대시보드 프론트 | [software/frontend/README.md](software/frontend/README.md) | `software/frontend/` |
-| 구승민 | AI(이상 판정), 백엔드(Supabase·알림·푸시) | [software/backend/README.md](software/backend/README.md) | `software/backend/` |
+| 김용현, 조성은 | 디자인, 보호자 앱(Flutter·Android), 기관 대시보드(React 웹) | [software/frontend/README.md](software/frontend/README.md) | `software/frontend/` |
+| 구승민 | AI(이상 판정), 백엔드(Supabase·알림·FCM 푸시) | [software/backend/README.md](software/backend/README.md) | `software/backend/` |
 
 지도교수 남현우.
 
