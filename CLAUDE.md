@@ -1,7 +1,8 @@
 # 제로 조작 안부등 (팀 에빼시)
 
 인덕대 2026 지역문제해결 메이커톤. 노원구 고령 1인가구 안부확인.
-구성: ESP32 장치(PIR, SHT31, 큰 버튼, LED 링, 스피커) + 보호자 앱 + 기관 대시보드 + 서버(Supabase).
+구성: ESP32 장치(PIR, SHT31, 큰 버튼, LED 링, 스피커) + 보호자 앱(Flutter, Android) + 기관 대시보드(React 웹) + 서버(Supabase, HTTPS, FCM 푸시).
+결정 사항은 `docs/PRD.md` 9장이 기준이다. 바꾸려면 팀장(노정운)에게 먼저 묻는다.
 팀: 노정운(팀장), 조성은, 김용현, 구승민. 지도교수 남현우.
 
 ## 역할과 폴더
@@ -21,7 +22,7 @@
 - 배선: `hardware/배선.md`가 기준 (실물 확인 완료). ESP32 GPIO: PIR 27 / SHT31 SDA 21, SCL 22 / 버튼 32 / LED 링 18 / 앰프 BCLK 26, LRC 25, DIN 33.
 
 ## 금지
-- `secrets.h`, 기기 토큰, Wi-Fi 비밀번호, Supabase `service_role` 키, `.env`, 실제 수집 기록, 가족 음성 원본을 커밋·출력하지 않는다.
+- `secrets.h`, 기기 토큰, Wi-Fi 비밀번호, Supabase secret·`service_role` 키, `.env`, 실제 수집 기록, 가족 음성 원본을 커밋·출력하지 않는다.
 - 실제 어르신 이름·주소·연락처를 쓰지 않는다. 별칭만.
 - `main`에 직접 커밋하지 않는다. 가지(`hw/`, `fe/`, `be/`, `ai/`, `docs/`) + PR.
 

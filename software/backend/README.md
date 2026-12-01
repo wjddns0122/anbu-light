@@ -19,19 +19,22 @@ Supabase(서울, 무료 요금제) 위에 DB·알림 단계·푸시·이상 판�
 | 기기 없이 시험 | [send_sample.py](../../hardware/share_ai/send_sample.py) | 4항목이 모두 `OK`면 통과 |
 | 전처리 예시 (pandas) | share_ai/README.md 6장 | 지금 데이터는 전부 시험 모드라 필터 후 0건 |
 
-Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 초대는 같은 조직의 다른 프로젝트도 보일 수 있으니 권한 범위를 먼저 확인한다. **기기 토큰과 `service_role` 키는 채팅·저장소에 올리지 않는다.**
+Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 초대는 같은 조직의 다른 프로젝트도 보일 수 있으니 권한 범위를 먼저 확인한다. **기기 토큰과 secret 키(옛 `service_role`)는 채팅·저장소에 올리지 않는다.** 옛 `anon`·`service_role` 키는 2027년 초 폐지 예정이라 새 publishable·secret 키로 옮긴다. 지금 `ingest`는 `SUPABASE_SERVICE_ROLE_KEY` 환경 변수를 쓰므로 바꿀 때 같이 확인한다.
+
+푸시: 보호자 앱은 Flutter(Android)이고 **Firebase Cloud Messaging**으로 보낸다 (PRD D3-1). Supabase 문서에 FCM 푸시 예제가 있다. "알림 표 insert → DB webhook → 푸시 함수" 구조로 만들고, Firebase 서비스 계정 키는 Supabase secret에만 둔다 (저장소·채팅 금지). 대시보드는 푸시 없이 1분마다 새로 고친다.
 
 ## 이번 주 할 일
 
 | 순서 | 할 일 | 끝 | ID |
 |---|---|---|---|
 | 1 | Supabase 접근 받고 `send_sample.py`로 수신 확인 | 12.03 | B0 |
-| 2 | 표 설계: `households`, `members`(역할), `household_members`, `alerts`, `alert_actions`, `voice_messages`, `devices`에 가구 연결 | 12.07 | B1 |
+| 2 | 표 설계: `households`, `members`(역할), `household_members`, `alerts`, `alert_actions`(종료 사유 포함), `voice_messages`, `push_tokens`(FCM), `devices`에 가구 연결 | 12.07 | B1 |
 | 3 | RLS 정책: 보호자는 자기 가구, 담당자는 배정 가구 | 12.10 | B2 |
 | 4 | **I2 확정** (하드웨어와): 응답에 알림 결과, 종료 명령 | 12.10 | B3 |
 | 5 | **I3 확정** (프론트와): 조회할 뷰, 상태 변경 함수(`ack_alert`, `close_alert(reason)` 등) | 12.10 | B7 |
-| 6 | 알림 단계 예약 작업(1분), 끊김 검사(10분) | 12.14 | B4, B5 |
-| 7 | Web Push 발송 | 12.17 통합 테스트 | B6 |
+| 6 | 알림 단계·끊김 검사 예약 작업 (1분) | 12.14 | B4, B5 |
+| 7 | Firebase 프로젝트, FCM 푸시 발송 함수 | 12.17 통합 테스트 | B6 |
+| 8 | QR 기기 등록(B9), 가족 음성 저장·내려받기 주소(B8) | 12.23 | B8, B9 |
 
 프론트는 12.10까지 [frontend/mock/data.json](../frontend/mock/data.json)으로 만든다. 뷰의 필드 이름을 이 파일과 맞추면 프론트가 바로 붙일 수 있다. 다르게 정하면 이 파일도 같이 고친다.
 
@@ -55,7 +58,7 @@ Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 �
 | `event` `check_no_response` | `no_response` | 보호자 | 30분 미확인 → 기관 |
 | `event` `temp_high` / `temp_low` | `temp_high` / `temp_low` | 보호자 | 기상청 특보 중이면 기관 |
 | `event` `temp_normal` | 온도 알림을 "해소"로 표시 | | |
-| 수신 없음 (D5) | `offline` | 3시간 → 보호자 | 12시간 → 기관 |
+| 수신 없음 (D5) | 10분 → 상태 `offline` 표시 | 1시간 → 보호자 알림 | 6시간 → 기관 |
 
 - 늦게 도착한 비상도 알린다. 발생 시각(`t_ms`)과 받은 시각을 같이 저장한다.
 - `test_mode: true` 기기의 알림은 시험 표시를 붙여 구분한다.
@@ -66,7 +69,7 @@ Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 �
 | 순서 | 할 일 | 끝 | ID |
 |---|---|---|---|
 | 1 | `records` → 시간대별 움직임 횟수·온습도 최저/평균/최고 뷰 (대시보드 그래프에도 쓴다) | 12.17 | A1 |
-| 2 | 개인 기준값: 처음 14일은 8시간, 이후 최근 14일 낮 최장 무동작 + 여유, 4~12시간으로 제한 | 12.30 | A2 |
+| 2 | 개인 기준값: 처음 14일은 8시간, 이후 최근 14일 낮 최장 무동작 + 여유, 4~12시간으로 제한. 시간대별·평일/주말별 기준(Wilhelm & Wahl 2024, 참고자료)도 비교. 시범 운영 14일 데이터가 필요 | 1.14 | A2 |
 | 3 | 시범 운영 오탐·미탐 분석 → 판정값 조정 | 1.11 | A4 |
 
 - **라벨이 없다.** 알림 종료 사유(정상, 외출, 병원, 119 이송, 기기 문제, 오작동)를 라벨로 쓴다. 그래서 B1 표에 종료 사유가 꼭 있어야 한다.
