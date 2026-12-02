@@ -1,0 +1,153 @@
+# 백엔드 기능 목록
+
+[역할 안내](../README.md)와 [PRD](../../../docs/PRD.md) 6.2절의 요구 사항을 구현 단위로 나눈 목록이다. 우아한테크코스 프리코스 방식을 따른다.
+
+- 기능을 구현하기 전에 이 목록에 항목을 먼저 적는다.
+- 항목 하나를 커밋 하나로 올리고, 끝난 항목은 같은 커밋에서 `[x]`로 바꾼다.
+- 기한은 역할 안내의 표와 PRD 10장을 따른다. 이 문서에는 다시 적지 않는다.
+
+기준: 2026-12-02
+
+## 개발 환경
+
+12.01 논의에 따라 백엔드는 오픈소스 Supabase를 로컬에서 먼저 돌려 개발한다. 클라우드 프로젝트 `anbu-light`와 실제 기기의 전송 주소는 바뀌지 않았다.
+
+| 준비물 | 설치 |
+|---|---|
+| Docker | Docker Desktop을 켜 둔다 |
+| Supabase CLI | `brew install supabase/tap/supabase` (3.4.0에서 확인) |
+
+명령은 저장소 루트에서 실행한다.
+
+```bash
+supabase start --workdir software/backend     # 켜기. 처음에는 이미지를 내려받느라 몇 분 걸린다
+supabase status --workdir software/backend    # 주소와 키 확인. 키는 채팅·저장소에 올리지 않는다
+supabase db reset --workdir software/backend  # 마이그레이션과 seed를 다시 적용한다. 로컬 데이터는 지워진다
+supabase stop --workdir software/backend      # 끄기
+```
+
+| 대상 | 주소 |
+|---|---|
+| API | `http://127.0.0.1:54321` |
+| 수신 함수 | `http://127.0.0.1:54321/functions/v1/ingest` |
+| Studio (웹 관리 화면) | `http://127.0.0.1:54323` |
+| DB | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
+
+수신 확인은 기기 없이 한다. 4항목이 모두 `OK`면 통과다.
+
+```bash
+DEVICE_TOKEN=local-test-token python3 hardware/share_ai/send_sample.py http://127.0.0.1:54321/functions/v1/ingest
+```
+
+`local-test-token`은 로컬 시험용 값이다. `seed.sql`이 이 값의 해시를 시험 기기 `sample-000`으로 넣는다. 실제 기기 토큰은 이 방식으로 넣지 않는다.
+
+### 폴더
+
+```
+software/backend/
+├── README.md               역할 안내 (요구 사항)
+├── docs/README.md          이 문서 (기능 목록)
+└── supabase/
+    ├── config.jsonc        로컬 스택 설정. ingest는 JWT 검사를 끄고 기기 토큰으로 인증
+    ├── functions/ingest/   수신 함수
+    ├── migrations/         표 정의
+    └── seed.sql            로컬 시험 기기
+```
+
+`functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`의 복사본이다. 클라우드에 올라가 있는 것은 `hardware/cloud/` 쪽이므로, 한쪽을 고치면 다른 쪽도 맞춘다. 정식으로 옮길 때는 하드웨어 담당에게 알린다.
+
+## 기능 목록
+
+### B0 기기 수신 `POST /ingest`
+
+- [x] 기기 토큰(`X-Device-Token`)을 SHA-256 해시로 비교해 인증한다
+- [x] 성공은 정확히 200을 준다
+- [x] `(device_id, boot_id, seq)`가 같은 기록은 한 번만 저장하고, 다시 와도 200을 준다
+- [x] 형식이 틀린 기록은 `rejected_records`에 따로 넣고 200을 준다
+- [x] 모르는 `type`·`name`·필드도 원문(`data` 열)으로 저장한다
+- [x] `test_mode` 표시가 없는 묶음은 시험 기록으로 본다
+- [x] 로컬 Supabase에서 `send_sample.py` 4항목을 통과한다
+- [ ] 실제 기기의 클라우드 전송을 확인한다 (하드웨어 H2와 함께)
+- [ ] 옛 `service_role` 키를 새 secret 키로 바꾼다
+
+예외 상황 (지금 동작)
+
+| 상황 | 응답 |
+|---|---|
+| POST가 아닌 요청 | 404 |
+| 토큰 없음, 틀린 토큰, 없는 기기 | 401 |
+| 본문 없음, 64KB 초과 | 413 |
+| JSON 오류, `device_id`·`boot_id` 형식 오류, `records`가 배열이 아니거나 60개 초과 | 400 |
+| DB 오류 | 500 |
+
+### B1 DB 스키마
+
+- [ ] `households`: 가구 별칭, 담당 기관
+- [ ] `members`, `household_members`: 사용자, 역할(보호자·담당자), 가구 연결
+- [ ] `devices`에 가구를 연결한다
+- [ ] `alerts`, `alert_actions`: 알림 상태와 처리 기록. 종료 사유는 AI 라벨로 쓰므로 필수
+- [ ] `voice_messages`: 가족 음성
+- [ ] `push_tokens`: 푸시 방식이 정해진 뒤 (PRD D11)
+
+### B2 접근 제어 (RLS)
+
+- [ ] 보호자는 자기 가구만 본다
+- [ ] 담당자는 배정된 가구만 본다
+- [ ] 다른 가구 데이터가 보이지 않는지 시험한다
+
+### B3 알림 생성과 I2 응답
+
+- [ ] `emergency`가 오면 보호자와 기관에 동시에 알린다
+- [ ] `check_no_response`가 오면 보호자에게 알린다
+- [ ] `temp_high`·`temp_low`가 오면 보호자에게 알리고, `temp_normal`이 오면 해소로 표시한다
+- [ ] 늦게 도착한 비상도 알린다. 발생 시각(`t_ms`)과 받은 시각을 함께 저장한다
+- [ ] `test_mode` 기기의 알림에는 시험 표시를 붙인다
+- [ ] I2를 하드웨어와 확정한다. `notified: true`의 기준, 다시 보낸 기록에 대한 응답, `check_ok_late`가 왔을 때의 처리를 함께 정한다
+
+### B4·B5 예약 작업 (1분)
+
+- [ ] 보호자가 30분 동안 확인하지 않으면 기관 단계로 올린다
+- [ ] 수신이 끊기면 10분 뒤 `offline`으로 표시하고, 1시간 뒤 보호자, 6시간 뒤 기관에 알린다 (PRD D5)
+
+### B6 푸시
+
+- [ ] 푸시 방식을 정한다 (PRD D11. Firebase 프로젝트를 만들지 않으므로 FCM은 쓰지 않는다)
+- [ ] 발송 함수를 만든다
+
+### B7 대시보드 조회 (I3)
+
+- [ ] 가구 상태·우선순위 뷰를 만든다 (`emergency` > `alert` > `offline` > `checking` > `normal`)
+- [ ] 상태 변경 함수를 만든다 (`ack_alert`, `close_alert(reason)` 등)
+- [ ] 필드 이름을 `software/frontend/mock/data.json`과 맞춘다
+
+### B8·B9 음성과 기기 등록
+
+- [ ] B8: 가족 음성을 저장하고, 기기가 내려받을 만료 있는 주소를 준다
+- [ ] B9: QR의 기기 ID로 기기를 가구에 등록한다
+
+### P1·P2
+
+- [ ] B10: 기상청 특보 연동
+- [ ] B11: 통계 (월 알림 수, 확인까지 걸린 시간, 오탐 비율)
+- [ ] B12: 원본 보관 기간과 삭제 (기간은 동의서 작성 때 확정)
+
+### AI
+
+- [ ] A1: `records` → 시간대별 활동·온습도 집계 뷰
+- [ ] A2: 개인 기준값 (시범 운영 14일 데이터 필요)
+- [ ] A3: 활동 감소 → 대시보드 "상담 권장" (P2)
+- [ ] A4: 시범 운영 오탐·미탐 분석, 판정값 조정
+
+## 커밋 규칙
+
+- 위 목록의 항목 하나를 커밋 하나로 올린다. 문서 수정, 리팩터링, 시험 추가는 따로 커밋해도 된다.
+- 메시지는 AngularJS 커밋 규칙을 따른다: `<type>(<scope>): <subject>`
+  - type: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
+  - scope: `backend`, `ai`
+  - subject: 영어 명령형 현재 시제, 첫 글자 소문자, 마침표 없음
+  - 본문에는 바꾼 이유를 적는다. [git-workflow](../../../.claude/rules/git-workflow.md)의 "무엇을 왜 바꿨는지 한 줄 + 필요하면 본문"과 같은 뜻이다.
+
+## 참고
+
+- [우아한테크코스 프리코스 과제 진행 요구 사항 (java-baseball-6)](https://github.com/woowacourse-precourse/java-baseball-6): "기능을 구현하기 전 `docs/README.md`에 구현할 기능 목록을 정리해 추가한다."
+- [AngularJS Git Commit Message Conventions](https://gist.github.com/stephenparish/9941e89d80e2bc58a153)
