@@ -40,7 +40,7 @@ Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 �
 
 ## 코드 위치
 
-- 새 코드: `software/backend/supabase/` (`migrations/`, `functions/`)
+- 새 코드: `software/backend/supabase/` (`migrations/`, `functions/`). 12.01 논의에 따라 오픈소스 Supabase를 로컬에서 먼저 돌린다. 실행 방법과 기능 목록은 [docs/README.md](docs/README.md).
 - 지금 수신 함수는 `hardware/cloud/`에 있다. 옮길 때는 하드웨어 담당에게 알린다. 함수 이름·주소(`/functions/v1/ingest`)를 바꾸면 펌웨어를 다시 올려야 하고, 도메인을 바꾸면 펌웨어의 서버 인증서도 바꿔야 한다.
 
 ## 서버 규칙 (기기 쪽에서 정한 것, 어기면 기기 전송이 막힌다)
