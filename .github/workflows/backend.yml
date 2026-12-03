@@ -1,0 +1,35 @@
+# 백엔드 DB 시험. software/backend가 바뀐 PR과 main 반영 때 돈다.
+# 로컬에서 같은 시험: supabase test db --workdir software/backend
+name: backend
+
+on:
+  pull_request:
+    paths:
+      - "software/backend/**"
+      - ".github/workflows/backend.yml"
+  push:
+    branches: [main]
+    paths:
+      - "software/backend/**"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  db-test:
+    name: DB 시험 (pgTAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0 # software/backend/docs/README.md에서 확인한 버전
+
+      - name: 로컬 DB 시작 (마이그레이션 적용)
+        run: supabase db start --workdir software/backend
+
+      - name: pgTAP 시험
+        run: supabase test db --workdir software/backend
