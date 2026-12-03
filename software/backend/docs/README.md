@@ -22,6 +22,7 @@
 ```bash
 supabase start --workdir software/backend     # 켜기. 처음에는 이미지를 내려받느라 몇 분 걸린다
 supabase status --workdir software/backend    # 주소와 키 확인. 키는 채팅·저장소에 올리지 않는다
+supabase migration up --workdir software/backend # 실행 중인 로컬 DB에 새 마이그레이션을 적용한다
 supabase db reset --workdir software/backend  # 마이그레이션과 seed를 다시 적용한다. 로컬 데이터는 지워진다
 supabase stop --workdir software/backend      # 끄기
 ```
@@ -82,11 +83,11 @@ software/backend/
 
 ### B1 DB 스키마
 
-- [ ] `households`: 가구 별칭, 담당 기관
-- [ ] `members`, `household_members`: 사용자, 역할(보호자·담당자), 가구 연결
-- [ ] `devices`에 가구를 연결한다
-- [ ] `alerts`, `alert_actions`: 알림 상태와 처리 기록. 종료 사유는 AI 라벨로 쓰므로 필수
-- [ ] `voice_messages`: 가족 음성
+- [x] `households`: 가구 별칭, 담당 기관
+- [x] `members`, `household_members`: Supabase Auth 사용자, 역할(`guardian`·`staff`), 가구 배정
+- [x] `devices`에 가구를 연결한다. 배정 전에도 기기 수신이 가능하다
+- [x] `alerts`, `alert_actions`: 알림 상태와 처리 기록. 종료 상태에는 시각과 사유가 필요하며, 사유는 AI 라벨로 쓴다
+- [x] `voice_messages`: 가족 음성 파일 경로와 가구별 버전
 - [ ] `push_tokens`: 푸시 방식이 정해진 뒤 (PRD D11)
 
 ### B2 접근 제어 (RLS)
