@@ -94,13 +94,13 @@ select is_empty(
     select r.role_name, t.tbl::text, p.privilege
     from unnest(array['anon', 'authenticated']::name[]) as r(role_name)
     cross join b2_tables t
-    cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p(privilege)
+    cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) as p(privilege)
     where case
-      when p.privilege in ('INSERT', 'UPDATE') then has_any_column_privilege(r.role_name, t.tbl::oid, p.privilege)
+      when p.privilege in ('INSERT', 'UPDATE', 'REFERENCES') then has_any_column_privilege(r.role_name, t.tbl::oid, p.privilege)
       else has_table_privilege(r.role_name, t.tbl::oid, p.privilege)
     end
   $$,
-  'anon·authenticated는 시험 대상 표에 INSERT·UPDATE·DELETE·TRUNCATE 권한이 없다'
+  'anon·authenticated는 시험 대상 표에 읽기 말고는 권한이 없다 (INSERT·UPDATE·DELETE·TRUNCATE·REFERENCES·TRIGGER·MAINTAIN)'
 );
 
 select has_sequence('public', 'rejected_records_id_seq', 'rejected_records 번호 시퀀스가 있다');
