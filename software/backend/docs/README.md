@@ -14,8 +14,8 @@
 
 | 준비물 | 설치 |
 |---|---|
-| Docker | Docker Desktop을 켜 둔다 |
-| Supabase CLI | `brew install supabase/tap/supabase` (3.5.0에서 확인) |
+| Docker | Docker Desktop을 켜 둔다. 설치할 수 없으면 아래 Colima |
+| Supabase CLI | `brew install supabase/tap/supabase` (3.5.0에서 확인). Homebrew를 쓸 수 없으면 아래 방법 |
 
 명령은 저장소 루트에서 실행한다.
 
@@ -45,6 +45,50 @@ DEVICE_TOKEN=local-test-token python3 hardware/share_ai/send_sample.py http://12
 ```
 
 `local-test-token`은 로컬 시험용 값이다. `seed.sql`이 이 값의 해시를 시험 기기 `sample-000`으로 넣는다. 실제 기기 토큰은 이 방식으로 넣지 않는다.
+
+### Homebrew·Docker Desktop을 쓸 수 없을 때 (Intel Mac)
+
+Homebrew는 Intel Mac에 설치되지 않는다. 관리자 권한이 없으면 Docker Desktop도 설치할 수 없다. 이때는 각 배포처의 공식 파일을 받아 `~/.local`에 설치한다. 관리자 권한은 필요 없다. 받은 파일은 배포처가 함께 올린 체크섬으로 확인하고, 하나라도 `OK`가 아니면 멈춘다. 아래 버전은 2026-12-03 macOS 13 Intel Mac에서 확인했다.
+
+```bash
+mkdir -p ~/.local/bin && cd "$(mktemp -d)"
+
+# Supabase CLI 3.5.0 (CI와 같은 버전)
+curl -fsSLO https://github.com/supabase/cli/releases/download/v3.5.0/supabase_3.5.0_darwin_amd64.tar.gz
+curl -fsSLO https://github.com/supabase/cli/releases/download/v3.5.0/checksums.txt
+grep ' supabase_3.5.0_darwin_amd64.tar.gz$' checksums.txt | shasum -a 256 -c -
+tar -xzf supabase_3.5.0_darwin_amd64.tar.gz supabase && install -m 755 supabase ~/.local/bin/
+
+# Lima 2.3.0 (Colima가 쓰는 가상 머신 도구)
+curl -fsSLO https://github.com/lima-vm/lima/releases/download/v2.3.0/lima-2.3.0-Darwin-x86_64.tar.gz
+curl -fsSLO https://github.com/lima-vm/lima/releases/download/v2.3.0/SHA256SUMS
+grep ' lima-2.3.0-Darwin-x86_64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+tar -xzf lima-2.3.0-Darwin-x86_64.tar.gz -C ~/.local
+
+# Colima 0.10.3 (Docker 엔진을 띄운다)
+curl -fsSLO https://github.com/abiosoft/colima/releases/download/v0.10.3/colima-Darwin-x86_64
+curl -fsSLO https://github.com/abiosoft/colima/releases/download/v0.10.3/colima-Darwin-x86_64.sha256sum
+shasum -a 256 -c colima-Darwin-x86_64.sha256sum
+install -m 755 colima-Darwin-x86_64 ~/.local/bin/colima
+
+# Docker CLI 29.10.1
+curl -fsSLO https://download.docker.com/mac/static/stable/x86_64/docker-29.10.1.tgz
+curl -fsSLO https://download.docker.com/mac/static/stable/x86_64/docker-29.10.1.tgz.sha256
+shasum -a 256 -c docker-29.10.1.tgz.sha256
+tar -xzf docker-29.10.1.tgz docker/docker && install -m 755 docker/docker ~/.local/bin/
+```
+
+`~/.zshrc`에 `export PATH="$HOME/.local/bin:$PATH"`를 한 줄 넣고 터미널을 다시 연다. 그다음 Docker 엔진을 켠다.
+
+```bash
+colima start --vm-type vz --mount-type virtiofs --cpu 4 --memory 8 --disk 60  # 처음 한 번
+colima start                                                                   # 재부팅 뒤 (설정을 기억한다)
+colima stop                                                                    # 다 쓰면 supabase stop 뒤에 끈다
+```
+
+- `--vm-type vz`는 macOS 13 이상에서 쓴다. 메모리 8GB를 가상 머신에 주므로 다 쓰면 끈다.
+- Colima가 Docker 컨텍스트 `colima`를 만들고 기본으로 정한다. Supabase CLI는 이 컨텍스트를 그대로 쓴다.
+- Supabase CLI 버전을 바꿀 때는 위 표와 [`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)의 버전을 같은 PR에서 함께 바꾼다.
 
 ### 폴더
 
