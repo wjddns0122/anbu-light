@@ -6,7 +6,7 @@
 - 항목 하나를 커밋 하나로 올리고, 끝난 항목은 같은 커밋에서 `[x]`로 바꾼다.
 - 기한은 역할 안내의 표와 PRD 10장을 따른다. 이 문서에는 다시 적지 않는다.
 
-기준: 2026-12-02
+기준: 2026-12-03
 
 ## 개발 환경
 
@@ -24,6 +24,8 @@ supabase start --workdir software/backend     # 켜기. 처음에는 이미지�
 supabase status --workdir software/backend    # 주소와 키 확인. 키는 채팅·저장소에 올리지 않는다
 supabase migration up --workdir software/backend # 실행 중인 로컬 DB에 새 마이그레이션을 적용한다
 supabase db reset --workdir software/backend  # 마이그레이션과 seed를 다시 적용한다. 로컬 데이터는 지워진다
+supabase test db --workdir software/backend   # DB 시험(pgTAP). 시험 데이터는 끝나면 되돌린다
+supabase db advisors --workdir software/backend # 보안·성능 점검
 supabase stop --workdir software/backend      # 끄기
 ```
 
@@ -51,7 +53,8 @@ software/backend/
 └── supabase/
     ├── config.jsonc        로컬 스택 설정. ingest는 JWT 검사를 끄고 기기 토큰으로 인증
     ├── functions/ingest/   수신 함수
-    ├── migrations/         표 정의
+    ├── migrations/         표 정의와 접근 제어
+    ├── tests/database/     DB 시험 (pgTAP)
     └── seed.sql            로컬 시험 기기
 ```
 
@@ -92,9 +95,20 @@ software/backend/
 
 ### B2 접근 제어 (RLS)
 
-- [ ] 보호자는 자기 가구만 본다
-- [ ] 담당자는 배정된 가구만 본다
-- [ ] 다른 가구 데이터가 보이지 않는지 시험한다
+로그인한 앱 사용자(`authenticated` 역할)는 `household_members`로 연결된 가구의 데이터를 읽기만 한다. 보호자와 담당자 모두 같은 규칙을 따른다. 상태 변경은 B7 함수(RPC)로 연다.
+
+- [x] 보호자는 자기 가구만 본다
+- [x] 담당자는 배정된 가구만 본다 (여러 가구 배정 포함)
+- [x] 가구에 연결되지 않은 사용자는 자기 `members` 행만 본다. `members` 행이 없는 Auth 사용자와 로그인하지 않은 사용자(`anon`)는 아무것도 읽지 못한다
+- [x] 앱 사용자는 표를 직접 추가·수정·삭제하지 못한다
+- [x] 기기 토큰 해시(`token_hash`)와 원본 기록(`records`, `rejected_records`와 그 번호 시퀀스)은 앱에 열지 않는다
+- [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`member_id`가 빈 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
+
+앱에서 `devices`를 읽을 때는 `select=device_id,household_id`처럼 열 이름을 적는다. `token_hash` 열을 막아 두었기 때문에 `select=*`는 거부된다.
+
+정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록을 화면에 보여 줄 방식은 A1·B7에서 정한다.
+
+Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `anon`·`authenticated`에 기본으로 연다. 새로 만들 때는 B0·B1처럼 권한을 먼저 회수하고, identity 열이 있으면 시퀀스 권한도 회수한다. B0에서 빠졌던 `rejected_records_id_seq`는 B2에서 닫았다. 표와 뷰는 `tests/database/b2_rls.test.sql`의 권한 시험 대상(`b2_tables`)에도 넣는다. 넣지 않으면 시험이 실패한다.
 
 ### B3 알림 생성과 I2 응답
 
@@ -152,3 +166,4 @@ software/backend/
 
 - [우아한테크코스 프리코스 과제 진행 요구 사항 (java-baseball-6)](https://github.com/woowacourse-precourse/java-baseball-6): "기능을 구현하기 전 `docs/README.md`에 구현할 기능 목록을 정리해 추가한다."
 - [AngularJS Git Commit Message Conventions](https://gist.github.com/stephenparish/9941e89d80e2bc58a153)
+- B2 접근 제어: Supabase [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) (`(select auth.uid())`, `to authenticated`, 노출되지 않는 schema의 `security definer` 함수), [Column Level Security](https://supabase.com/docs/guides/database/postgres/column-level-security), [Testing Your Database](https://supabase.com/docs/guides/database/testing) (pgTAP, `supabase test db`)
