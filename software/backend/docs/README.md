@@ -29,6 +29,8 @@ supabase db advisors --workdir software/backend # 보안·성능 점검
 supabase stop --workdir software/backend      # 끄기
 ```
 
+PR을 올리면 GitHub Actions([`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml))가 같은 CLI 버전으로 `supabase test db`를 돌린다. Docker가 없는 곳에서 작업해도 PR에서 시험 결과를 확인할 수 있다.
+
 | 대상 | 주소 |
 |---|---|
 | API | `http://127.0.0.1:54321` |
