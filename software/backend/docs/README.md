@@ -15,7 +15,7 @@
 | 준비물 | 설치 |
 |---|---|
 | Docker | Docker Desktop을 켜 둔다 |
-| Supabase CLI | `brew install supabase/tap/supabase` (3.4.0에서 확인) |
+| Supabase CLI | `brew install supabase/tap/supabase` (3.5.0에서 확인) |
 
 명령은 저장소 루트에서 실행한다.
 
