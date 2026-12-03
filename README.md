@@ -48,9 +48,7 @@ software/    설계 초안, frontend/, backend/
 
 ## 작업 규칙
 
-- `main`에 바로 올리지 않는다. 가지를 만들고 Pull Request로 합친다. 가지 이름: `hw/…`, `fe/…`, `be/…`, `ai/…`, `docs/…`
-- 다른 사람 폴더를 고칠 때는 PR에 그 사람을 리뷰어로 넣는다.
+- `main`에 바로 올리지 않는다. 가지 이름, 커밋 메시지, PR, 검증 방법, AI 사용 기록은 [CONTRIBUTING.md](CONTRIBUTING.md)를 따른다 (V 모델, GitHub Flow, Conventional Commits).
 - 기기–서버, 서버–앱 약속(PRD 8장)을 바꾸면 양쪽 담당이 같이 승인한다.
 - **올리지 않는 것:** Wi-Fi 비밀번호, 기기 토큰, Supabase secret·`service_role` 키, `.env`, `secrets.h`, 실제 수집 기록(`hardware/collector/data/`), 가족 음성 원본, 서명된 제출 문서. `.gitignore`에 들어 있다. 실수로 올렸으면 바로 팀장에게 알린다 (키는 새로 발급해야 한다).
 - 실제 어르신 이름·주소·연락처는 쓰지 않는다. 별칭만.
-- AI 도구를 쓴 작업은 [docs/AI_활용기록.md](docs/AI_활용기록.md)에 한 줄씩 남긴다 (심사 자료).
