@@ -2,7 +2,7 @@
 
 가지·커밋·PR·검증은 사람이 오래 써 온 관례를 따르고, 이 문서 하나에 모아 둔다. 사람이 하든 AI 도구가 하든 같은 형식을 쓴다. 바꾸려면 팀장에게 먼저 묻는다 (PRD 9장 D12).
 
-비밀값·개인정보와 담당 폴더 규칙은 [README.md](README.md)의 작업 규칙을 따른다.
+비밀값·개인정보 규칙은 [README.md](README.md)의 작업 규칙을, 폴더별 담당은 README.md의 역할 표를 따른다.
 
 ## 1. 개발 방식: V 모델
 
@@ -43,7 +43,7 @@ feat(backend): B2 접근 제어(RLS)와 DB 시험 추가
 - 범위: `hardware`, `frontend`, `backend`, `ai`
 - 설명: 한국어 한 줄, 50자 안팎. 마침표 없이 "…추가", "…수정"처럼 끝낸다.
 - 본문: 한 줄 띄우고 바꾼 이유를 쓴다.
-- 약속(I1~I3)을 깨는 변경은 유형 뒤에 `!`를 붙이고 본문에 `BREAKING CHANGE:`를 쓴다.
+- 약속(I1~I3)을 깨는 변경은 범위 뒤, 콜론 바로 앞에 `!`를 붙이고 (`feat(backend)!: …`), 본문 아래 꼬리말에 `BREAKING CHANGE: 바뀐 내용`을 쓴다.
 - 커밋 하나에 일 하나. 기능 목록이 있는 파트는 항목 하나를 커밋 하나로 올린다.
 
 ## 4. Pull Request
@@ -51,7 +51,8 @@ feat(backend): B2 접근 제어(RLS)와 DB 시험 추가
 - 본문은 [PR 양식](.github/pull_request_template.md)의 칸을 모두 채운다. 해당 없는 칸에는 "없음"이라고 쓴다.
 - 제목은 커밋 제목과 같은 형식으로 쓴다. 커밋이 하나면 그 제목을 그대로 쓴다.
 - 다른 담당 폴더를 고쳤으면 그 담당을 리뷰어로 넣는다.
-- 약속(PRD 8장 I1~I3), PRD 9장 결정, 공용 규칙(`CLAUDE.md`, 이 문서, `.claude/`)을 바꾸면 양식의 "승인이 필요한 변경"에 적고, 승인할 사람을 리뷰어로 넣는다. 승인할 사람은 PRD 8장 표와 9장을 따른다.
+- 약속(PRD 8장 I1~I3), PRD 9장 결정, 공용 규칙을 바꾸면 양식의 "승인이 필요한 변경"에 적고, 승인할 사람을 리뷰어로 넣는다. 약속과 결정의 승인자는 PRD 8장 표와 9장을 따르고, 공용 규칙은 팀장이 승인한다.
+- 공용 규칙은 어느 파트에도 속하지 않는 파일이다: 저장소 루트의 파일(`README.md`, `CLAUDE.md`, 이 문서, `.gitignore`), `.claude/`, `.github/`. 파트별 CI(`.github/workflows/<파트>.yml`)는 그 파트의 담당이 고친다.
 - CI가 실패하면 고친 뒤에 합친다. `main` 보호 규칙은 아직 켜지 않았으므로 합치는 사람이 확인한다.
 - Claude Code를 쓰면 PR을 올리기 전에 `/pr-check`로 점검한다.
 
@@ -61,11 +62,11 @@ feat(backend): B2 접근 제어(RLS)와 DB 시험 추가
 
 | 파트 | 명령 (저장소 루트에서) | CI |
 |---|---|---|
-| 백엔드 DB | `supabase test db --workdir software/backend` | `backend.yml` |
-| 기기 → 서버 수신 (I1) | `hardware/share_ai/send_sample.py` (실행 방법은 [백엔드 기능 목록](software/backend/docs/README.md)) | 없음 |
+| 백엔드 DB | 로컬 Supabase를 켠 뒤 `supabase test db --workdir software/backend` (준비는 [백엔드 기능 목록](software/backend/docs/README.md)의 개발 환경) | `backend.yml` |
+| 기기 → 서버 수신 (I1) | 로컬 Supabase를 켠 뒤 `DEVICE_TOKEN=local-test-token python3 hardware/share_ai/send_sample.py http://127.0.0.1:54321/functions/v1/ingest` (같은 문서) | 없음 |
 | 보호자 앱 | `software/frontend/app/`에서 `flutter analyze`, `flutter test` | 담당이 추가 |
 | 기관 대시보드 | `software/frontend/dashboard/`에서 `npm ci`, `npm run lint`, `npm run build` | 담당이 추가 |
-| 펌웨어 | `arduino-cli compile --fqbn esp32:esp32:esp32 hardware/firmware/anbu_light` (준비는 [hardware/README.md](hardware/README.md)) | 담당이 추가 |
+| 펌웨어 | `arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app hardware/firmware/anbu_light` (`secrets.h`·`voice.h` 준비는 [hardware/README.md](hardware/README.md), 파티션은 [hardware/데이터_약속.md](hardware/데이터_약속.md)) | 담당이 추가 |
 | 기기 실물 | [hardware/test/README.md](hardware/test/README.md)의 점검 순서 | 사람이 확인 |
 
 - CI는 파트마다 `.github/workflows/<파트>.yml` 하나를 둔다. 각 담당이 자기 파트의 CI를 만들고 고친다.
@@ -76,7 +77,7 @@ feat(backend): B2 접근 제어(RLS)와 DB 시험 추가
 
 - AI 도구(Claude Code 등)로 작업해도 이 문서의 형식을 그대로 쓴다. 세션마다 새 형식을 만들지 않는다.
 - AI가 만든 코드와 문서도 5절의 시험과 같은 리뷰를 거친다.
-- PR 양식의 "AI 사용" 칸에 도구, 맡긴 일, 사람이 고친 것을 적는다. 팀장이 이를 모아 [docs/AI_활용기록.md](docs/AI_활용기록.md)에 정리한다 (PRD 6.4).
+- PR 양식의 "AI 사용" 칸에 단계(설계·개발·테스트·분석·결과물), 도구, 맡긴 일, 사람이 고친 것을 적는다. 팀장이 이를 모아 [docs/AI_활용기록.md](docs/AI_활용기록.md)에 정리한다 (PRD 6.4).
 
 ## 참고
 

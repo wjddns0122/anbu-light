@@ -163,5 +163,4 @@ Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `ano
 ## 참고
 
 - [우아한테크코스 프리코스 과제 진행 요구 사항 (java-baseball-6)](https://github.com/woowacourse-precourse/java-baseball-6): "기능을 구현하기 전 `docs/README.md`에 구현할 기능 목록을 정리해 추가한다."
-- [AngularJS Git Commit Message Conventions](https://gist.github.com/stephenparish/9941e89d80e2bc58a153)
 - B2 접근 제어: Supabase [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) (`(select auth.uid())`, `to authenticated`, 노출되지 않는 schema의 `security definer` 함수), [Column Level Security](https://supabase.com/docs/guides/database/postgres/column-level-security), [Testing Your Database](https://supabase.com/docs/guides/database/testing) (pgTAP, `supabase test db`)
