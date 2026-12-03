@@ -212,14 +212,9 @@ Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `ano
 ## 커밋 규칙
 
 - 위 목록의 항목 하나를 커밋 하나로 올린다. 문서 수정, 리팩터링, 시험 추가는 따로 커밋해도 된다.
-- 메시지는 AngularJS 커밋 규칙을 따른다: `<type>(<scope>): <subject>`
-  - type: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
-  - scope: `backend`, `ai`
-  - subject: 영어 명령형 현재 시제, 첫 글자 소문자, 마침표 없음
-  - 본문에는 바꾼 이유를 적는다. [git-workflow](../../../.claude/rules/git-workflow.md)의 "무엇을 왜 바꿨는지 한 줄 + 필요하면 본문"과 같은 뜻이다.
+- 메시지는 [CONTRIBUTING.md](../../../CONTRIBUTING.md) 3절(Conventional Commits, 유형은 영어, 설명은 한국어)을 따른다. 범위는 `backend`, `ai`를 쓴다.
 
 ## 참고
 
 - [우아한테크코스 프리코스 과제 진행 요구 사항 (java-baseball-6)](https://github.com/woowacourse-precourse/java-baseball-6): "기능을 구현하기 전 `docs/README.md`에 구현할 기능 목록을 정리해 추가한다."
-- [AngularJS Git Commit Message Conventions](https://gist.github.com/stephenparish/9941e89d80e2bc58a153)
 - B2 접근 제어: Supabase [Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security) (`(select auth.uid())`, `to authenticated`, 노출되지 않는 schema의 `security definer` 함수), [Column Level Security](https://supabase.com/docs/guides/database/postgres/column-level-security), [Testing Your Database](https://supabase.com/docs/guides/database/testing) (pgTAP, `supabase test db`)
