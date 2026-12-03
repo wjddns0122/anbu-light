@@ -14,8 +14,8 @@
 
 | 준비물 | 설치 |
 |---|---|
-| Docker | Docker Desktop을 켜 둔다. Intel Mac 등에서 설치할 수 없으면 아래 Colima |
-| Supabase CLI | `brew install supabase/tap/supabase` (3.5.0에서 확인). Intel Mac 등에서 Homebrew를 쓸 수 없으면 아래 방법 |
+| Docker | Docker Desktop을 켜 둔다. Intel Mac에서 설치할 수 없으면 아래 Colima |
+| Supabase CLI | `brew install supabase/tap/supabase` (3.5.0에서 확인). Intel Mac에서 Homebrew를 쓸 수 없으면 아래 방법 |
 
 명령은 저장소 루트에서 실행한다.
 
