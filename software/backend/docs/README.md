@@ -159,12 +159,36 @@ software/backend/
 - [x] 앱 사용자는 표를 직접 추가·수정·삭제하지 못한다
 - [x] 기기 토큰 해시(`token_hash`)와 원본 기록(`records`, `rejected_records`와 그 번호 시퀀스)은 앱에 열지 않는다
 - [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`member_id`가 빈 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
+- [x] 권한 시험이 B3 이후에 만들 표·뷰·시퀀스·함수의 형태를 확인한다. `public`의 뷰는 `security_invoker`와 읽는 관계, `public`의 구체화 뷰·외부 표는 `authenticated`의 읽기 권한, `private`의 표·뷰·시퀀스는 `anon`·`authenticated` 권한을 본다. `public` 함수는 실행 권한과 `security definer` 여부, `private` 함수는 PUBLIC 실행 권한, `public`·`private` 함수는 설정(`search_path`만 빈 값)을 보고, 그 밖의 schema에는 앱 객체가 없는지 본다. 규칙마다 위반 객체를 만들어 검사가 잡는지도 시험 안에서 확인한다
 
 앱에서 `devices`를 읽을 때는 `select=device_id,household_id`처럼 열 이름을 적는다. `token_hash` 열을 막아 두었기 때문에 `select=*`는 거부된다.
 
 정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록을 화면에 보여 줄 방식은 A1·B7에서 정한다.
 
 Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `anon`·`authenticated`에 기본으로 연다. 새로 만들 때는 B0·B1처럼 권한을 먼저 회수하고, identity 열이 있으면 시퀀스 권한도 회수한다. B0에서 빠졌던 `rejected_records_id_seq`는 B2에서 닫았다. 표와 뷰는 `tests/database/b2_rls.test.sql`의 권한 시험 대상(`b2_tables`)에도 넣는다. 넣지 않으면 시험이 실패한다.
+
+B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다. 권한 시험은 아래 규칙 가운데 옵션·권한·함수 설정·schema·뷰가 읽는 관계처럼 데이터베이스 정의에서 보이는 것만 확인한다. 다음은 리뷰와 각 기능의 동작 시험에서 확인한다.
+
+- `public` 표의 정책이 `private.member_household_ids()`로 가구를 거르거나 `auth.uid()`로 자기 행만 여는지 (`using (true)` 금지). 새 표는 시험 4절에 가구별 읽기 시험도 더한다
+- `private`의 `security definer` 함수가 호출자의 가구를 확인하는지
+- 함수 본문이 이름을 schema까지 적었는지, 본문에서 `set_config('role', …)`처럼 역할을 바꾸지 않는지
+- `public`의 invoker 함수 본문과 뷰가 `public` 밖의 관계와 그것을 읽는 함수(`realtime`, `supabase_functions`, `extensions.pg_stat_statements()`, `pg_class`·`pg_stat_activity` 같은 시스템 카탈로그 등)를 읽지 않는지. `auth.uid()`, `private` 함수, `now()`·`count()`·`coalesce()` 같은 내장 함수와 연산자는 괜찮다. 시험은 뷰가 읽는 관계(관계 의존)만 본다. 뷰 안의 함수 호출은 함수 의존으로 남고, 함수 본문은 검사 대상이 아니며, `pg_class` 같은 고정 시스템 카탈로그 참조는 의존 기록이 남지 않는다
+
+| 대상 | 규칙 | 이유 |
+|---|---|---|
+| `public`의 표 | RLS를 켜고 권한을 회수한다. 앱에 보여 줄 표만 `authenticated`에 `select`를 열고, 정책은 `for select to authenticated`로 만든다. 표는 시험의 `b2_tables`에 넣는다 | Supabase가 새 표를 `anon`·`authenticated`에 모든 권한으로 연다. 앱의 쓰기는 `b2_rpc`에 넣은 함수(RPC)로만 한다 |
+| `public`의 뷰 | `create view … with (security_invoker = on)`으로 만들고 `public`의 표·뷰만 읽는다 | 이 옵션이 없거나 꺼져 있으면 뷰 소유자(`postgres`) 권한으로 실행되어 RLS를 건너뛴다. `public` 밖에는 RLS 없이 `anon`·`authenticated`가 읽을 수 있는 관계(`realtime.subscription` 등)가 있다 |
+| `public`의 구체화 뷰, 외부 표 | `authenticated`에 열지 않는다 | RLS를 켤 수 없다. 화면에 필요하면 원래 표를 읽는 `security_invoker` 뷰나 함수로 보여 준다. 닫은 구체화 뷰를 뷰로 감싸면 권한 오류가 난다 |
+| `private`의 표·뷰·시퀀스 | 되도록 두지 않고, 두더라도 `anon`·`authenticated`에 아무 권한도 주지 않는다. 읽기는 `private`의 `security definer` 함수만 한다 | `public`의 `security_invoker` 뷰나 함수로 감싸면 RLS를 건너뛴다. 권한 오류의 HINT가 `GRANT SELECT … TO authenticated`를 권해도 따르지 않는다 |
+| `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
+| 높은 권한이 필요한 처리 | `private`에 `security definer` 함수로 만들고, 안에서 `private.member_household_ids()`로 호출자의 가구인지 확인한다. `revoke all on function … from public` 뒤 `authenticated`에만 `grant execute`하고, 앱은 `public`의 invoker 함수를 거쳐 부른다 | RLS를 건너뛰는 코드를 API 밖에 두고 호출자 확인을 함수 안에서 한다. PostgreSQL은 새 함수를 PUBLIC에 기본으로 연다 |
+| `public`·`private`의 모든 함수와 프로시저 | `set search_path = ''`만 붙이고 이름은 schema까지 적는다. `set role` 같은 다른 설정은 붙이지 않는다 (집계 함수는 제외) | 호출자가 바꾼 `search_path`로 다른 객체를 실행시키지 못하게 하고, 설정으로 역할을 바꿔 권한을 넘지 못하게 한다. 설정을 붙인 프로시저는 `COMMIT`·`ROLLBACK`을 쓸 수 없으므로(함수도 쓸 수 없다), 중간 `COMMIT` 없이 한 번의 호출 안에서 끝나게 만든다 |
+| `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다 | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
+
+Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되면 그 기능의 PR에서 권한 시험을 넓힌다.
+
+- Realtime: `public` 표를 `supabase_realtime` publication에 넣지 않는다. Postgres Changes는 RLS가 켜진 표라도 `DELETE` 이벤트를 모든 구독자에게 보내고 기본 키를 담는다. 지금 계획은 대시보드 1분 자동 갱신(PRD F6)과 푸시 알림이다
+- Storage(B8): 버킷은 비공개로 두고, `storage.objects` 정책은 경로의 가구 ID를 `private.member_household_ids()`로 거른다. `bucket_id`만 거르는 정책은 쓰지 않는다
 
 ### B3 알림 생성과 I2 응답
 
@@ -186,6 +210,8 @@ Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `ano
 - [ ] 발송 함수를 만든다
 
 ### B7 대시보드 조회 (I3)
+
+뷰와 함수는 B2 절의 권한 규칙을 따른다.
 
 - [ ] 가구 상태·우선순위 뷰를 만든다 (`emergency` > `alert` > `offline` > `checking` > `normal`)
 - [ ] 상태 변경 함수를 만든다 (`ack_alert`, `close_alert(reason)` 등)

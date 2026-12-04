@@ -2,7 +2,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(61);
+select plan(65);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 A, 담당자 AB / 가구 B: 보호자 B, 담당자 AB / 가구 없음: 사용자 N
@@ -66,6 +66,142 @@ insert into b2_tables values
   ('public.devices'), ('public.alerts'), ('public.alert_actions'),
   ('public.voice_messages'), ('public.records'), ('public.rejected_records');
 
+-- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
+create temp table b2_rpc (fn regprocedure primary key);
+
+-- 표·뷰·시퀀스 규칙 위반.
+-- public의 뷰는 security_invoker로 만들어야 RLS를 따른다 (없거나 꺼져 있으면 뷰 소유자 권한으로 RLS를 건너뛴다).
+--   그리고 public의 표·뷰만 읽는다. public 밖에는 RLS 없이 anon·authenticated가 읽을 수 있는 관계가 있다 (realtime.subscription 등).
+--   뷰가 읽는 관계는 pg_depend에 남은 의존으로 찾는다. 함수 호출과 pg_class 같은 고정 시스템 카탈로그 참조는
+--   관계 의존으로 남지 않아 이 검사가 보지 못한다 (README의 리뷰 확인 항목).
+-- public의 구체화 뷰와 외부 표에는 RLS를 켤 수 없으므로 앱에 열지 않는다.
+-- private에는 되도록 함수만 두고, 표·뷰·시퀀스를 두더라도 anon·authenticated에 아무 권한도 주지 않는다.
+--   이 권한을 열면 public의 security_invoker 뷰나 함수로 감싸 RLS를 건너뛸 수 있다.
+-- 앱 객체(마이그레이션을 돌리는 postgres가 소유하고 확장에 속하지 않는 것)는 public·private에만 둔다.
+--   extensions 같은 다른 schema는 anon·authenticated에 USAGE가 열려 있어 private과 같은 우회 경로가 생긴다.
+--   supabase_migrations는 Supabase CLI가 만드는 이력 표라 뺀다.
+create function pg_temp.b2_relation_violations()
+returns table (obj text, problem text)
+language sql
+stable
+as $$
+  select format('%s.%s', c.relnamespace::regnamespace, c.relname), 'security_invoker가 켜져 있지 않음'
+  from pg_class c
+  where c.relnamespace = 'public'::regnamespace
+    and c.relkind = 'v'
+    and not exists (
+      select 1
+      from pg_options_to_table(c.reloptions) o
+      where o.option_name = 'security_invoker' and o.option_value::boolean
+    )
+  union all
+  select format('%s.%s', c.relnamespace::regnamespace, c.relname), 'authenticated가 읽을 수 있는 구체화 뷰·외부 표'
+  from pg_class c
+  where c.relnamespace = 'public'::regnamespace
+    and c.relkind in ('m', 'f')
+    and has_any_column_privilege('authenticated', c.oid, 'SELECT')
+  union all
+  select format('%s.%s', c.relnamespace::regnamespace, c.relname), 'anon·authenticated에 열린 private의 표·뷰·시퀀스'
+  from pg_class c
+  where c.relnamespace = 'private'::regnamespace
+    and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+    and exists (
+      select 1
+      from unnest(array['anon', 'authenticated']::name[]) as r(role_name)
+      where case
+        when c.relkind = 'S' then has_sequence_privilege(r.role_name, c.oid, 'USAGE, SELECT, UPDATE')
+        else has_any_column_privilege(r.role_name, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+          or has_table_privilege(r.role_name, c.oid, 'DELETE, TRUNCATE, TRIGGER, MAINTAIN')
+      end
+    )
+  union all
+  select format('%s.%s', c.relnamespace::regnamespace, c.relname), 'public 밖의 표·뷰를 읽는 뷰'
+  from pg_class c
+  where c.relnamespace = 'public'::regnamespace
+    and c.relkind = 'v'
+    and exists (
+      select 1
+      from pg_rewrite rw
+      join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = rw.oid and d.refclassid = 'pg_class'::regclass
+      join pg_class ref on ref.oid = d.refobjid
+      where rw.ev_class = c.oid
+        and ref.oid <> c.oid
+        and ref.relnamespace <> 'public'::regnamespace
+    )
+  union all
+  select format('%s.%s', c.relnamespace::regnamespace, c.relname), 'public·private 밖에 만든 표·뷰·시퀀스'
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where c.relowner = 'postgres'::regrole
+    and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+    and n.nspname not in ('public', 'private', 'information_schema', 'supabase_migrations')
+    and n.nspname not like 'pg\_%'
+    and not exists (
+      select 1 from pg_depend d
+      where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e'
+    )
+$$;
+
+-- 함수 규칙 위반. Supabase는 public에 새로 만든 함수를 anon·authenticated에 기본으로 연다.
+-- public은 Data API로 노출되므로 security definer 함수를 두지 않는다. 높은 권한이 필요하면
+-- private에 security definer 함수를 만들고 public의 security invoker 함수가 부른다.
+-- private 함수는 PostgreSQL 기본값으로 PUBLIC에 실행 권한이 열리므로 회수한다.
+--   anon에는 private 함수를 직접 열지 않으므로, anon이 실행할 수 있으면 PUBLIC 권한이 남은 것이다.
+-- public·private 함수는 모두 search_path를 빈 값으로 정하고 다른 설정(set role 등)은 붙이지 않는다.
+--   집계 함수는 SET을 쓸 수 없어 search_path 검사에서 뺀다.
+-- 앱 함수는 public·private에만 둔다 (표·뷰·시퀀스 규칙과 같은 이유).
+create function pg_temp.b2_function_violations()
+returns table (fn text, problem text)
+language sql
+stable
+as $$
+  select format('public.%s(%s)', p.proname, pg_get_function_identity_arguments(p.oid)), 'anon이 실행할 수 있음'
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and has_function_privilege('anon', p.oid, 'EXECUTE')
+  union all
+  select format('public.%s(%s)', p.proname, pg_get_function_identity_arguments(p.oid)), 'authenticated가 실행할 수 있지만 b2_rpc에 없음'
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    and p.oid not in (select fn::oid from b2_rpc)
+  union all
+  select format('public.%s(%s)', p.proname, pg_get_function_identity_arguments(p.oid)), 'public에 있는 security definer 함수'
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.prosecdef
+  union all
+  select format('private.%s(%s)', p.proname, pg_get_function_identity_arguments(p.oid)), 'PUBLIC 실행 권한이 남은 private 함수'
+  from pg_proc p
+  where p.pronamespace = 'private'::regnamespace
+    and has_function_privilege('anon', p.oid, 'EXECUTE')
+  union all
+  select format('%s.%s(%s)', p.pronamespace::regnamespace, p.proname, pg_get_function_identity_arguments(p.oid)),
+    'search_path를 빈 값으로 정하지 않음'
+  from pg_proc p
+  where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+    and p.prokind <> 'a'
+    and not coalesce(p.proconfig @> array['search_path=""'], false)
+  union all
+  select format('%s.%s(%s)', p.pronamespace::regnamespace, p.proname, pg_get_function_identity_arguments(p.oid)),
+    'search_path 말고 다른 설정이 있음'
+  from pg_proc p
+  where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+    and exists (select 1 from unnest(p.proconfig) as s(setting) where s.setting not like 'search_path=%')
+  union all
+  select format('%s.%s(%s)', p.pronamespace::regnamespace, p.proname, pg_get_function_identity_arguments(p.oid)),
+    'public·private 밖에 만든 함수'
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where p.proowner = 'postgres'::regrole
+    and n.nspname not in ('public', 'private', 'information_schema', 'supabase_migrations')
+    and n.nspname not like 'pg\_%'
+    and not exists (
+      select 1 from pg_depend d
+      where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e'
+    )
+$$;
+
 
 -- 1. 권한 (postgres로 확인)
 
@@ -94,13 +230,23 @@ select is_empty(
     select r.role_name, t.tbl::text, p.privilege
     from unnest(array['anon', 'authenticated']::name[]) as r(role_name)
     cross join b2_tables t
-    cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p(privilege)
+    cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) as p(privilege)
     where case
-      when p.privilege in ('INSERT', 'UPDATE') then has_any_column_privilege(r.role_name, t.tbl::oid, p.privilege)
+      when p.privilege in ('INSERT', 'UPDATE', 'REFERENCES') then has_any_column_privilege(r.role_name, t.tbl::oid, p.privilege)
       else has_table_privilege(r.role_name, t.tbl::oid, p.privilege)
     end
   $$,
-  'anon·authenticated는 시험 대상 표에 INSERT·UPDATE·DELETE·TRUNCATE 권한이 없다'
+  'anon·authenticated는 시험 대상 표에 읽기 말고는 권한이 없다 (INSERT·UPDATE·DELETE·TRUNCATE·REFERENCES·TRIGGER·MAINTAIN)'
+);
+
+select is_empty(
+  $$ select obj, problem from pg_temp.b2_relation_violations() $$,
+  'public의 뷰는 security_invoker로 만들고 public 밖 관계를 참조하지 않으며, public의 구체화 뷰·외부 표와 private의 표·뷰·시퀀스는 앱에 열지 않고, public·private 밖에 앱 관계가 없다'
+);
+
+select is_empty(
+  $$ select fn, problem from pg_temp.b2_function_violations() $$,
+  'public 함수는 anon이 실행하지 못하고 authenticated에는 b2_rpc에 넣은 것만 열며 security definer가 아니고, private 함수는 PUBLIC 실행 권한이 없으며, public·private 함수는 search_path만 빈 값으로 정하고, 그 밖에 앱 함수가 없다'
 );
 
 select has_sequence('public', 'rejected_records_id_seq', 'rejected_records 번호 시퀀스가 있다');
@@ -449,6 +595,108 @@ select is_empty(
 );
 
 reset role;
+
+
+-- 5. 1절의 표·뷰·시퀀스·함수 검사가 규칙을 어긴 객체를 실제로 잡는지 확인 (postgres. 만든 객체는 끝나면 되돌린다)
+-- 잡아야 하는 것:
+--   표·뷰·시퀀스: security_invoker를 빼거나 끈 public 뷰, public 밖 관계를 읽는 public 뷰, authenticated가 읽는 public 구체화 뷰·외부 표,
+--     authenticated에 SELECT를 연 private 뷰, authenticated에 USAGE를 연 private 시퀀스, anon에 DELETE를 연 private 표,
+--     public·private 밖 schema에 만든 표
+--   함수: 기본 실행 권한이 남은 public 함수, public의 security definer 함수, PUBLIC 실행 권한이 남은 private 함수,
+--     search_path를 빈 값으로 정하지 않은 함수, set role을 붙인 함수, extensions에 만든 함수
+-- 넘겨야 하는 것: public 관계만 읽는 security_invoker 뷰, 권한을 닫은 구체화 뷰·외부 표, 앱에 열지 않은 private 표와 그 시퀀스,
+--   권한을 회수하고 authenticated에만 열어 b2_rpc에 넣은 security invoker 함수,
+--   PUBLIC 실행 권한을 회수하고 authenticated에만 열었으며 search_path를 빈 값으로 정한 private의 security definer 함수
+-- 외부 표는 postgres_fdw 서버를 만들어 두기만 한다 (접속하지 않는다).
+create view public.b2_guard_bad_view as select id from public.households;
+create view public.b2_guard_off_view with (security_invoker = off) as select id from public.households;
+create view public.b2_guard_good_view with (security_invoker = on) as select id from public.households;
+create materialized view public.b2_guard_bad_matview as select id from public.households;
+grant select on public.b2_guard_bad_matview to authenticated;
+create materialized view public.b2_guard_closed_matview as select id from public.households;
+revoke all on public.b2_guard_closed_matview from public, anon, authenticated;
+create extension if not exists postgres_fdw with schema extensions;
+create server b2_guard_server foreign data wrapper postgres_fdw;
+create foreign table public.b2_guard_bad_foreign (id integer) server b2_guard_server;
+grant select on public.b2_guard_bad_foreign to authenticated;
+create foreign table public.b2_guard_closed_foreign (id integer) server b2_guard_server;
+revoke all on public.b2_guard_closed_foreign from public, anon, authenticated;
+
+create view private.b2_guard_open_view as select id from public.households;
+grant select on private.b2_guard_open_view to authenticated;
+create sequence private.b2_guard_open_seq;
+grant usage on sequence private.b2_guard_open_seq to authenticated;
+create table private.b2_guard_delete_table (id integer);
+grant delete on private.b2_guard_delete_table to anon;
+create table private.b2_guard_closed_table (id integer generated always as identity);
+create view public.b2_guard_outside_view with (security_invoker = on) as select id from private.b2_guard_closed_table;
+
+create schema b2_guard_schema;
+create table b2_guard_schema.outside_table (id integer);
+
+create function public.b2_guard_open_fn() returns integer language sql as $$ select 1 $$;
+
+create function public.b2_guard_definer_fn() returns integer
+language sql security definer set search_path = '' as $$ select 1 $$;
+revoke all on function public.b2_guard_definer_fn() from public, anon, authenticated;
+
+create function public.b2_guard_rpc_fn() returns integer
+language sql security invoker set search_path = '' as $$ select 1 $$;
+revoke all on function public.b2_guard_rpc_fn() from public, anon, authenticated;
+grant execute on function public.b2_guard_rpc_fn() to authenticated;
+insert into b2_rpc values ('public.b2_guard_rpc_fn()');
+
+create function public.b2_guard_role_fn() returns integer
+language sql security invoker set search_path = '' set role = 'service_role' as $$ select 1 $$;
+revoke all on function public.b2_guard_role_fn() from public, anon, authenticated;
+grant execute on function public.b2_guard_role_fn() to authenticated;
+insert into b2_rpc values ('public.b2_guard_role_fn()');
+
+create function private.b2_guard_helper() returns integer
+language sql security definer set search_path = '' as $$ select 1 $$;
+revoke all on function private.b2_guard_helper() from public;
+grant execute on function private.b2_guard_helper() to authenticated;
+
+create function private.b2_guard_public_path_fn() returns integer
+language sql security definer set search_path = public as $$ select 1 $$;
+revoke all on function private.b2_guard_public_path_fn() from public;
+
+create function private.b2_guard_open_helper() returns integer
+language sql security definer set search_path = '' as $$ select 1 $$;
+
+create function extensions.b2_guard_ext_fn() returns integer
+language sql security definer set search_path = '' as $$ select 1 $$;
+
+select set_eq(
+  $$ select obj, problem from pg_temp.b2_relation_violations() $$,
+  $$ values
+    ('public.b2_guard_bad_view', 'security_invoker가 켜져 있지 않음'),
+    ('public.b2_guard_off_view', 'security_invoker가 켜져 있지 않음'),
+    ('public.b2_guard_outside_view', 'public 밖의 표·뷰를 읽는 뷰'),
+    ('public.b2_guard_bad_matview', 'authenticated가 읽을 수 있는 구체화 뷰·외부 표'),
+    ('public.b2_guard_bad_foreign', 'authenticated가 읽을 수 있는 구체화 뷰·외부 표'),
+    ('private.b2_guard_open_view', 'anon·authenticated에 열린 private의 표·뷰·시퀀스'),
+    ('private.b2_guard_open_seq', 'anon·authenticated에 열린 private의 표·뷰·시퀀스'),
+    ('private.b2_guard_delete_table', 'anon·authenticated에 열린 private의 표·뷰·시퀀스'),
+    ('b2_guard_schema.outside_table', 'public·private 밖에 만든 표·뷰·시퀀스')
+  $$,
+  '검사 확인: security_invoker를 빼거나 끈 뷰, public 밖 관계를 읽는 뷰, authenticated가 읽는 구체화 뷰·외부 표, 앱에 연 private 뷰·시퀀스·표, public·private 밖의 표를 잡고, public 관계만 읽는 security_invoker 뷰, 닫은 구체화 뷰·외부 표, 열지 않은 private 표와 시퀀스는 넘긴다'
+);
+
+select set_eq(
+  $$ select fn, problem from pg_temp.b2_function_violations() $$,
+  $$ values
+    ('public.b2_guard_open_fn()', 'anon이 실행할 수 있음'),
+    ('public.b2_guard_open_fn()', 'authenticated가 실행할 수 있지만 b2_rpc에 없음'),
+    ('public.b2_guard_open_fn()', 'search_path를 빈 값으로 정하지 않음'),
+    ('public.b2_guard_definer_fn()', 'public에 있는 security definer 함수'),
+    ('public.b2_guard_role_fn()', 'search_path 말고 다른 설정이 있음'),
+    ('private.b2_guard_public_path_fn()', 'search_path를 빈 값으로 정하지 않음'),
+    ('private.b2_guard_open_helper()', 'PUBLIC 실행 권한이 남은 private 함수'),
+    ('extensions.b2_guard_ext_fn()', 'public·private 밖에 만든 함수')
+  $$,
+  '검사 확인: 기본 실행 권한이 남은 함수, public의 security definer 함수, search_path를 빈 값으로 정하지 않거나 다른 설정을 붙인 함수, public·private 밖의 함수를 잡고, b2_rpc에 넣은 invoker 함수와 PUBLIC 실행 권한을 회수하고 authenticated에만 연 private 보조 함수는 넘긴다'
+);
 
 select * from finish();
 rollback;
