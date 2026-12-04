@@ -1,6 +1,6 @@
-# AI·백엔드 (구승민)
+# 백엔드 (구승민)
 
-Supabase(서울, 무료 요금제) 위에 DB·알림 단계·푸시·이상 판정을 만든다. 기기에서 데이터를 받는 부분은 이미 동작한다.
+Supabase(서울, 무료 요금제) 위에 DB·알림 단계·푸시를 만든다. 기기에서 데이터를 받는 부분은 이미 동작한다. AI(이상 판정)는 [software/ai/](../ai/README.md)에서 한다.
 
 ## 먼저 읽기 (40분)
 
@@ -17,7 +17,6 @@ Supabase(서울, 무료 요금제) 위에 DB·알림 단계·푸시·이상 판�
 | 표 `devices`, `records`, `rejected_records` | [hardware/cloud/schema.sql](../../hardware/cloud/schema.sql) | RLS 켬, 정책 없음 (공개 키로 접근 불가) |
 | API 규격 | [openapi.yaml](../../hardware/share_ai/openapi.yaml) | 확정 (I1) |
 | 기기 없이 시험 | [send_sample.py](../../hardware/share_ai/send_sample.py) | 4항목이 모두 `OK`면 통과 |
-| 전처리 예시 (pandas) | share_ai/README.md 6장 | 지금 데이터는 전부 시험 모드라 필터 후 0건 |
 
 Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 초대는 같은 조직의 다른 프로젝트도 보일 수 있으니 권한 범위를 먼저 확인한다. **기기 토큰과 secret 키(옛 `service_role`)는 채팅·저장소에 올리지 않는다.** 옛 `anon`·`service_role` 키는 2027년 초 폐지 예정이라 새 publishable·secret 키로 옮긴다. 지금 `ingest`는 `SUPABASE_SERVICE_ROLE_KEY` 환경 변수를 쓰므로 바꿀 때 같이 확인한다.
 
@@ -41,6 +40,7 @@ Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 �
 ## 코드 위치
 
 - 새 코드: `software/backend/supabase/` (`migrations/`, `functions/`). 12.01 논의에 따라 오픈소스 Supabase를 로컬에서 먼저 돌린다. 실행 방법과 기능 목록은 [docs/README.md](docs/README.md).
+- AI 분석 코드(파이썬)는 `software/ai/`에 둔다. 앱·대시보드에 보이는 AI 결과(A1 집계, A3 상담 권장)는 이 폴더의 `supabase/`에 둔다.
 - 지금 수신 함수는 `hardware/cloud/`에 있다. 옮길 때는 하드웨어 담당에게 알린다. 함수 이름·주소(`/functions/v1/ingest`)를 바꾸면 펌웨어를 다시 올려야 하고, 도메인을 바꾸면 펌웨어의 서버 인증서도 바꿔야 한다.
 
 ## 서버 규칙 (기기 쪽에서 정한 것, 어기면 기기 전송이 막힌다)
@@ -66,16 +66,7 @@ Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 �
 
 ## AI (이상 판정)
 
-| 순서 | 할 일 | 끝 | ID |
-|---|---|---|---|
-| 1 | `records` → 시간대별 움직임 횟수·온습도 최저/평균/최고 뷰 (대시보드 그래프에도 쓴다) | 12.17 | A1 |
-| 2 | 개인 기준값: 처음 14일은 8시간, 이후 최근 14일 낮 최장 무동작 + 여유, 4~12시간으로 제한. 시간대별·평일/주말별 기준(Wilhelm & Wahl 2024, 참고자료)도 비교. 시범 운영 14일 데이터가 필요 | 1.14 | A2 |
-| 3 | 시범 운영 오탐·미탐 분석 → 판정값 조정 | 1.11 | A4 |
-
-- **라벨이 없다.** 알림 종료 사유(정상, 외출, 병원, 119 이송, 기기 문제, 오작동)를 라벨로 쓴다. 그래서 B1 표에 종료 사유가 꼭 있어야 한다.
-- 데이터가 비면 "움직임 없음"이 아니라 끊김일 수 있다. 온습도 기록(1분마다)으로 기기가 살아 있었는지 먼저 본다.
-- 계산한 기준값을 기기에 내려보내려면 I2 응답에 넣는다 (하드웨어와 합의, P2).
-- 보고서·발표에는 데이터가 쌓이기 전 모델 성능을 쓰지 않는다.
+A1~A4의 할 일, 데이터 규칙, 개발 환경은 [software/ai/README.md](../ai/README.md)에 있다. 앱·대시보드에 보이는 AI 결과는 [docs/README.md](docs/README.md) B2 절의 권한 규칙과 권한 시험을 따른다.
 
 ## 비용
 
