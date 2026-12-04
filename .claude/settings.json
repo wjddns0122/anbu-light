@@ -12,7 +12,10 @@
       "Read(**/*.keystore)",
       "Read(**/key.properties)",
       "Read(**/voice_src/**)",
-      "Read(**/hardware/collector/data/**)"
+      "Read(**/hardware/collector/data/**)",
+      "Read(**/software/ai/data/**)",
+      "Read(**/software/ai/out/**)",
+      "Read(**/software/ai/**/*.ipynb)"
     ]
   },
   "hooks": {

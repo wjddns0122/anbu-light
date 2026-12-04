@@ -8,14 +8,14 @@
 ## 역할과 폴더
 - 노정운: 하드웨어·펌웨어·케이스·PPT → `hardware/`, `docs/`
 - 김용현·조성은: 디자인·프론트 → `software/frontend/`
-- 구승민: AI·백엔드 → `software/backend/`
+- 구승민: AI·백엔드 → `software/ai/`, `software/backend/`
 - 조사 → `research/`
 다른 담당 폴더를 고치기 전에 사용자에게 확인한다.
 
 ## 먼저 읽기
 - `docs/PRD.md` (요구사항, 약속 I1~I3, 공통 용어, 일정)
 - `CONTRIBUTING.md` (V 모델, 가지·커밋·PR 형식, 검증 방법. 세션마다 형식을 새로 만들지 않는다)
-- 자기 역할 README (`hardware/README.md`, `software/frontend/README.md`, `software/backend/README.md`)
+- 자기 역할 README (`hardware/README.md`, `software/frontend/README.md`, `software/backend/README.md`, `software/ai/README.md`)
 - `docs/피드백_2026-11-20.md`
 
 ## 약속

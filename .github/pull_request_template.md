@@ -23,7 +23,7 @@
 ## 비밀값·개인정보 점검
 
 - [ ] `secrets.h`, `.env`, 기기 토큰, Wi-Fi 비밀번호, Supabase secret·`service_role` 키가 없다
-- [ ] 실제 수집 기록(`hardware/collector/data/`)과 가족 음성 원본(`voice_src/`)이 없다
+- [ ] 실제 수집 기록(`hardware/collector/data/`, `software/ai/data/`·`out/`, 노트북)과 가족 음성 원본(`voice_src/`)이 없다
 - [ ] 어르신은 별칭으로만 썼다 (이름·주소·연락처 없음)
 
 ## AI 사용

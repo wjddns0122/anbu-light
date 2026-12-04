@@ -1,6 +1,6 @@
 # 비밀값·개인정보
 
-- 커밋·출력 금지: `secrets.h`, 기기 토큰, Wi-Fi 비밀번호, Supabase secret·`service_role` 키, Firebase 서비스 계정 키, `.env`, 실제 수집 기록(`hardware/collector/data/`), 가족 음성 원본(`voice_src/`).
+- 커밋·출력 금지: `secrets.h`, 기기 토큰, Wi-Fi 비밀번호, Supabase secret·`service_role` 키, Firebase 서비스 계정 키, `.env`, 실제 수집 기록(`hardware/collector/data/`, AI 분석용으로 내보낸 `software/ai/data/`와 그 결과 `software/ai/out/`), 가족 음성 원본(`voice_src/`).
 - 키가 필요한 코드는 환경 변수나 `*.example` 파일을 쓴다. 값은 사용자가 직접 넣는다.
 - 실제 어르신 이름·주소·연락처는 어디에도 쓰지 않는다 (코드, 문서, 예시 데이터, 커밋 메시지, 검색어 포함). 별칭만.
 - 사회복지사·구청 인터뷰 내용은 소속·이름을 동의 범위 안에서만 쓴다 (`research/06_사회복지사_인터뷰_질문지.md`의 동의 항목).
