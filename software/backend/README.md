@@ -27,7 +27,7 @@ Supabase 프로젝트 `anbu-light` 접근은 팀장에게 요청한다. 조직 �
 | 순서 | 할 일 | 끝 | ID |
 |---|---|---|---|
 | 1 | Supabase 접근 받고 `send_sample.py`로 수신 확인 | 12.03 | B0 |
-| 2 | 표 설계: `households`, `members`(역할), `household_members`, `alerts`, `alert_actions`(종료 사유 포함), `voice_messages`, `push_tokens`(푸시 방식이 정해지면), `devices`에 가구 연결 | 12.07 | B1 |
+| 2 | 표 설계: `households`, `members`(역할), `household_members`, `alerts`(종료 사유 `close_reason` 포함), `alert_actions`, `voice_messages`, `push_tokens`(푸시 방식이 정해지면), `devices`에 가구 연결 | 12.07 | B1 |
 | 3 | RLS 정책: 보호자는 자기 가구, 담당자는 배정 가구 | 12.10 | B2 |
 | 4 | **I2 확정** (하드웨어와): 응답에 알림 결과, 종료 명령 | 12.10 | B3 |
 | 5 | **I3 확정** (프론트와): 조회할 뷰, 상태 변경 함수(`ack_alert`, `close_alert(reason)` 등) | 12.10 | B7 |
