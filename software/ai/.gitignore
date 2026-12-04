@@ -17,3 +17,24 @@ out/
 voice_src/
 .venv/
 .ipynb_checkpoints/
+
+# 시험·검증용 자료와 산출물도 올리지 않는다. 지어낸 시험 자료(JSON 등)도 포함한다.
+# 시험 입력은 hardware/share_ai/sample_records.jsonl이나 시험 코드 안의 값으로 만든다.
+*.json
+*.jsonl
+fixtures/
+testdata/
+test_data/
+.pytest_cache/
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+
+# 다른 이름의 가상 환경과 빌드 결과. 안의 .py가 위의 허용 목록에 걸려 올라가지 않게 한다.
+venv/
+env/
+build/
+dist/
+*.egg-info/

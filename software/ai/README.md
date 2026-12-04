@@ -40,6 +40,7 @@
 - 클라우드 `records`의 열람 권한이나 내보낸 파일은 팀장에게 요청한다 ([share_ai/README.md](../../hardware/share_ai/README.md) 3장).
 - 내보낸 기록과 중간 파일은 `software/ai/data/`에, 분석 결과(그래프·표)는 `software/ai/out/`에 둔다. 명령은 저장소 루트에서 실행하므로, 분석 코드는 저장 위치를 이 두 폴더로 적는다 (예: `pathlib.Path(__file__).resolve().parent / "out"`).
 - 이 폴더의 [.gitignore](.gitignore)는 허용 목록이다. 코드와 문서(`.py`, `.md`, `requirements*.txt`, `.python-version`, `.gitignore`)만 올라가고, 데이터·압축·그림·노트북 같은 나머지 파일은 모두 막는다. `data/`·`out/`·`voice_src/`·`.venv/`라는 이름의 폴더는 깊이와 상관없이 안의 코드까지 막으므로, 코드·시험 폴더 이름으로 쓰지 않는다. 새 종류의 파일을 올려야 하면 `.gitignore`에 예외를 더하고 PR에서 리뷰받는다.
+- 시험·검증용 자료도 올리지 않는다. 지어낸 시험 자료(`.json`, `.jsonl`)와 `fixtures/`·`testdata/` 폴더, 시험 도구 산출물(`.pytest_cache/`, `htmlcov/` 등), 다른 이름의 가상 환경과 빌드 결과(`venv/`, `env/`, `.tox/`, `build/`, `dist/`)를 `.gitignore`가 막는다. 시험 입력은 지어낸 값인 [sample_records.jsonl](../../hardware/share_ai/sample_records.jsonl)을 읽거나 시험 코드 안에서 값으로 만든다.
 - 노트북은 올리지 않는다. 셀 출력에 기록이 남는다. 올릴 분석은 `.py`로 쓰고, 실제 기록을 화면이나 로그에 출력하지 않는다.
 - 실제 기록을 Claude 같은 AI 도구의 채팅에 붙여 넣거나 읽히지 않는다. [.claude/settings.json](../../.claude/settings.json)이 Claude의 파일 읽기 도구로 `data/`·`out/`과 노트북을 읽는 것을 막지만, 셸 명령(`cat`, 파이썬 출력 등)으로 읽는 것은 막지 못한다.
 - 로컬 DB의 `seed.sql`에도 실제 기록을 넣지 않는다 (`seed.sql`은 저장소에 올라간다).
@@ -91,6 +92,8 @@ Python 3.14.10. uv가 내려받은 파일을 스스로 확인한 뒤 `~/.local/s
 - `requirements.txt`에는 직접 쓰는 패키지만 `==`로 고정한다. 의존 패키지(numpy 등)는 pip가 고른다. 2026-12-04에는 pandas 3.1.1과 함께 numpy 2.5.5, python-dateutil 4.0.0, tzdata 2026.6이 설치됐다.
 
 ## 검증
+
+검증은 저장소의 시험 파일과 각 도구의 표준 명령으로만 한다 ([CONTRIBUTING.md](../../CONTRIBUTING.md) 5절). 외부 내용(패키지 배포처, 클라우드 데이터 등)을 확인하는 스크립트나 검증만을 위한 별도 파이썬 코드는 저장소 안에도 밖에도 만들지 않는다. 패키지는 `pip index versions`, `pip check` 같은 pip 명령으로, 무시 규칙은 `git check-ignore -v --no-index`로 확인한다.
 
 아직 분석 코드와 시험이 없다. 첫 분석 코드를 올리는 PR에서 다음을 함께 한다.
 
