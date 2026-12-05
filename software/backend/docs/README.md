@@ -163,7 +163,7 @@ software/backend/
 
 앱에서 `devices`를 읽을 때는 `select=device_id,household_id`처럼 열 이름을 적는다. `token_hash` 열을 막아 두었기 때문에 `select=*`는 거부된다.
 
-정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록을 화면에 보여 줄 방식은 A1·B7에서 정한다.
+정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록은 앱에 열지 않는다. 화면에는 A1 집계 표 `hourly_activity`와 배정 이력 `device_assignments`(열 권한으로 `household_id`·`valid_from`·`valid_to`만)를 같은 정책 모양으로 보여 준다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 7절). B7의 가구 상태도 이 표를 읽는 `security_invoker` 뷰로 만들 수 있다.
 
 Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `anon`·`authenticated`에 기본으로 연다. 새로 만들 때는 B0·B1처럼 권한을 먼저 회수하고, identity 열이 있으면 시퀀스 권한도 회수한다. B0에서 빠졌던 `rejected_records_id_seq`는 B2에서 닫았다. 표와 뷰는 `tests/database/b2_rls.test.sql`의 권한 시험 대상(`b2_tables`)에도 넣는다. 넣지 않으면 시험이 실패한다.
 
@@ -183,7 +183,7 @@ B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다
 | `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
 | 높은 권한이 필요한 처리 | `private`에 `security definer` 함수로 만들고, 안에서 `private.member_household_ids()`로 호출자의 가구인지 확인한다. `revoke all on function … from public` 뒤 `authenticated`에만 `grant execute`하고, 앱은 `public`의 invoker 함수를 거쳐 부른다 | RLS를 건너뛰는 코드를 API 밖에 두고 호출자 확인을 함수 안에서 한다. PostgreSQL은 새 함수를 PUBLIC에 기본으로 연다 |
 | `public`·`private`의 모든 함수와 프로시저 | `set search_path = ''`만 붙이고 이름은 schema까지 적는다. `set role` 같은 다른 설정은 붙이지 않는다 (집계 함수는 제외) | 호출자가 바꾼 `search_path`로 다른 객체를 실행시키지 못하게 하고, 설정으로 역할을 바꿔 권한을 넘지 못하게 한다. 설정을 붙인 프로시저는 `COMMIT`·`ROLLBACK`을 쓸 수 없으므로(함수도 쓸 수 없다), 중간 `COMMIT` 없이 한 번의 호출 안에서 끝나게 만든다 |
-| `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다 | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
+| `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다. 예외: `pg_cron`은 확장 정의가 schema를 `pg_catalog`로 고정하므로(`relocatable = false`) `with schema pg_catalog`로 설치한다. 확장이 만드는 `cron` schema에 `anon`·`authenticated`의 USAGE가 없는지 시험 1절에서 확인한다 (A1) | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
 
 Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되면 그 기능의 PR에서 권한 시험을 넓힌다.
 
@@ -215,6 +215,8 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 - 가구에 등록되지 않은 기기(B9 전)의 사건으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때 이전 가구의 열린 알림을 어떻게 할지는 B9에서 정한다.
 
 ### B4·B5 예약 작업 (1분)
+
+예약 작업은 Supabase Cron(`pg_cron`)으로 만든다. 확장과 실행 기록 정리 작업(`cron-delete-run-details`, 7일 보관)은 A1 마이그레이션(`20261205061200_a1_hourly_activity.sql`)이 만들었으므로 같은 것을 쓴다. 명령에는 키·토큰을 넣지 않는다 (실행 기록에 남는다, [A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8절).
 
 - [ ] 보호자가 30분 동안 확인하지 않으면 기관 단계로 올린다
 - [ ] 수신이 끊기면 10분 뒤 `offline`으로 표시하고, 1시간 뒤 보호자, 6시간 뒤 기관에 알린다 (PRD D5)
