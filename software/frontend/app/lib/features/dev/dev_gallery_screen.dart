@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/router/routes.dart';
+import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_typography.dart';
+import '../../core/widgets/app_card.dart';
+import '../alerts/data/mock_alert_repository.dart';
+import '../home/data/mock_home_repository.dart';
+import '../home/presentation/home_providers.dart';
+
+/// 개발용 화면 목록. 디버그 빌드에서 A1 로고를 길게 누르면 열린다.
+/// Figma 21장을 바로 열고, 홈 상태(정상·확인 중·끊김)를 바꿔 볼 수 있다.
+class DevGalleryScreen extends ConsumerWidget {
+  const DevGalleryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(selectedHouseholdProvider);
+
+    void home(String householdId) {
+      ref.read(selectedHouseholdProvider.notifier).select(householdId);
+      context.go(Routes.home);
+    }
+
+    final items = <(String, VoidCallback)>[
+      ('A1 로그인 · 이메일', () => context.go(Routes.login)),
+      ('A2 로그인 · 코드 입력', () => context.push(Routes.loginCode)),
+      ('A3 알림 권한', () => context.push(Routes.notifications)),
+      ('A4 기기 등록 1/4 · QR', () => context.push(Routes.registerQr)),
+      ('A5 기기 등록 2/4 · 가구 정보', () => context.push(Routes.registerInfo)),
+      ('A6 기기 등록 3/4 · 와이파이', () => context.push(Routes.registerWifi)),
+      ('A7 기기 등록 4/4 · 가족 음성', () => context.push(Routes.registerVoice)),
+      ('A8 등록 완료', () => context.push(Routes.registerDone)),
+      ('B1 홈 · 정상', () => home(MockHomeRepository.normalId)),
+      ('B2 홈 · 확인 중', () => home(MockHomeRepository.checkingId)),
+      ('B3 홈 · 연결 끊김', () => home(MockHomeRepository.offlineId)),
+      ('B4 푸시 알림 (미리 보기)', () => context.push(Routes.devPush)),
+      (
+        'B5 알림 상세 · 대답 없음',
+        () => context.go(Routes.alertDetail(MockAlertRepository.noResponseId)),
+      ),
+      (
+        'B6 알림 상세 · 비상 버튼',
+        () => context.go(Routes.alertDetail(MockAlertRepository.emergencyId)),
+      ),
+      (
+        'B7 다른 답 고르기 (B5에서 "다른 답 고르기")',
+        () => context.go(Routes.alertDetail(MockAlertRepository.noResponseId)),
+      ),
+      (
+        'B8 처리 완료',
+        () => context.go(Routes.alertClosed(MockAlertRepository.noResponseId)),
+      ),
+      ('C1 알림 목록', () => context.go(Routes.alerts)),
+      ('C2·C3 최근 활동 (오늘/7일)', () => context.go(Routes.activity)),
+      ('C4 가족 음성', () => context.go(Routes.voice)),
+      ('C5 설정', () => context.go(Routes.settings)),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: Text('화면 목록 (개발용)', style: AppText.title18)),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpace.s16),
+        children: [
+          Text('지금 홈 가구: $selected', style: AppText.caption12.muted),
+          const SizedBox(height: AppSpace.s8),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final (label, onTap) in items)
+                  ListTile(
+                    title: Text(label, style: AppText.body14),
+                    onTap: onTap,
+                    dense: true,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
