@@ -9,7 +9,7 @@ import '../../../../core/widgets/app_icon.dart';
 class QrViewfinder extends StatelessWidget {
   const QrViewfinder({super.key});
 
-  static const _frame = 188.0;
+  static const _frame = AppSize.qrFrame;
   static const _corner = 36.0;
   static const _stroke = 4.0;
 
@@ -27,16 +27,16 @@ class QrViewfinder extends StatelessWidget {
           children: [
             // 기기 바닥과 QR 라벨
             Container(
-              width: 140,
-              height: 140,
+              width: AppSize.qrDevice,
+              height: AppSize.qrDevice,
               decoration: BoxDecoration(
                 color: AppColors.zinc700,
                 borderRadius: BorderRadius.circular(18),
               ),
               alignment: Alignment.center,
               child: Container(
-                width: 70,
-                height: 70,
+                width: AppSize.qrLabel,
+                height: AppSize.qrLabel,
                 decoration: BoxDecoration(
                   color: AppColors.white,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -44,7 +44,7 @@ class QrViewfinder extends StatelessWidget {
                 alignment: Alignment.center,
                 child: const AppIcon(
                   AppIcons.qrCode,
-                  size: 56,
+                  size: AppIconSize.scan,
                   color: AppColors.zinc900,
                 ),
               ),
@@ -61,7 +61,11 @@ class QrViewfinder extends StatelessWidget {
                 ],
               ),
             ),
-            Container(width: _frame, height: 2, color: AppColors.chart2),
+            Container(
+              width: _frame,
+              height: AppSize.scanLine,
+              color: AppColors.chart2,
+            ),
             Positioned(
               bottom: AppSpace.s12,
               child: Container(
@@ -106,13 +110,13 @@ class _Corner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget bar(double w, double h) => Container(
-          width: w,
-          height: h,
-          decoration: BoxDecoration(
-            color: AppColors.chart2,
-            borderRadius: BorderRadius.circular(AppRadius.xs),
-          ),
-        );
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: AppColors.chart2,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+      ),
+    );
     return Positioned(
       top: top ? 0 : null,
       bottom: top ? null : 0,

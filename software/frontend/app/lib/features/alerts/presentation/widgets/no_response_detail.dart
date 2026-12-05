@@ -43,7 +43,7 @@ class NoResponseDetailView extends StatelessWidget {
             spacing: AppSpace.s16,
             children: [
               RingChart.progress(
-                size: 88,
+                size: AppChart.ring88,
                 fraction: alert.remainingFraction,
                 color: AppColors.chart1,
                 center: RingCenterLabel(
@@ -75,7 +75,7 @@ class NoResponseDetailView extends StatelessWidget {
               ),
               AppBarChart(
                 values: alert.motion,
-                height: 70,
+                height: AppChart.h70,
                 bands: [
                   ChartBand(
                     from: alert.quietFrom,

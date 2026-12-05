@@ -74,7 +74,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
               ),
               AppBarChart(
                 values: d.hourlyMotion,
-                height: 96,
+                height: AppChart.h96,
                 gap: AppSpace.s2,
                 colorAt: (i) => i == d.nowIndex ? AppColors.chart4 : null,
                 bands: [
@@ -113,7 +113,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
               ),
               if (_env == 0)
                 AppLineChart(
-                  height: 80,
+                  height: AppChart.h80,
                   minY: 12,
                   maxY: 26,
                   threshold: d.lowTemperatureLimit,
@@ -130,7 +130,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                 )
               else
                 AppLineChart(
-                  height: 80,
+                  height: AppChart.h80,
                   minY: 20,
                   maxY: 60,
                   xMax: 23,
@@ -150,13 +150,21 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                 runSpacing: AppSpace.s4,
                 children: _env == 0
                     ? [
-                        LegendItem(color: AppColors.chart1, label: d.temperatureNow),
+                        LegendItem(
+                          color: AppColors.chart1,
+                          label: d.temperatureNow,
+                        ),
                         const LegendItem(
                           color: AppColors.red400,
                           label: '15°C 아래 30분 → 알림',
                         ),
                       ]
-                    : [LegendItem(color: AppColors.chart3, label: d.humidityNow)],
+                    : [
+                        LegendItem(
+                          color: AppColors.chart3,
+                          label: d.humidityNow,
+                        ),
+                      ],
               ),
             ],
           ),

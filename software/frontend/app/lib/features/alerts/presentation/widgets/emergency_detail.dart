@@ -73,7 +73,7 @@ class EmergencyDetailView extends StatelessWidget {
                 spacing: AppSpace.s14,
                 children: [
                   RingChart.progress(
-                    size: 72,
+                    size: AppChart.ring72,
                     fraction: alert.elapsedFraction,
                     color: AppColors.red600,
                     thicknessRatio: 0.22,
@@ -88,8 +88,14 @@ class EmergencyDetailView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: AppSpace.s4,
                       children: [
-                        Text(alert.escalationTitle, style: AppText.body15.semibold),
-                        Text(alert.escalationNote, style: AppText.caption12.muted),
+                        Text(
+                          alert.escalationTitle,
+                          style: AppText.body15.semibold,
+                        ),
+                        Text(
+                          alert.escalationNote,
+                          style: AppText.caption12.muted,
+                        ),
                       ],
                     ),
                   ),
@@ -144,7 +150,12 @@ class _EnvNowCard extends StatelessWidget {
           Row(
             spacing: AppSpace.s16,
             children: [
-              cell(AppIcons.thermometer, AppColors.chart1, '실내 온도', env.temperature),
+              cell(
+                AppIcons.thermometer,
+                AppColors.chart1,
+                '실내 온도',
+                env.temperature,
+              ),
               cell(AppIcons.droplets, AppColors.chart3, '습도', env.humidity),
               cell(AppIcons.activity, AppColors.chart2, '움직임', env.motionAgo),
             ],
