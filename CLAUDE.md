@@ -7,7 +7,8 @@
 
 ## 역할과 폴더
 - 노정운: 하드웨어·펌웨어·케이스·PPT → `hardware/`, `docs/`
-- 김용현·조성은: 디자인·프론트 → `software/frontend/`
+- 김용현: 디자인·보호자 앱(Flutter) → `software/frontend/app/`
+- 조성은: 디자인·기관 대시보드(React 웹) → `software/frontend/dashboard/`
 - 구승민: AI·백엔드 → `software/ai/`, `software/backend/`
 - 조사 → `research/`
 다른 담당 폴더를 고치기 전에 사용자에게 확인한다.
@@ -26,6 +27,7 @@
 - `secrets.h`, 기기 토큰, Wi-Fi 비밀번호, Supabase secret·`service_role` 키, `.env`, 실제 수집 기록, 가족 음성 원본을 커밋·출력하지 않는다.
 - 실제 어르신 이름·주소·연락처를 쓰지 않는다. 별칭만.
 - `main`에 직접 커밋하지 않는다. 가지(`hw/`, `fe/`, `be/`, `ai/`, `docs/`) + PR.
+  - 예외: 보호자 앱(`software/frontend/app/`)은 김용현 혼자 개발하므로, 그 폴더만 바꾸는 커밋은 `main`에 바로 커밋·푸시해도 된다. 푸시 전에 `flutter analyze`를 통과시킨다. `.claude/hooks/guard.py`가 아직 main 커밋을 막으므로 훅을 고친 뒤에 적용된다.
 
 ## 제약
 - 지원금 50만 원(AI 구독 33.5만, 활동비 16.5만, 남은 돈 550원). 사용 마감 2027.1.15, 정산 1.18.
