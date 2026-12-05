@@ -30,7 +30,7 @@
 | 기기의 판정값 (무동작 8시간 등) | 펌웨어 (`hardware/`, 노정운) | 펌웨어 상수다. 바꾸려면 하드웨어 담당과 정한다. 서버에서 내려보내려면 I2에 넣는다 (하드웨어·백엔드 승인) |
 
 - 가지는 `ai/번호-주제`(예: `ai/a1-hourly-activity`), 커밋 범위는 `ai`다 ([CONTRIBUTING.md](../../CONTRIBUTING.md) 2·3절). DB 쪽 AI 작업도 `ai/` 가지에서 `software/backend/supabase/`를 고친다.
-- A1의 형태는 아직 정하지 않았다. PRD 6.2의 A1 상태 칸은 share_ai 6장의 pandas 전처리 예시를 가리키고, 이 문서로 옮기기 전의 백엔드 할 일 표는 대시보드 그래프에도 쓰는 DB 뷰로 적었다. 화면에 보여 주려면 DB 객체여야 한다. 출력 모양의 초안은 [frontend/mock/data.json](../frontend/mock/data.json)의 `hourly_activity_example`이고, 필드 이름은 I3(12.10, 백엔드 + 프론트 합의)에서 정한다.
+- A1은 DB의 요약 표 `hourly_activity`로 만들고, 예약 작업(Supabase Cron)이 1분마다 원본에서 다시 계산한다. 화면에 보여 주려면 DB 객체여야 하기 때문이다. 상세 설계와 시험 통과 기준은 [docs/A1_시간대별_집계_설계.md](docs/A1_시간대별_집계_설계.md)에 있다. 출력 모양의 초안은 [frontend/mock/data.json](../frontend/mock/data.json)의 `hourly_activity_example`이고, 필드 이름은 I3(12.10, 백엔드 + 프론트 합의)에서 정한다.
 
 ## 데이터와 개인정보
 
@@ -46,7 +46,7 @@
 - 로컬 DB의 `seed.sql`에도 실제 기록을 넣지 않는다 (`seed.sql`은 저장소에 올라간다).
 - 실제 기록으로 만든 그래프·표는 동의 범위 안에서만 쓴다. 보관 기간은 B12(동의서)에서 정한다. 정해지기 전에는 분석이 끝나면 내보낸 파일을 지운다.
 - 라벨이 없다. 알림 종료 사유(정상, 외출, 병원, 119 이송, 기기 문제, 오작동)를 라벨로 쓴다 (B1 `alerts.close_reason`). 시험 알림(`alerts.test_mode`)은 라벨에서 뺀다. `temp_normal`로 자동으로 닫힌 온도 알림의 `normal`은 사람이 정한 사유가 아니므로 나눠 센다.
-- 데이터가 비면 "움직임 없음"이 아니라 끊김일 수 있다. 1분마다 오는 온습도 기록(`env`)이나 센서 오류 사건(`sht31_error`)으로 기기가 살아 있었는지 먼저 본다 ([share_ai/README.md](../../hardware/share_ai/README.md) 6장).
+- 데이터가 비면 "움직임 없음"이 아니라 끊김일 수 있다. 기기가 살아 있었는지는 5분 칸 단위로 먼저 본다. 실제 모드 기록(`env`·`motion`·`sht31_error`)이 없는 칸과, 같은 부팅의 `seq` 빈 번호로 기록이 빠졌을 수 있는 칸(유실 칸)은 끊김으로 보고 무동작으로 세지 않는다 ([A1 설계](docs/A1_시간대별_집계_설계.md) 5절). [share_ai/README.md](../../hardware/share_ai/README.md) 6장(`env`·`sht31_error`로 확인)과 다른 점은 A1 설계 10절에 적었다.
 
 ## 개발 환경
 
