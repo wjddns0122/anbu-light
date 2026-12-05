@@ -1,0 +1,126 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../theme/app_colors.dart';
+
+class LineSeries {
+  const LineSeries({
+    required this.values,
+    required this.color,
+    this.fill = false,
+    this.endDot = false,
+  });
+
+  final List<double> values;
+  final Color color;
+
+  /// 선 아래 옅은 영역 (Figma 22% / 18%)
+  final bool fill;
+
+  /// 마지막 점에 흰 테두리 동그라미
+  final bool endDot;
+}
+
+/// 곡선 차트. 영역 차트·작은 선 차트·겹친 선 차트에 같이 쓴다.
+/// x축은 0..(길이-1)로 펼친다. [xMax]를 주면 그만큼 비워 둔다(지금 이후).
+class AppLineChart extends StatelessWidget {
+  const AppLineChart({
+    super.key,
+    required this.series,
+    required this.height,
+    this.minY,
+    this.maxY,
+    this.gridLines = 0,
+    this.threshold,
+    this.thresholdColor = AppColors.red400,
+    this.xMax,
+    this.fillOpacity = 0.22,
+  });
+
+  final List<LineSeries> series;
+  final double height;
+  final double? minY;
+  final double? maxY;
+
+  /// 가로 눈금선 개수 (0이면 없음)
+  final int gridLines;
+
+  /// 점선 기준선 (예: 15°C)
+  final double? threshold;
+  final Color thresholdColor;
+  final double? xMax;
+  final double fillOpacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = [for (final s in series) ...s.values];
+    final lo = minY ?? all.reduce((a, b) => a < b ? a : b);
+    final hi = maxY ?? all.reduce((a, b) => a > b ? a : b);
+    final range = (hi - lo) == 0 ? 1.0 : hi - lo;
+    final longest = series.map((s) => s.values.length).reduce((a, b) => a > b ? a : b);
+
+    return SizedBox(
+      height: height,
+      child: LineChart(
+        LineChartData(
+          minX: 0,
+          maxX: xMax ?? (longest - 1).toDouble(),
+          minY: lo,
+          maxY: hi,
+          clipData: const FlClipData.none(),
+          lineTouchData: const LineTouchData(enabled: false),
+          titlesData: const FlTitlesData(show: false),
+          borderData: FlBorderData(show: false),
+          gridData: FlGridData(
+            show: gridLines > 0,
+            drawVerticalLine: false,
+            horizontalInterval: gridLines > 1 ? range / (gridLines - 1) : range,
+            getDrawingHorizontalLine: (_) =>
+                const FlLine(color: AppColors.border, strokeWidth: 1),
+          ),
+          extraLinesData: ExtraLinesData(
+            horizontalLines: [
+              if (threshold != null)
+                HorizontalLine(
+                  y: threshold!,
+                  color: thresholdColor,
+                  strokeWidth: 1,
+                  dashArray: const [4, 3],
+                ),
+            ],
+          ),
+          lineBarsData: [
+            for (final s in series)
+              LineChartBarData(
+                spots: [
+                  for (var i = 0; i < s.values.length; i++)
+                    FlSpot(i.toDouble(), s.values[i]),
+                ],
+                isCurved: true,
+                preventCurveOverShooting: true,
+                color: s.color,
+                barWidth: 2,
+                isStrokeCapRound: true,
+                dotData: FlDotData(
+                  show: s.endDot,
+                  checkToShowDot: (spot, bar) =>
+                      spot.x == bar.spots.last.x,
+                  getDotPainter: (spot, percent, bar, index) =>
+                      FlDotCirclePainter(
+                    radius: 4,
+                    color: s.color,
+                    strokeWidth: 2,
+                    strokeColor: AppColors.background,
+                  ),
+                ),
+                belowBarData: BarAreaData(
+                  show: s.fill,
+                  color: s.color.withValues(alpha: fillOpacity),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
