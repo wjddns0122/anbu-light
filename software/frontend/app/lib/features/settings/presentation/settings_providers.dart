@@ -1,16 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../auth/presentation/auth_providers.dart';
 import '../data/mock_settings_repository.dart';
 import '../domain/settings_models.dart';
 import '../domain/settings_repository.dart';
 
-final settingsRepositoryProvider =
-    Provider<SettingsRepository>((ref) => const MockSettingsRepository());
+final settingsRepositoryProvider = Provider<SettingsRepository>(
+  (ref) => const MockSettingsRepository(),
+);
 
 class SettingsController extends AsyncNotifier<SettingsData> {
   @override
-  Future<SettingsData> build() =>
-      ref.watch(settingsRepositoryProvider).fetchSettings();
+  Future<SettingsData> build() {
+    ref.watch(authSessionProvider); // 로그아웃하면 다시 불러옴
+    return ref.watch(settingsRepositoryProvider).fetchSettings();
+  }
 
   Future<void> setNotifications(bool on) async {
     final current = state.value;
@@ -29,5 +33,5 @@ class SettingsController extends AsyncNotifier<SettingsData> {
 
 final settingsProvider =
     AsyncNotifierProvider<SettingsController, SettingsData>(
-  SettingsController.new,
-);
+      SettingsController.new,
+    );

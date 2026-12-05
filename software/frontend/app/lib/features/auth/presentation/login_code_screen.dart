@@ -39,7 +39,9 @@ class _LoginCodeScreenState extends ConsumerState<LoginCodeScreen> {
   Future<void> _confirm() async {
     final email = ref.read(loginEmailProvider);
     final ok = await ref.read(authRepositoryProvider).verifyCode(email, _code);
-    if (ok && mounted) context.go(Routes.notifications);
+    if (!ok || !mounted) return;
+    ref.read(authSessionProvider.notifier).signIn();
+    context.push(Routes.notifications);
   }
 
   @override

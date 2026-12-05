@@ -23,7 +23,7 @@ class NotificationPermissionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(notificationSetupProvider);
-    void next() => context.go(Routes.registerQr);
+    void next() => context.push(Routes.registerQr);
 
     return AppPage(
       header: const BackTitleBar(title: '알림 받기'),
@@ -41,7 +41,7 @@ class NotificationPermissionScreen extends ConsumerWidget {
             const Align(
               alignment: Alignment.centerLeft,
               child: IconCircle(
-                size: 60,
+                size: AppSize.circle60,
                 color: AppColors.amber50,
                 borderColor: AppColors.amber200,
                 child: AppIcon(
@@ -122,7 +122,7 @@ class _SetupRow extends StatelessWidget {
         spacing: AppSpace.s12,
         children: [
           IconCircle(
-            size: 32,
+            size: AppSize.circle32,
             color: enabled ? AppColors.green50 : AppColors.amber50,
             child: AppIcon(
               enabled ? AppIcons.check : AppIcons.triangleAlert,
@@ -141,21 +141,23 @@ class _SetupRow extends StatelessWidget {
             ),
           ),
           switch (item.state) {
-            SetupItemState.enabled =>
-              const PillBadge(label: '켜짐', tone: BadgeTone.green),
+            SetupItemState.enabled => const PillBadge(
+              label: '켜짐',
+              tone: BadgeTone.green,
+            ),
             SetupItemState.needsAction => AppButton(
-                label: '허용',
-                size: AppButtonSize.xxs,
-                expand: false,
-                onPressed: () {},
-              ),
+              label: '허용',
+              size: AppButtonSize.xxs,
+              expand: false,
+              onPressed: () {},
+            ),
             SetupItemState.needsSettings => AppButton(
-                label: '설정 열기',
-                variant: AppButtonVariant.outline,
-                size: AppButtonSize.xxs,
-                expand: false,
-                onPressed: () {},
-              ),
+              label: '설정 열기',
+              variant: AppButtonVariant.outline,
+              size: AppButtonSize.xxs,
+              expand: false,
+              onPressed: () {},
+            ),
           },
         ],
       ),

@@ -12,6 +12,7 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../domain/settings_models.dart';
 import 'settings_providers.dart';
 import 'widgets/settings_row.dart';
@@ -63,7 +64,7 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   icon: AppIcons.wifi,
                   label: '기기 와이파이 다시 설정',
-                  onTap: () => context.push(Routes.registerWifi),
+                  onTap: () => context.go(Routes.settingsWifi),
                 ),
               ],
             ),
@@ -76,7 +77,9 @@ class SettingsScreen extends ConsumerWidget {
                   showChevron: false,
                   trailing: SettingsSwitch(
                     value: s.notificationsOn,
-                    onChanged: ref.read(settingsProvider.notifier).setNotifications,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setNotifications,
                   ),
                 ),
                 SettingsRow(
@@ -85,7 +88,9 @@ class SettingsScreen extends ConsumerWidget {
                   showChevron: false,
                   trailing: SettingsSwitch(
                     value: s.nightSoundOn,
-                    onChanged: ref.read(settingsProvider.notifier).setNightSound,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setNightSound,
                   ),
                 ),
               ],
@@ -103,7 +108,8 @@ class SettingsScreen extends ConsumerWidget {
                   label: '로그아웃',
                   danger: true,
                   showChevron: false,
-                  onTap: () => context.go(Routes.login),
+                  // 라우터가 로그아웃을 보고 로그인 화면으로 보낸다.
+                  onTap: () => ref.read(authSessionProvider.notifier).signOut(),
                 ),
               ],
             ),

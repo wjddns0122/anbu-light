@@ -54,10 +54,14 @@ class AppLineChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final all = [for (final s in series) ...s.values];
+    // 기록이 아직 없는 가구 (새로 등록한 직후 등)
+    if (all.isEmpty) return SizedBox(height: height);
     final lo = minY ?? all.reduce((a, b) => a < b ? a : b);
     final hi = maxY ?? all.reduce((a, b) => a > b ? a : b);
     final range = (hi - lo) == 0 ? 1.0 : hi - lo;
-    final longest = series.map((s) => s.values.length).reduce((a, b) => a > b ? a : b);
+    final longest = series
+        .map((s) => s.values.length)
+        .reduce((a, b) => a > b ? a : b);
 
     return SizedBox(
       height: height,
@@ -103,15 +107,14 @@ class AppLineChart extends StatelessWidget {
                 isStrokeCapRound: true,
                 dotData: FlDotData(
                   show: s.endDot,
-                  checkToShowDot: (spot, bar) =>
-                      spot.x == bar.spots.last.x,
+                  checkToShowDot: (spot, bar) => spot.x == bar.spots.last.x,
                   getDotPainter: (spot, percent, bar, index) =>
                       FlDotCirclePainter(
-                    radius: 4,
-                    color: s.color,
-                    strokeWidth: 2,
-                    strokeColor: AppColors.background,
-                  ),
+                        radius: 4,
+                        color: s.color,
+                        strokeWidth: 2,
+                        strokeColor: AppColors.background,
+                      ),
                 ),
                 belowBarData: BarAreaData(
                   show: s.fill,

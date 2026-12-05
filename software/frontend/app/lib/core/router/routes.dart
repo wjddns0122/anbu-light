@@ -13,11 +13,14 @@ abstract final class Routes {
   static const home = '/home';
   static const alerts = '/alerts';
   static String alertDetail(String id) => '/alerts/$id';
-  static String alertClosed(String id) => '/alerts/$id/closed';
+
+  /// 상세 아래가 아니라 목록 바로 아래에 둔다 (뒤로 가면 닫은 알림 상세가 아니라 목록으로).
+  static String alertClosed(String id) => '/alerts/closed/$id';
   static const activity = '/activity';
   static const settings = '/settings';
   static const voice = '/settings/voice';
   static const voiceRecord = '/settings/voice/record';
+  static const settingsWifi = '/settings/wifi';
 
   /// 개발용 화면 목록 (B4 푸시 미리 보기 포함)
   static const dev = '/dev';

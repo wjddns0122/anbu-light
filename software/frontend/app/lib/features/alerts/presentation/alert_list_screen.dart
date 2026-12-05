@@ -97,13 +97,16 @@ class _ResponseCard extends StatelessWidget {
             title: '최근 30일',
             subtitle: '확인까지 걸린 시간 · 예시',
             large: true,
-            trailing: Text(data.responseAverage, style: AppText.body13.semibold),
+            trailing: Text(
+              data.responseAverage,
+              style: AppText.body13.semibold,
+            ),
           ),
           // 디자인은 알림이 있던 날만 같은 높이로 표시한다.
           AppBarChart(
             values: [for (final v in data.responseBars) v == null ? null : 1],
-            height: 40,
-            barWidth: 7,
+            height: AppChart.h40,
+            barWidth: AppChart.barThin,
             maxValue: 1,
             colorAt: (i) => i >= 28 ? AppColors.amber500 : AppColors.chart2,
           ),
@@ -113,13 +116,13 @@ class _ResponseCard extends StatelessWidget {
   }
 }
 
-class _OngoingCard extends StatelessWidget {
+class _OngoingCard extends ConsumerWidget {
   const _OngoingCard({required this.alert});
 
   final OngoingAlert alert;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return AppCard(
       color: AppColors.amber50,
       borderColor: AppColors.amber200,
@@ -137,7 +140,9 @@ class _OngoingCard extends StatelessWidget {
                 icon: AppIcons.triangleAlert,
                 tone: BadgeTone.amber,
               ),
-              Expanded(child: Text(alert.alias, style: AppText.body15.semibold)),
+              Expanded(
+                child: Text(alert.alias, style: AppText.body15.semibold),
+              ),
               Text(alert.time, style: AppText.caption12.muted),
             ],
           ),
@@ -154,7 +159,9 @@ class _OngoingCard extends StatelessWidget {
                   size: AppButtonSize.xs,
                   onPressed: () async {
                     final reason = await showChooseAnswerSheet(context);
-                    if (reason != null && context.mounted) {
+                    if (reason == null || !context.mounted) return;
+                    await ref.closeAlert(alert.id, reason);
+                    if (context.mounted) {
                       context.go(Routes.alertClosed(alert.id));
                     }
                   },
@@ -196,11 +203,11 @@ class _PastRow extends StatelessWidget {
           spacing: AppSpace.s12,
           children: [
             IconCircle(
-              size: 30,
+              size: AppSize.circle30,
               color: resolved ? AppColors.green50 : AppColors.zinc50,
               child: AppIcon(
                 resolved ? AppIcons.circleCheck : AppIcons.wifiOff,
-                size: 15,
+                size: AppIconSize.compact,
                 color: resolved ? AppColors.green700 : AppColors.zinc700,
               ),
             ),
