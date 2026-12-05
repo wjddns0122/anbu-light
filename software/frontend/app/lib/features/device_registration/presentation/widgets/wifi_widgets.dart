@@ -29,8 +29,8 @@ class SetupStepRow extends StatelessWidget {
         spacing: AppSpace.s12,
         children: [
           Container(
-            width: 26,
-            height: 26,
+            width: AppSize.iconBox,
+            height: AppSize.iconBox,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,

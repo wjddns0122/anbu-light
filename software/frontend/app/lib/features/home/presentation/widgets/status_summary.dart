@@ -38,7 +38,7 @@ class StatusSummaryRow extends StatelessWidget {
       spacing: AppSpace.s16,
       children: [
         RingChart(
-          size: 88,
+          size: AppChart.ring88,
           segments: ring,
           center: RingCenterLabel(
             value: ringValue,

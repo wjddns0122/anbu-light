@@ -21,7 +21,14 @@ Future<CloseReason?> showChooseAnswerSheet(BuildContext context) {
 }
 
 class _Option {
-  const _Option(this.reason, this.title, this.detail, this.icon, this.bg, this.fg);
+  const _Option(
+    this.reason,
+    this.title,
+    this.detail,
+    this.icon,
+    this.bg,
+    this.fg,
+  );
 
   final CloseReason reason;
   final String title;
@@ -32,16 +39,46 @@ class _Option {
 }
 
 const _options = [
-  _Option(CloseReason.normal, '정상 · 통화했어요', '어르신과 통화해 괜찮은 걸 확인',
-      AppIcons.check, AppColors.green50, AppColors.green700),
-  _Option(CloseReason.outing, '외출 중이었어요', '나가 계셔서 움직임이 없었음',
-      AppIcons.logOut, AppColors.blue50, AppColors.blue700),
-  _Option(CloseReason.hospital, '병원에 계세요', '입원·진료 중',
-      AppIcons.activity, AppColors.blue50, AppColors.blue700),
-  _Option(CloseReason.deviceIssue, '기기 문제 같아요', '플러그·센서 위치 확인 필요',
-      AppIcons.wifiOff, AppColors.zinc50, AppColors.zinc700),
-  _Option(CloseReason.visitRequest, '방문을 부탁할게요', '기관 담당자에게 방문 요청',
-      AppIcons.userRound, AppColors.amber50, AppColors.amber700),
+  _Option(
+    CloseReason.normal,
+    '정상 · 통화했어요',
+    '어르신과 통화해 괜찮은 걸 확인',
+    AppIcons.check,
+    AppColors.green50,
+    AppColors.green700,
+  ),
+  _Option(
+    CloseReason.outing,
+    '외출 중이었어요',
+    '나가 계셔서 움직임이 없었음',
+    AppIcons.logOut,
+    AppColors.blue50,
+    AppColors.blue700,
+  ),
+  _Option(
+    CloseReason.hospital,
+    '병원에 계세요',
+    '입원·진료 중',
+    AppIcons.activity,
+    AppColors.blue50,
+    AppColors.blue700,
+  ),
+  _Option(
+    CloseReason.deviceIssue,
+    '기기 문제 같아요',
+    '플러그·센서 위치 확인 필요',
+    AppIcons.wifiOff,
+    AppColors.zinc50,
+    AppColors.zinc700,
+  ),
+  _Option(
+    CloseReason.visitRequest,
+    '방문을 부탁할게요',
+    '기관 담당자에게 방문 요청',
+    AppIcons.userRound,
+    AppColors.amber50,
+    AppColors.amber700,
+  ),
 ];
 
 class _ChooseAnswerSheet extends StatefulWidget {
@@ -71,7 +108,7 @@ class _ChooseAnswerSheetState extends State<_ChooseAnswerSheet> {
           children: [
             Center(
               child: Container(
-                width: 40,
+                width: AppSize.sheetHandle,
                 height: AppSpace.s4,
                 decoration: BoxDecoration(
                   color: AppColors.zinc300,
@@ -164,9 +201,13 @@ class _OptionTile extends StatelessWidget {
               spacing: AppSpace.s12,
               children: [
                 IconCircle(
-                  size: 32,
+                  size: AppSize.circle32,
                   color: option.bg,
-                  child: AppIcon(option.icon, size: AppIconSize.md, color: option.fg),
+                  child: AppIcon(
+                    option.icon,
+                    size: AppIconSize.md,
+                    color: option.fg,
+                  ),
                 ),
                 Expanded(
                   child: Column(
@@ -185,7 +226,9 @@ class _OptionTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: selected ? AppColors.primary : null,
-                    border: selected ? null : Border.all(color: AppColors.border),
+                    border: selected
+                        ? null
+                        : Border.all(color: AppColors.border),
                   ),
                   child: selected
                       ? const AppIcon(

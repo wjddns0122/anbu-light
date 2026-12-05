@@ -25,7 +25,7 @@ class LoginPreviewCard extends StatelessWidget {
         spacing: AppSpace.s14,
         children: [
           RingChart.progress(
-            size: 64,
+            size: AppChart.ring64,
             fraction: preview.quietFraction,
             color: AppColors.chart2,
             center: RingCenterLabel(
@@ -53,7 +53,7 @@ class LoginPreviewCard extends StatelessWidget {
                 Text(preview.lastSeenText, style: AppText.caption12.muted),
                 AppBarChart(
                   values: preview.recentMotion,
-                  height: 22,
+                  height: AppChart.h22,
                   gap: AppSpace.s6,
                 ),
               ],

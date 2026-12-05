@@ -96,7 +96,7 @@ class _CurrentVoiceCard extends StatelessWidget {
               Expanded(
                 child: Waveform(
                   levels: voice.waveform,
-                  height: 36,
+                  height: AppChart.h36,
                   activeCount: voice.playedBars,
                 ),
               ),
@@ -142,7 +142,7 @@ class _ScheduleCard extends StatelessWidget {
               spacing: AppSpace.s10,
               children: [
                 const IconCircle(
-                  size: 28,
+                  size: AppSize.circle28,
                   color: AppColors.blue50,
                   child: AppIcon(
                     AppIcons.mic,
