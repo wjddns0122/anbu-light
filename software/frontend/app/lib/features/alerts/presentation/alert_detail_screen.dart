@@ -24,7 +24,7 @@ class AlertDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     CloseReason reason,
   ) async {
-    await ref.read(alertRepositoryProvider).close(alertId, reason);
+    await ref.closeAlert(alertId, reason);
     if (context.mounted) context.go(Routes.alertClosed(alertId));
   }
 
@@ -46,14 +46,14 @@ class AlertDetailScreen extends ConsumerWidget {
         value: detail,
         builder: (alert) => switch (alert) {
           NoResponseAlert() => NoResponseDetailView(
-              alert: alert,
-              onAcknowledge: () => _choose(context, ref),
-              onChooseAnswer: () => _choose(context, ref),
-            ),
+            alert: alert,
+            onAcknowledge: () => _choose(context, ref),
+            onChooseAnswer: () => _choose(context, ref),
+          ),
           EmergencyAlert() => EmergencyDetailView(
-              alert: alert,
-              onAcknowledge: () => _choose(context, ref),
-            ),
+            alert: alert,
+            onAcknowledge: () => _choose(context, ref),
+          ),
         },
       ),
     );

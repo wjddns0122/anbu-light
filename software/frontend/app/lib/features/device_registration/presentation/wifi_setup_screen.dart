@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -17,14 +18,21 @@ import 'widgets/wifi_widgets.dart';
 
 /// A6 기기 등록 3/4 · 와이파이 (F10)
 class WifiSetupScreen extends ConsumerWidget {
-  const WifiSetupScreen({super.key});
+  const WifiSetupScreen({super.key, this.fromSettings = false});
+
+  /// 설정 > 기기 와이파이 다시 설정에서 연 경우.
+  /// 등록 단계 표시 없이 와이파이만 바꾸고 설정으로 돌아간다.
+  final bool fromSettings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void next() => context.push(Routes.registerVoice);
+    void next() =>
+        fromSettings ? context.pop() : context.push(Routes.registerVoice);
 
     return AppPage(
-      header: const RegistrationHeader(step: 3),
+      header: fromSettings
+          ? const BackTitleBar(title: '와이파이 다시 설정')
+          : const RegistrationHeader(step: 3),
       body: AsyncBody(
         value: ref.watch(registrationInfoProvider),
         builder: (info) => ScrollBody(
@@ -51,10 +59,7 @@ class WifiSetupScreen extends ConsumerWidget {
                   WifiRow(network: n, onConnect: next),
               ],
             ),
-            const HelpLine(
-              text: '기기는 2.4GHz 와이파이만 연결돼요',
-              icon: AppIcons.info,
-            ),
+            const HelpLine(text: '기기는 2.4GHz 와이파이만 연결돼요', icon: AppIcons.info),
             const Spacer(),
             AppButton(
               label: '와이파이 설정 열기',

@@ -30,7 +30,6 @@ class AlertClosedScreen extends ConsumerWidget {
       header: BackTitleBar(
         title: '알림',
         trailing: const StatusBadge(HouseholdStatus.normal),
-        onBack: () => context.go(Routes.alerts),
       ),
       body: AsyncBody(
         value: ref.watch(closedAlertProvider(alertId)),
@@ -47,7 +46,7 @@ class AlertClosedScreen extends ConsumerWidget {
               spacing: AppSpace.s6,
               children: [
                 const IconCircle(
-                  size: 52,
+                  size: AppSize.circle52,
                   color: AppColors.green50,
                   borderColor: AppColors.green200,
                   child: AppIcon(
@@ -71,7 +70,11 @@ class AlertClosedScreen extends ConsumerWidget {
               child: Column(
                 spacing: AppSpace.s8,
                 children: [
-                  CardHeader(title: '처리 기록', subtitle: closed.date, large: true),
+                  CardHeader(
+                    title: '처리 기록',
+                    subtitle: closed.date,
+                    large: true,
+                  ),
                   for (final e in closed.log) TimelineRow(entry: e),
                 ],
               ),
