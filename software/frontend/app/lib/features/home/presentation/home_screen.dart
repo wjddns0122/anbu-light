@@ -1,0 +1,42 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/widgets/app_bars.dart';
+import '../../../core/widgets/layout.dart';
+import '../domain/home_state.dart';
+import 'home_providers.dart';
+import 'widgets/checking_home_view.dart';
+import 'widgets/normal_home_view.dart';
+import 'widgets/offline_home_view.dart';
+
+/// 홈 탭 (F3). 가구 상태에 따라 B1 정상 / B2 확인 중 / B3 연결 끊김.
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final home = ref.watch(homeStateProvider);
+    return AppPage(
+      body: AsyncBody(
+        value: home,
+        builder: (state) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HouseholdHeader(
+              alias: state.alias,
+              subtitle: state.deviceLabel,
+              status: state.status,
+            ),
+            Expanded(
+              child: switch (state) {
+                NormalHome() => NormalHomeView(state: state),
+                CheckingHome() => CheckingHomeView(state: state),
+                OfflineHome() => OfflineHomeView(state: state),
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

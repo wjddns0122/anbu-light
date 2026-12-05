@@ -1,0 +1,165 @@
+import '../../../core/domain/household_status.dart';
+
+/// 홈 화면 한 장에 필요한 값. 가구 상태에 따라 모양이 달라진다 (B1~B3).
+sealed class HomeState {
+  const HomeState({
+    required this.householdId,
+    required this.alias,
+    required this.deviceLabel,
+  });
+
+  final String householdId;
+  final String alias;
+
+  /// "anbu-005 · 보호자5"
+  final String deviceLabel;
+
+  HouseholdStatus get status;
+}
+
+class EnvTrend {
+  const EnvTrend({
+    required this.temperatureLabel,
+    required this.humidityLabel,
+    required this.temperatures,
+    required this.humidities,
+  });
+
+  final String temperatureLabel;
+  final String humidityLabel;
+  final List<double> temperatures;
+  final List<double> humidities;
+}
+
+/// B1 정상
+class NormalHome extends HomeState {
+  const NormalHome({
+    required super.householdId,
+    required super.alias,
+    required super.deviceLabel,
+    required this.checkedAt,
+    required this.quietLabel,
+    required this.quietFraction,
+    required this.thresholdLabel,
+    required this.lastMotionText,
+    required this.lastSeenText,
+    required this.env,
+    required this.todayMotion,
+    required this.todayAxis,
+    required this.insight,
+  });
+
+  final String checkedAt;
+  final String quietLabel;
+  final double quietFraction;
+  final String thresholdLabel;
+  final String lastMotionText;
+  final String lastSeenText;
+  final EnvTrend env;
+  final List<double> todayMotion;
+  final List<String> todayAxis;
+  final String insight;
+
+  @override
+  HouseholdStatus get status => HouseholdStatus.normal;
+}
+
+class AskAttempt {
+  const AskAttempt({
+    required this.title,
+    required this.result,
+    this.current = false,
+  });
+
+  final String title;
+  final String result;
+  final bool current;
+}
+
+/// B2 확인 중 (가족 목소리로 여쭤보는 중)
+class CheckingHome extends HomeState {
+  const CheckingHome({
+    required super.householdId,
+    required super.alias,
+    required super.deviceLabel,
+    required this.elapsedLabel,
+    required this.elapsedCaption,
+    required this.headline,
+    required this.sinceText,
+    required this.attempts,
+    required this.note,
+    required this.motion,
+    required this.quietFrom,
+    required this.axis,
+    required this.quietBadge,
+  });
+
+  final String elapsedLabel;
+  final String elapsedCaption;
+  final String headline;
+  final String sinceText;
+  final List<AskAttempt> attempts;
+  final String note;
+  final List<double?> motion;
+
+  /// 이 막대부터 끝까지 "움직임 없음" 구간
+  final int quietFrom;
+  final List<String> axis;
+  final String quietBadge;
+
+  @override
+  HouseholdStatus get status => HouseholdStatus.checking;
+}
+
+class EscalationStep {
+  const EscalationStep({
+    required this.label,
+    required this.time,
+    required this.done,
+  });
+
+  final String label;
+  final String time;
+  final bool done;
+}
+
+class LastRecord {
+  const LastRecord({
+    required this.timeLabel,
+    required this.envText,
+    this.warning,
+  });
+
+  final String timeLabel;
+  final String envText;
+
+  /// "온도 낮음" 같은 경고 (없으면 null)
+  final String? warning;
+}
+
+/// B3 연결 끊김
+class OfflineHome extends HomeState {
+  const OfflineHome({
+    required super.householdId,
+    required super.alias,
+    required super.deviceLabel,
+    required this.offlineLabel,
+    required this.offlineFraction,
+    required this.sinceText,
+    required this.note,
+    required this.escalation,
+    required this.checklist,
+    required this.lastRecord,
+  });
+
+  final String offlineLabel;
+  final double offlineFraction;
+  final String sinceText;
+  final String note;
+  final List<EscalationStep> escalation;
+  final List<String> checklist;
+  final LastRecord lastRecord;
+
+  @override
+  HouseholdStatus get status => HouseholdStatus.offline;
+}

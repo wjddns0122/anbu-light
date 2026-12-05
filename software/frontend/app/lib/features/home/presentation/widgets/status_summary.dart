@@ -1,0 +1,72 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/charts/chart_parts.dart';
+import '../../../../core/widgets/charts/ring_chart.dart';
+
+/// 홈 카드 위쪽 공통 모양: 원형 차트(88) + 상태 글자 세 줄
+class StatusSummaryRow extends StatelessWidget {
+  const StatusSummaryRow({
+    super.key,
+    required this.ring,
+    required this.ringValue,
+    required this.ringCaption,
+    required this.title,
+    required this.titleColor,
+    required this.line1,
+    required this.line2,
+    this.line2Prefix,
+    this.ringValueStyle,
+    this.titleStyle,
+  });
+
+  final List<RingSegment> ring;
+  final String ringValue;
+  final String ringCaption;
+  final TextStyle? ringValueStyle;
+  final String title;
+  final Color titleColor;
+  final TextStyle? titleStyle;
+  final String line1;
+  final String line2;
+  final Widget? line2Prefix;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: AppSpace.s16,
+      children: [
+        RingChart(
+          size: 88,
+          segments: ring,
+          center: RingCenterLabel(
+            value: ringValue,
+            caption: ringCaption,
+            valueStyle: ringValueStyle,
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.s4,
+            children: [
+              Text(
+                title,
+                style: (titleStyle ?? AppText.title22).withColor(titleColor),
+              ),
+              Text(line1, style: AppText.body14),
+              Row(
+                spacing: AppSpace.s4,
+                children: [
+                  ?line2Prefix,
+                  Expanded(child: Text(line2, style: AppText.caption12.muted)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
