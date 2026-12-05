@@ -26,6 +26,9 @@ class LoginEmailScreen extends ConsumerStatefulWidget {
 class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
   final _email = TextEditingController();
 
+  /// 메일 주소 꼴인지만 본다 (실제 확인은 서버가 코드를 보낼 때).
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   @override
   void dispose() {
     _email.dispose();
@@ -58,8 +61,8 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
               // 개발용: 로고를 길게 누르면 화면 목록
               onLongPress: kDebugMode ? () => context.push(Routes.dev) : null,
               child: Container(
-                width: 52,
-                height: 52,
+                width: AppSize.logo,
+                height: AppSize.logo,
                 decoration: BoxDecoration(
                   color: AppColors.primary,
                   borderRadius: BorderRadius.circular(AppSpace.s14),
@@ -95,7 +98,16 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
           ),
           const Spacer(),
           const SizedBox(height: AppSpace.s24),
-          AppButton(label: '코드 받기', onPressed: _requestCode),
+          // 메일 주소 꼴이 아니면 A2 코드 칸과 같이 버튼을 꺼 둔다.
+          ValueListenableBuilder(
+            valueListenable: _email,
+            builder: (_, value, _) => AppButton(
+              label: '코드 받기',
+              onPressed: _emailPattern.hasMatch(value.text.trim())
+                  ? _requestCode
+                  : null,
+            ),
+          ),
           const SizedBox(height: AppSpace.s12),
           Text(
             '처음이면 같은 방법으로 가입돼요.',

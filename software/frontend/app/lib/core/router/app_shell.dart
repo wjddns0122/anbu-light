@@ -46,11 +46,10 @@ class AppBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
+    // Material 위에 그려야 InkWell 물결이 보인다.
+    return Material(
+      color: AppColors.background,
+      shape: const Border(top: BorderSide(color: AppColors.border)),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -106,7 +105,7 @@ class _NavItem extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: AppSpace.s4,
             children: [
-              Container(
+              Ink(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.s16,
                   vertical: AppSpace.s4,

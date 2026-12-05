@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../domain/household_status.dart';
+import '../router/routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -36,7 +37,12 @@ class BackTitleBar extends StatelessWidget {
           spacing: AppSpace.s2,
           children: [
             IconButton(
-              onPressed: onBack ?? () => context.pop(),
+              // 앞 화면이 없으면(go로 왔거나 바로 연 경우) 홈으로 간다.
+              onPressed:
+                  onBack ??
+                  () => context.canPop()
+                      ? context.pop()
+                      : context.go(Routes.home),
               icon: const AppIcon(AppIcons.arrowLeft, size: AppIconSize.xxl),
               tooltip: '뒤로',
               visualDensity: VisualDensity.compact,

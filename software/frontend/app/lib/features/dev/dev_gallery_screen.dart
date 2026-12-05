@@ -7,6 +7,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_card.dart';
 import '../alerts/data/mock_alert_repository.dart';
+import '../auth/presentation/auth_providers.dart';
 import '../home/data/mock_home_repository.dart';
 import '../home/presentation/home_providers.dart';
 
@@ -73,7 +74,11 @@ class DevGalleryScreen extends ConsumerWidget {
                 for (final (label, onTap) in items)
                   ListTile(
                     title: Text(label, style: AppText.body14),
-                    onTap: onTap,
+                    // 로그인 뒤 화면도 바로 열 수 있게 mock 로그인 상태로 만든다.
+                    onTap: () {
+                      ref.read(authSessionProvider.notifier).signIn();
+                      onTap();
+                    },
                     dense: true,
                   ),
               ],

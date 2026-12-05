@@ -5,12 +5,12 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   LoginPreview preview() => const LoginPreview(
-        alias: '하계동 E',
-        quietLabel: '2분',
-        quietFraction: 0.06,
-        lastSeenText: '1분 전에 기기 소식이 왔어요',
-        recentMotion: [2, 2, 7, 17, 22, 11, 9],
-      );
+    alias: '하계동 E',
+    quietLabel: '2분',
+    quietFraction: 0.06,
+    lastSeenText: '1분 전에 기기 소식이 왔어요',
+    recentMotion: [2, 2, 7, 17, 22, 11, 9],
+  );
 
   @override
   Future<void> requestCode(String email) async {}
@@ -18,6 +18,9 @@ class MockAuthRepository implements AuthRepository {
   /// mock: 6자리면 통과
   @override
   Future<bool> verifyCode(String email, String code) async => code.length == 6;
+
+  @override
+  Future<void> signOut() async {}
 
   @override
   String maskEmail(String email) {

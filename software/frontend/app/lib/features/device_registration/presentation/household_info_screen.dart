@@ -145,7 +145,7 @@ class _FoundDeviceCard extends StatelessWidget {
         spacing: AppSpace.s12,
         children: [
           const IconCircle(
-            size: 32,
+            size: AppSize.circle32,
             color: AppColors.green100,
             child: AppIcon(
               AppIcons.check,

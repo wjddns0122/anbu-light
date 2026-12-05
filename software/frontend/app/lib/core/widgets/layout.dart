@@ -56,8 +56,9 @@ class AppPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: backgroundColor,
+      // 하단 탭 안에서는 AppShell의 Scaffold가 아래 여백을 이미 빼 주므로
+      // 여기서는 늘 SafeArea를 둔다 (탭 없는 화면의 시스템 내비게이션 바 대비).
       body: SafeArea(
-        bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

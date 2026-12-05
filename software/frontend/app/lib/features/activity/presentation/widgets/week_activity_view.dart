@@ -19,10 +19,10 @@ class WeekActivityView extends StatelessWidget {
   final WeekActivity data;
 
   static Color _reasonColor(AlertReasonKind k) => switch (k) {
-        AlertReasonKind.temperature => AppColors.chart1,
-        AlertReasonKind.noResponse => AppColors.chart2,
-        AlertReasonKind.offline => AppColors.muted,
-      };
+    AlertReasonKind.temperature => AppColors.chart1,
+    AlertReasonKind.noResponse => AppColors.chart2,
+    AlertReasonKind.offline => AppColors.muted,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +40,7 @@ class WeekActivityView extends StatelessWidget {
               ),
               AppBarChart(
                 values: data.dailyMotion,
-                height: 70,
+                height: AppChart.h70,
                 gap: AppSpace.s12,
                 colorAt: (i) => i == todayIndex ? AppColors.chart3 : null,
               ),
@@ -55,7 +55,7 @@ class WeekActivityView extends StatelessWidget {
               const CardHeader(title: '온도 · 습도', subtitle: '최근 7일 · 시간별 평균'),
               // 온도(°C)와 습도(%)를 같은 높이에 겹쳐 보이도록 각각 0~1로 맞춘다.
               AppLineChart(
-                height: 70,
+                height: AppChart.h70,
                 gridLines: 3,
                 minY: 0,
                 maxY: 1,
@@ -73,8 +73,14 @@ class WeekActivityView extends StatelessWidget {
               Wrap(
                 spacing: AppSpace.s16,
                 children: [
-                  LegendItem(color: AppColors.chart1, label: data.temperatureRange),
-                  LegendItem(color: AppColors.chart3, label: data.humidityRange),
+                  LegendItem(
+                    color: AppColors.chart1,
+                    label: data.temperatureRange,
+                  ),
+                  LegendItem(
+                    color: AppColors.chart3,
+                    label: data.humidityRange,
+                  ),
                 ],
               ),
             ],
@@ -89,7 +95,7 @@ class WeekActivityView extends StatelessWidget {
                 spacing: AppSpace.s16,
                 children: [
                   RingChart(
-                    size: 76,
+                    size: AppChart.ring76,
                     thicknessRatio: 0.38,
                     segments: [
                       for (final r in data.reasons)
@@ -124,6 +130,7 @@ class WeekActivityView extends StatelessWidget {
     );
   }
 
-  static List<double> _normalize(List<double> v, double lo, double hi) =>
-      [for (final x in v) ((x - lo) / (hi - lo)).clamp(0, 1)];
+  static List<double> _normalize(List<double> v, double lo, double hi) => [
+    for (final x in v) ((x - lo) / (hi - lo)).clamp(0, 1),
+  ];
 }

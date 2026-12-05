@@ -18,7 +18,12 @@ class CodeBoxes extends StatelessWidget {
       spacing: AppSpace.s8,
       children: [
         for (var i = 0; i < length; i++)
-          Expanded(child: _Box(digit: i < code.length ? code[i] : null, active: i == code.length)),
+          Expanded(
+            child: _Box(
+              digit: i < code.length ? code[i] : null,
+              active: i == code.length,
+            ),
+          ),
       ],
     );
   }
@@ -33,7 +38,7 @@ class _Box extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 56,
+      height: AppSize.codeCell,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: AppColors.background,
@@ -46,8 +51,12 @@ class _Box extends StatelessWidget {
       child: digit != null
           ? Text(digit!, style: AppText.title24)
           : active
-              ? Container(width: 2, height: 24, color: AppColors.foreground)
-              : null,
+          ? Container(
+              width: AppSize.caretWidth,
+              height: AppSize.caretHeight,
+              color: AppColors.foreground,
+            )
+          : null,
     );
   }
 }
@@ -87,7 +96,7 @@ class NumberKeypad extends StatelessWidget {
                 for (final key in row)
                   Expanded(
                     child: key.isEmpty
-                        ? const SizedBox(height: 46)
+                        ? const SizedBox(height: AppSize.keypadKey)
                         : _Key(
                             label: key,
                             onTap: key == '<' ? onDelete : () => onDigit(key),
@@ -116,7 +125,7 @@ class _Key extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: SizedBox(
-          height: 46,
+          height: AppSize.keypadKey,
           child: Center(
             child: label == '<'
                 ? const AppIcon(AppIcons.arrowLeft, size: AppIconSize.xl)

@@ -66,11 +66,14 @@ class CheckingHomeView extends StatelessWidget {
                 title: '최근 24시간 움직임',
                 subtitle: '시간별 감지 횟수 · 예시',
                 large: true,
-                trailing: PillBadge(label: state.quietBadge, tone: BadgeTone.blue),
+                trailing: PillBadge(
+                  label: state.quietBadge,
+                  tone: BadgeTone.blue,
+                ),
               ),
               AppBarChart(
                 values: state.motion,
-                height: 64,
+                height: AppChart.h64,
                 bands: [
                   ChartBand(
                     from: state.quietFrom,
@@ -135,7 +138,9 @@ class _AttemptTile extends StatelessWidget {
         children: [
           Text(
             attempt.title,
-            style: AppText.caption12.semibold.withColor(fg ?? AppColors.foreground),
+            style: AppText.caption12.semibold.withColor(
+              fg ?? AppColors.foreground,
+            ),
           ),
           Text(
             attempt.result,

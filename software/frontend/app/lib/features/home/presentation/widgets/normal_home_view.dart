@@ -62,7 +62,7 @@ class NormalHomeView extends StatelessWidget {
                 subtitle: '움직임 감지 횟수 · 예시',
               ),
               AppLineChart(
-                height: 56,
+                height: AppChart.h56,
                 gridLines: 4,
                 minY: 0,
                 series: [
@@ -109,7 +109,7 @@ class _EnvRow extends StatelessWidget {
               FractionallySizedBox(
                 widthFactor: 0.86,
                 child: AppLineChart(
-                  height: 26,
+                  height: AppChart.h26,
                   series: [LineSeries(values: data, color: color)],
                 ),
               ),
@@ -119,7 +119,12 @@ class _EnvRow extends StatelessWidget {
     return Row(
       spacing: AppSpace.s12,
       children: [
-        column('실내 온도', env.temperatureLabel, env.temperatures, AppColors.chart1),
+        column(
+          '실내 온도',
+          env.temperatureLabel,
+          env.temperatures,
+          AppColors.chart1,
+        ),
         column('습도', env.humidityLabel, env.humidities, AppColors.chart3),
       ],
     );
