@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_icon.dart';
+import '../../../../core/widgets/charts/chart_parts.dart';
+import '../../../../core/widgets/charts/ring_chart.dart';
+import '../../../../core/widgets/layout.dart';
+import '../../domain/alert_models.dart';
+import 'alert_notice_card.dart';
+import 'timeline.dart';
+
+/// B6 알림 상세 · 비상 버튼. 119 전화가 첫 버튼, 기기에서 취소 불가.
+class EmergencyDetailView extends StatelessWidget {
+  const EmergencyDetailView({
+    super.key,
+    required this.alert,
+    required this.onAcknowledge,
+  });
+
+  final EmergencyAlert alert;
+  final VoidCallback onAcknowledge;
+
+  @override
+  Widget build(BuildContext context) {
+    return ScrollBody(
+      spacing: AppSpace.s12,
+      children: [
+        AlertNoticeCard(
+          icon: AppIcons.siren,
+          title: alert.title,
+          time: alert.time,
+          description: alert.description,
+          strong: true,
+        ),
+        AppButton(
+          label: '119에 전화하기',
+          icon: AppIcons.phone,
+          variant: AppButtonVariant.danger,
+          size: AppButtonSize.xl,
+          onPressed: () {},
+        ),
+        Row(
+          spacing: AppSpace.s8,
+          children: [
+            Expanded(
+              child: AppButton(
+                label: '어르신께 전화',
+                icon: AppIcons.phone,
+                variant: AppButtonVariant.outline,
+                size: AppButtonSize.md,
+                onPressed: () {},
+              ),
+            ),
+            Expanded(
+              child: AppButton(
+                label: '확인했어요',
+                icon: AppIcons.check,
+                size: AppButtonSize.md,
+                onPressed: onAcknowledge,
+              ),
+            ),
+          ],
+        ),
+        AppCard(
+          child: Column(
+            spacing: AppSpace.s12,
+            children: [
+              Row(
+                spacing: AppSpace.s14,
+                children: [
+                  RingChart.progress(
+                    size: 72,
+                    fraction: alert.elapsedFraction,
+                    color: AppColors.red600,
+                    thicknessRatio: 0.22,
+                    center: RingCenterLabel(
+                      value: alert.elapsedLabel,
+                      caption: '지남',
+                      valueStyle: AppText.body16.bold,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: AppSpace.s4,
+                      children: [
+                        Text(alert.escalationTitle, style: AppText.body15.semibold),
+                        Text(alert.escalationNote, style: AppText.caption12.muted),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const CardDivider(),
+              for (final e in alert.timeline) TimelineRow(entry: e),
+            ],
+          ),
+        ),
+        _EnvNowCard(env: alert.env),
+      ],
+    );
+  }
+}
+
+class _EnvNowCard extends StatelessWidget {
+  const _EnvNowCard({required this.env});
+
+  final EnvNow env;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(AppIcons icon, Color color, String label, String value) =>
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.s2,
+            children: [
+              Row(
+                spacing: AppSpace.s4,
+                children: [
+                  AppIcon(icon, size: AppIconSize.sm, color: color),
+                  Text(label, style: AppText.caption11.muted),
+                ],
+              ),
+              Text(value, style: AppText.title17),
+            ],
+          ),
+        );
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.s14),
+      child: Column(
+        spacing: AppSpace.s8,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('지금 집 안', style: AppText.body13.semibold)),
+              Text(env.receivedAt, style: AppText.caption12.muted),
+            ],
+          ),
+          Row(
+            spacing: AppSpace.s16,
+            children: [
+              cell(AppIcons.thermometer, AppColors.chart1, '실내 온도', env.temperature),
+              cell(AppIcons.droplets, AppColors.chart3, '습도', env.humidity),
+              cell(AppIcons.activity, AppColors.chart2, '움직임', env.motionAgo),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
