@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/router/routes.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_bars.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/badges.dart';
+import '../../../core/widgets/emergency_banner.dart';
+import '../../../core/widgets/layout.dart';
+import '../domain/notification_setup.dart';
+import 'onboarding_providers.dart';
+
+/// A3 알림 권한 (F5). 실제 권한 요청은 이번 범위가 아니라 화면만.
+class NotificationPermissionScreen extends ConsumerWidget {
+  const NotificationPermissionScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(notificationSetupProvider);
+    void next() => context.go(Routes.registerQr);
+
+    return AppPage(
+      header: const BackTitleBar(title: '알림 받기'),
+      body: AsyncBody(
+        value: items,
+        builder: (list) => ScrollBody(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.s20,
+            AppSpace.s8,
+            AppSpace.s20,
+            AppSpace.s16,
+          ),
+          spacing: AppSpace.s14,
+          children: [
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: IconCircle(
+                size: 60,
+                color: AppColors.amber50,
+                borderColor: AppColors.amber200,
+                child: AppIcon(
+                  AppIcons.bell,
+                  size: AppIconSize.huge,
+                  color: AppColors.amber800,
+                ),
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpace.s6,
+              children: [
+                Text('알림을 꼭 켜 주세요', style: AppText.title24),
+                Text(
+                  '어르신이 대답하지 않거나 비상 버튼을 누르면 바로 알려 드려요. 알림이 꺼져 있으면 놓칠 수 있어요.',
+                  style: AppText.body15.muted.paragraph,
+                ),
+              ],
+            ),
+            DividedCard(
+              children: [for (final item in list) _SetupRow(item: item)],
+            ),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpace.s14),
+              onTap: () {},
+              child: Row(
+                spacing: AppSpace.s12,
+                children: [
+                  const AppIcon(
+                    AppIcons.send,
+                    size: AppIconSize.lg,
+                    color: AppColors.mutedForeground,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: AppSpace.s2,
+                      children: [
+                        Text('시험 알림 보내기', style: AppText.body15.semibold),
+                        Text(
+                          '설정이 끝나면 눌러서 소리를 확인해요',
+                          style: AppText.caption12.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const AppIcon(
+                    AppIcons.chevronRight,
+                    size: AppIconSize.lg,
+                    color: AppColors.mutedForeground,
+                  ),
+                ],
+              ),
+            ),
+            const Spacer(),
+            AppButton(label: '알림 허용하고 계속', onPressed: next),
+            TextAction(label: '나중에 할게요', onPressed: next),
+            const EmergencyBanner(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SetupRow extends StatelessWidget {
+  const _SetupRow({required this.item});
+
+  final NotificationSetupItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = item.state == SetupItemState.enabled;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.s14),
+      child: Row(
+        spacing: AppSpace.s12,
+        children: [
+          IconCircle(
+            size: 32,
+            color: enabled ? AppColors.green50 : AppColors.amber50,
+            child: AppIcon(
+              enabled ? AppIcons.check : AppIcons.triangleAlert,
+              size: AppIconSize.md,
+              color: enabled ? AppColors.green700 : AppColors.amber800,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpace.s2,
+              children: [
+                Text(item.title, style: AppText.body15.semibold),
+                Text(item.detail, style: AppText.caption12.muted),
+              ],
+            ),
+          ),
+          switch (item.state) {
+            SetupItemState.enabled =>
+              const PillBadge(label: '켜짐', tone: BadgeTone.green),
+            SetupItemState.needsAction => AppButton(
+                label: '허용',
+                size: AppButtonSize.xxs,
+                expand: false,
+                onPressed: () {},
+              ),
+            SetupItemState.needsSettings => AppButton(
+                label: '설정 열기',
+                variant: AppButtonVariant.outline,
+                size: AppButtonSize.xxs,
+                expand: false,
+                onPressed: () {},
+              ),
+          },
+        ],
+      ),
+    );
+  }
+}
