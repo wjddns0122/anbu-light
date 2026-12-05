@@ -23,6 +23,8 @@
 
 GitHub Flow를 쓴다. `main`에는 PR로만 합친다.
 
+예외: 보호자 앱(`software/frontend/app/`)은 김용현 혼자 개발하므로, 그 폴더만 바꾸는 커밋은 가지와 PR 없이 `main`에 바로 올려도 된다. 푸시 전에 `flutter analyze`를 통과시키고, 커밋 형식(3절)은 그대로 지킨다. 다른 폴더가 섞이면 PR로 올린다.
+
 - 이름: `역할/번호-주제`. 역할은 `hw` `fe` `be` `ai` `docs`, 번호는 PRD 번호(없으면 뺀다), 주제는 영어 소문자와 `-`로 쓴다 (예: `be/b2-rls`, `fe/f3-family-status`, `docs/dev-conventions`).
 - 로컬 가지와 원격 가지의 이름을 같게 둔다.
 - 앞 PR이 합쳐지기 전에 이어서 작업할 때는 앞 가지에서 새 가지를 만들고, PR의 base를 앞 가지로 둔다. 앞 PR이 합쳐지면 base를 `main`으로 바꾼다.
