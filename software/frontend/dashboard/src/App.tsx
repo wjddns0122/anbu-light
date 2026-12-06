@@ -1,29 +1,39 @@
-import EmergencyNotice from './components/EmergencyNotice.tsx'
+import type { ComponentType } from 'react'
+import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom'
+import AppShell from './layouts/AppShell.tsx'
 
-/** 대시보드의 틀. 가구 목록(F6)이 들어갈 자리이며 지금은 빈 틀이다. */
+/** 화면을 처음 열 때 그 화면 코드만 내려받게 한다 (차트가 무거워서 나눈다). */
+function page(load: () => Promise<{ default: ComponentType }>) {
+  return async () => ({ Component: (await load()).default })
+}
+
+// 화면 주소. 로그인만 사이드바 틀 밖에 있다.
+const router = createBrowserRouter([
+  {
+    path: '/login',
+    lazy: page(() => import('./pages/LoginPage.tsx')),
+    hydrateFallbackElement: <></>,
+  },
+  {
+    path: '/',
+    element: <AppShell />,
+    hydrateFallbackElement: <></>,
+    children: [
+      { index: true, lazy: page(() => import('./pages/HouseholdListPage.tsx')) },
+      {
+        path: 'households/:householdId',
+        lazy: page(() => import('./pages/HouseholdDetailPage.tsx')),
+      },
+      { path: 'alerts', lazy: page(() => import('./pages/AlertHistoryPage.tsx')) },
+      { path: 'stats', lazy: page(() => import('./pages/StatsPage.tsx')) },
+      { path: 'devices', lazy: page(() => import('./pages/DevicesPage.tsx')) },
+    ],
+  },
+  { path: '*', element: <Navigate to="/" replace /> },
+])
+
 function App() {
-  return (
-    <div className="page">
-      <header className="page-header">
-        <h1>안부등 기관 대시보드</h1>
-      </header>
-
-      <main className="page-main">
-        {/* PRD D6: 야간·휴일 대응 범위를 화면에 밝힌다. */}
-        <p className="off-hours-notice" role="note">
-          야간·휴일에는 기관이 바로 대응하지 않습니다. 이 시간에는 보호자 알림과
-          119 안내까지만 제공합니다.
-        </p>
-
-        <section className="placeholder" aria-labelledby="households-heading">
-          <h2 id="households-heading">가구 목록</h2>
-          <p>화면 준비 중입니다.</p>
-        </section>
-      </main>
-
-      <EmergencyNotice />
-    </div>
-  )
+  return <RouterProvider router={router} />
 }
 
 export default App
