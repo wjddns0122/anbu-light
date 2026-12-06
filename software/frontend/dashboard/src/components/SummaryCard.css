@@ -1,0 +1,47 @@
+.summary-row {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.summary-card {
+  flex: 1;
+}
+
+.summary-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+
+.summary-card-head h2 {
+  font-size: 13px;
+  font-weight: var(--font-regular);
+  white-space: nowrap;
+}
+
+.summary-card-value {
+  font-size: 28px;
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+}
+
+.summary-card-value--bold {
+  font-weight: var(--font-bold);
+}
+
+.summary-card-value--ok {
+  color: var(--green-700);
+}
+
+.summary-card-value--off {
+  color: var(--zinc-700);
+}
+
+.summary-card-note {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}

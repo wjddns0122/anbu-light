@@ -1,0 +1,189 @@
+.app-shell {
+  display: flex;
+  height: 100%;
+  min-width: 1200px;
+  background: var(--background);
+}
+
+/* ---------- 사이드바 ---------- */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 4px;
+  width: 240px;
+  padding: 16px 12px;
+  background: var(--sidebar-background);
+  border-right: 1px solid var(--sidebar-border);
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  /* 디자인의 빈 칸(12px) + 위아래 간격 */
+  margin-bottom: 16px;
+}
+
+.sidebar-logo {
+  display: flex;
+  padding: 6px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 8px;
+}
+
+.sidebar-brand-text,
+.sidebar-user-text {
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+
+.sidebar-brand-text strong {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+}
+
+.sidebar-brand-text span,
+.sidebar-user-text span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-section-label {
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--muted-foreground);
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  font-size: 14px;
+  color: var(--sidebar-foreground);
+  border-radius: 8px;
+}
+
+.sidebar-link:hover,
+.sidebar-link[aria-current='page'] {
+  color: var(--sidebar-accent-foreground);
+  background: var(--sidebar-accent);
+}
+
+.sidebar-link[aria-current='page'] {
+  font-weight: var(--font-medium);
+}
+
+.sidebar-off-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background: var(--muted);
+  border-radius: 10px;
+}
+
+.sidebar-off-hours-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+}
+
+.sidebar-off-hours-text {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+}
+
+.sidebar-avatar {
+  display: flex;
+  padding: 6px;
+  background: var(--muted);
+  border-radius: 999px;
+}
+
+.sidebar-user-text strong {
+  font-size: 13px;
+  font-weight: var(--font-medium);
+}
+
+/* ---------- 본문 ---------- */
+
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.page-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.page-crumbs a:hover {
+  color: var(--foreground);
+}
+
+.page-crumb-current {
+  font-weight: var(--font-semibold);
+  color: var(--foreground);
+}
+
+.page-header-spacer {
+  flex: 1;
+}
+
+.refresh-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.page-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+}
