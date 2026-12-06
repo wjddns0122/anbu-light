@@ -6,14 +6,14 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
-import '../domain/notification_setup.dart';
+import '../domain/notification_setup_models.dart';
 import 'onboarding_providers.dart';
 
 /// A3 알림 권한 (F5). 실제 권한 요청은 이번 범위가 아니라 화면만.
@@ -26,6 +26,7 @@ class NotificationPermissionScreen extends ConsumerWidget {
     void next() => context.push(Routes.registerQr);
 
     return AppPage(
+      bannerSide: AppSpace.s20,
       header: const BackTitleBar(title: '알림 받기'),
       body: AsyncBody(
         value: items,
@@ -67,7 +68,7 @@ class NotificationPermissionScreen extends ConsumerWidget {
             ),
             AppCard(
               padding: const EdgeInsets.all(AppSpace.s14),
-              onTap: () {},
+              onTap: () => notReady(context),
               child: Row(
                 spacing: AppSpace.s12,
                 children: [
@@ -100,7 +101,6 @@ class NotificationPermissionScreen extends ConsumerWidget {
             const Spacer(),
             AppButton(label: '알림 허용하고 계속', onPressed: next),
             TextAction(label: '나중에 할게요', onPressed: next),
-            const EmergencyBanner(),
           ],
         ),
       ),
@@ -149,14 +149,14 @@ class _SetupRow extends StatelessWidget {
               label: '허용',
               size: AppButtonSize.xxs,
               expand: false,
-              onPressed: () {},
+              onPressed: () => notReady(context),
             ),
             SetupItemState.needsSettings => AppButton(
               label: '설정 열기',
               variant: AppButtonVariant.outline,
               size: AppButtonSize.xxs,
               expand: false,
-              onPressed: () {},
+              onPressed: () => notReady(context),
             ),
           },
         ],

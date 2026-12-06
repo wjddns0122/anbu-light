@@ -25,10 +25,14 @@ class AuthSession extends Notifier<bool> {
 
   void signIn() => state = true;
 
+  /// 서버 로그아웃이 실패해도 이 기기에서는 로그아웃한다.
   Future<void> signOut() async {
-    await ref.read(authRepositoryProvider).signOut();
-    ref.invalidate(loginEmailProvider);
-    state = false;
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } finally {
+      ref.invalidate(loginEmailProvider);
+      state = false;
+    }
   }
 }
 

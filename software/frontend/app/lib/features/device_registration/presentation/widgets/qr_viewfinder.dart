@@ -31,7 +31,7 @@ class QrViewfinder extends StatelessWidget {
               height: AppSize.qrDevice,
               decoration: BoxDecoration(
                 color: AppColors.zinc700,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(AppRadius.device),
               ),
               alignment: Alignment.center,
               child: Container(

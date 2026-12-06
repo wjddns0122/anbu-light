@@ -10,25 +10,74 @@ enum AppButtonVariant { primary, outline, danger, ghost }
 /// Figma 버튼 높이별 크기
 enum AppButtonSize {
   /// 60, 18 Bold, 모서리 12 (B6 "119에 전화하기")
-  xl(AppSize.buttonXl, 18, FontWeight.w700, AppIconSize.xxl, AppRadius.xl, AppSpace.s16),
+  xl(
+    AppSize.buttonXl,
+    18,
+    FontWeight.w700,
+    AppIconSize.xxl,
+    AppRadius.xl,
+    AppSpace.s16,
+  ),
 
   /// 52, 16 SemiBold (화면 아래 주 버튼)
-  lg(AppSize.buttonLg, 16, FontWeight.w600, AppIconSize.lg, AppRadius.lg, AppSpace.s16),
+  lg(
+    AppSize.buttonLg,
+    16,
+    FontWeight.w600,
+    AppIconSize.lg,
+    AppRadius.lg,
+    AppSpace.s16,
+  ),
 
   /// 48, 15 SemiBold
-  md(AppSize.buttonMd, 15, FontWeight.w600, AppIconSize.lg, AppRadius.lg, AppSpace.s16),
+  md(
+    AppSize.buttonMd,
+    15,
+    FontWeight.w600,
+    AppIconSize.lg,
+    AppRadius.lg,
+    AppSpace.s16,
+  ),
 
   /// 44, 14 Medium, 모서리 8 (홈·알림 카드 아래 버튼)
-  sm(AppSize.buttonSm, 14, FontWeight.w500, AppIconSize.md, AppRadius.md, AppSpace.s16),
+  sm(
+    AppSize.buttonSm,
+    14,
+    FontWeight.w500,
+    AppIconSize.md,
+    AppRadius.md,
+    AppSpace.s16,
+  ),
 
   /// 34, 13 SemiBold
-  xs(AppSize.buttonXs, 13, FontWeight.w600, AppIconSize.sm, AppRadius.lg, AppSpace.s16),
+  xs(
+    AppSize.buttonXs,
+    13,
+    FontWeight.w600,
+    AppIconSize.sm,
+    AppRadius.lg,
+    AppSpace.s16,
+  ),
 
   /// 32, 13 SemiBold, 좌우 12 (줄 안의 작은 버튼)
-  xxs(AppSize.buttonXxs, 13, FontWeight.w600, AppIconSize.sm, AppRadius.lg, AppSpace.s12),
+  xxs(
+    AppSize.buttonXxs,
+    13,
+    FontWeight.w600,
+    AppIconSize.sm,
+    AppRadius.lg,
+    AppSpace.s12,
+  ),
 
   /// 28, 13 SemiBold, 좌우 10
-  tiny(AppSize.buttonTiny, 13, FontWeight.w600, AppIconSize.sm, AppRadius.lg, AppSpace.s10);
+  tiny(
+    AppSize.buttonTiny,
+    13,
+    FontWeight.w600,
+    AppIconSize.sm,
+    AppRadius.lg,
+    AppSpace.s10,
+  );
 
   const AppButtonSize(
     this.height,
@@ -72,13 +121,22 @@ class AppButton extends StatelessWidget {
     final enabled = onPressed != null;
     final (bg, fg, border) = switch ((variant, enabled)) {
       (_, false) => (AppColors.muted, AppColors.mutedForeground, null),
-      (AppButtonVariant.primary, _) =>
-        (AppColors.primary, AppColors.primaryForeground, null),
-      (AppButtonVariant.outline, _) =>
-        (AppColors.background, AppColors.foreground, AppColors.border),
+      (AppButtonVariant.primary, _) => (
+        AppColors.primary,
+        AppColors.primaryForeground,
+        null,
+      ),
+      (AppButtonVariant.outline, _) => (
+        AppColors.background,
+        AppColors.foreground,
+        AppColors.border,
+      ),
       (AppButtonVariant.danger, _) => (AppColors.red600, AppColors.white, null),
-      (AppButtonVariant.ghost, _) =>
-        (Colors.transparent, AppColors.foreground, null),
+      (AppButtonVariant.ghost, _) => (
+        Colors.transparent,
+        AppColors.foreground,
+        null,
+      ),
     };
     final radius = BorderRadius.circular(size.radius);
     final style = TextStyle(
@@ -95,20 +153,18 @@ class AppButton extends StatelessWidget {
       spacing: AppSpace.s8,
       children: [
         if (icon != null) AppIcon(icon!, size: size.iconSize, color: fg),
+        // 글자를 키우면 줄을 바꾸고 버튼이 같이 커진다.
         Flexible(
-          child: Text(
-            label,
-            style: style,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(label, style: style, textAlign: TextAlign.center),
         ),
       ],
     );
 
-    return SizedBox(
-      height: size.height,
-      width: expand ? double.infinity : null,
+    final button = ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: size.height,
+        minWidth: expand ? double.infinity : 0,
+      ),
       child: Material(
         color: bg,
         shape: RoundedRectangleBorder(
@@ -119,10 +175,26 @@ class AppButton extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: size.horizontalPadding),
-            child: Center(widthFactor: 1, child: content),
+            padding: EdgeInsets.symmetric(
+              horizontal: size.horizontalPadding,
+              vertical: AppSpace.s4,
+            ),
+            child: Center(widthFactor: 1, heightFactor: 1, child: content),
           ),
         ),
+      ),
+    );
+
+    final semantic = Semantics(button: true, enabled: enabled, child: button);
+    if (size.height >= AppSize.minTap) return semantic;
+    // 디자인상 작은 버튼은 모양은 그대로 두고 누르는 곳만 48로 넓힌다.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      onTap: onPressed,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSize.minTap),
+        child: Center(heightFactor: 1, child: semantic),
       ),
     );
   }

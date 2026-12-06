@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/badges.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
@@ -65,7 +65,7 @@ class OfflineHomeView extends StatelessWidget {
                           icon: AppIcons.phone,
                           size: AppButtonSize.tiny,
                           expand: false,
-                          onPressed: () {},
+                          onPressed: () => notReady(context),
                         )
                       : null,
                 ),
@@ -73,8 +73,6 @@ class OfflineHomeView extends StatelessWidget {
           ),
         ),
         _LastRecordCard(record: state.lastRecord),
-        const Spacer(),
-        const EmergencyBanner(),
       ],
     );
   }

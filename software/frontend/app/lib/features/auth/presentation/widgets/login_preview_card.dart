@@ -39,8 +39,10 @@ class LoginPreviewCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpace.s4,
               children: [
-                Row(
+                Wrap(
                   spacing: AppSpace.s6,
+                  runSpacing: AppSpace.s4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(preview.alias, style: AppText.body15.semibold),
                     PillBadge(

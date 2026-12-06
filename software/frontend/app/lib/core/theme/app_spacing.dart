@@ -26,6 +26,9 @@ abstract final class AppSpace {
 
 abstract final class AppRadius {
   static const double xs = 2;
+
+  /// 범례 네모·파형 막대처럼 아주 작은 것
+  static const double tiny = 3;
   static const double sm = 6;
   static const double md = 8;
   static const double lg = 10;
@@ -34,11 +37,15 @@ abstract final class AppRadius {
   static const double sheet = 20;
   static const double pill = 999;
 
-  static BorderRadius circular(double r) => BorderRadius.circular(r);
+  /// A4 QR 화면의 기기 바닥
+  static const double device = 18;
 }
 
 /// 자주 쓰는 고정 크기 (버튼 높이, 아이콘 원 등)
 abstract final class AppSize {
+  /// 손가락으로 누르는 곳의 최소 크기 (Android 접근성 기준 48dp)
+  static const double minTap = 48;
+
   static const double buttonXl = 60;
   static const double buttonLg = 52;
   static const double buttonMd = 48;
@@ -68,7 +75,7 @@ abstract final class AppSize {
 
   /// A2 코드 칸·숫자 키패드
   static const double codeCell = 56;
-  static const double keypadKey = 46;
+  static const double keypadKey = 48;
   static const double caretWidth = 2;
   static const double caretHeight = 24;
 

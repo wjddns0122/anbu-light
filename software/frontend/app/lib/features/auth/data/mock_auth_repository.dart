@@ -21,11 +21,4 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {}
-
-  @override
-  String maskEmail(String email) {
-    final at = email.indexOf('@');
-    if (at <= 0) return 'b•••@example.com';
-    return '${email[0]}•••${email.substring(at)}';
-  }
 }

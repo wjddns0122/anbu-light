@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/home_state.dart';
@@ -33,7 +33,11 @@ class NormalHomeView extends StatelessWidget {
               CardHeader(
                 title: '움직임 없는 시간',
                 subtitle: '8시간이 되면 확인을 시작해요',
-                trailing: Text(state.checkedAt, style: AppText.caption12.muted),
+                // "정상"은 언제 기준인지 같이 쓴다 (README 디자인 규칙)
+                trailing: Text(
+                  '${state.checkedAt} 기준',
+                  style: AppText.body13.medium,
+                ),
               ),
               StatusSummaryRow(
                 ring: [
@@ -83,9 +87,8 @@ class NormalHomeView extends StatelessWidget {
           label: '전화 걸기',
           icon: AppIcons.phone,
           size: AppButtonSize.sm,
-          onPressed: () {},
+          onPressed: () => notReady(context),
         ),
-        const EmergencyBanner(),
       ],
     );
   }

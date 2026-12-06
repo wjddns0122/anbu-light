@@ -20,7 +20,9 @@ class ChartAxis extends StatelessWidget {
       return Row(
         children: [
           for (final l in labels)
-            Expanded(child: Text(l, style: style, textAlign: TextAlign.center)),
+            Expanded(
+              child: Text(l, style: style, textAlign: TextAlign.center),
+            ),
         ],
       );
     }
@@ -52,7 +54,7 @@ class LegendItem extends StatelessWidget {
         height: AppSpace.s10,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(AppSpace.s3),
+          borderRadius: BorderRadius.circular(AppRadius.tiny),
         ),
       ),
       if (value == null)
@@ -104,7 +106,7 @@ class Waveform extends StatelessWidget {
                 height: (height * levels[i]).clamp(AppSpace.s4, height),
                 decoration: BoxDecoration(
                   color: i < active ? activeColor : inactiveColor,
-                  borderRadius: BorderRadius.circular(AppSpace.s2),
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
               ),
             ),
@@ -129,12 +131,19 @@ class RingCenterLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(value, style: valueStyle ?? AppText.title18.medium),
-        Text(caption, style: AppText.caption11.withColor(AppColors.mutedForeground)),
-      ],
+    // 원 안에 들어가야 하므로 글자를 키우면 원에 맞게 줄인다.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(value, style: valueStyle ?? AppText.title18.medium),
+          Text(
+            caption,
+            style: AppText.caption11.withColor(AppColors.mutedForeground),
+          ),
+        ],
+      ),
     );
   }
 }

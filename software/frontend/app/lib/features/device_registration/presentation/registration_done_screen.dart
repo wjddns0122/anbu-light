@@ -10,7 +10,6 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/charts/ring_chart.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/registration_models.dart';
 import 'registration_providers.dart';
@@ -22,6 +21,7 @@ class RegistrationDoneScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AppPage(
+      bannerSide: AppSpace.s20,
       body: AsyncBody(
         value: ref.watch(registrationInfoProvider),
         builder: (info) => ScrollBody(
@@ -69,7 +69,6 @@ class RegistrationDoneScreen extends ConsumerWidget {
             _WatchFlowCard(steps: info.watchSteps),
             const Spacer(),
             AppButton(label: '홈으로', onPressed: () => context.go(Routes.home)),
-            const EmergencyBanner(),
           ],
         ),
       ),
@@ -102,7 +101,13 @@ class _CompletionRow extends StatelessWidget {
             ),
           ),
           Expanded(child: Text(item.label, style: AppText.body14.medium)),
-          Text(item.value, style: AppText.body13.medium.muted),
+          Flexible(
+            child: Text(
+              item.value,
+              style: AppText.body13.medium.muted,
+              textAlign: TextAlign.end,
+            ),
+          ),
         ],
       ),
     );

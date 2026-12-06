@@ -6,10 +6,10 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/registration_models.dart';
@@ -23,6 +23,7 @@ class HouseholdInfoScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AppPage(
+      bannerSide: AppSpace.s20,
       header: const RegistrationHeader(step: 2),
       body: AsyncBody(
         value: ref.watch(registrationInfoProvider),
@@ -92,7 +93,7 @@ class _HouseholdInfoFormState extends State<_HouseholdInfoForm> {
         ),
         AppCard(
           padding: const EdgeInsets.all(AppSpace.s14),
-          onTap: () {},
+          onTap: () => notReady(context),
           child: Row(
             spacing: AppSpace.s12,
             children: [
@@ -124,7 +125,6 @@ class _HouseholdInfoFormState extends State<_HouseholdInfoForm> {
           label: '다음',
           onPressed: () => context.push(Routes.registerWifi),
         ),
-        const EmergencyBanner(),
       ],
     );
   }

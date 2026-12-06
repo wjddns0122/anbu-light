@@ -128,7 +128,14 @@ class _Key extends StatelessWidget {
           height: AppSize.keypadKey,
           child: Center(
             child: label == '<'
-                ? const AppIcon(AppIcons.arrowLeft, size: AppIconSize.xl)
+                ? Semantics(
+                    button: true,
+                    label: '한 자리 지우기',
+                    child: const AppIcon(
+                      AppIcons.arrowLeft,
+                      size: AppIconSize.xl,
+                    ),
+                  )
                 : Text(label, style: AppText.title20.medium),
           ),
         ),

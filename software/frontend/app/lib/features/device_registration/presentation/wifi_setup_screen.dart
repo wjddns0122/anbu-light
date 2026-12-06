@@ -5,11 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import 'registration_providers.dart';
@@ -30,6 +30,7 @@ class WifiSetupScreen extends ConsumerWidget {
         fromSettings ? context.pop() : context.push(Routes.registerVoice);
 
     return AppPage(
+      bannerSide: AppSpace.s20,
       header: fromSettings
           ? const BackTitleBar(title: '와이파이 다시 설정')
           : const RegistrationHeader(step: 3),
@@ -71,9 +72,8 @@ class WifiSetupScreen extends ConsumerWidget {
               style: AppText.body13.semibold.muted.copyWith(
                 decoration: TextDecoration.underline,
               ),
-              onPressed: () {},
+              onPressed: () => notReady(context),
             ),
-            const EmergencyBanner(),
           ],
         ),
       ),

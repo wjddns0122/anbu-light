@@ -8,7 +8,6 @@ import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/activity_models.dart';
 
@@ -124,8 +123,6 @@ class WeekActivityView extends StatelessWidget {
             ],
           ),
         ),
-        const Spacer(),
-        const EmergencyBanner(),
       ],
     );
   }

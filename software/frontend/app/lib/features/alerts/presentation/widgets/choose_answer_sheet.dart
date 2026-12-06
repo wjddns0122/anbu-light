@@ -8,7 +8,8 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../domain/alert_models.dart';
 
-/// B7 다른 답 고르기. 고른 답을 돌려준다 (닫으면 null).
+/// B7 답 고르기. 고른 답(종료 사유)을 돌려준다 (닫으면 null).
+/// 방문 요청은 알림을 닫지 않으므로 여기 두지 않는다.
 Future<CloseReason?> showChooseAnswerSheet(BuildContext context) {
   return showModalBottomSheet<CloseReason>(
     context: context,
@@ -64,6 +65,14 @@ const _options = [
     AppColors.blue700,
   ),
   _Option(
+    CloseReason.ems,
+    '119로 병원에 가셨어요',
+    '구급대가 와서 옮겼음',
+    AppIcons.siren,
+    AppColors.red50,
+    AppColors.red700,
+  ),
+  _Option(
     CloseReason.deviceIssue,
     '기기 문제 같아요',
     '플러그·센서 위치 확인 필요',
@@ -72,12 +81,12 @@ const _options = [
     AppColors.zinc700,
   ),
   _Option(
-    CloseReason.visitRequest,
-    '방문을 부탁할게요',
-    '기관 담당자에게 방문 요청',
-    AppIcons.userRound,
-    AppColors.amber50,
-    AppColors.amber700,
+    CloseReason.falseAlarm,
+    '잘못 울린 알림이에요',
+    '어르신은 그대로였고 알림만 울렸음',
+    AppIcons.info,
+    AppColors.zinc50,
+    AppColors.zinc700,
   ),
 ];
 

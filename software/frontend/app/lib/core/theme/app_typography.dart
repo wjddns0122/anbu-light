@@ -8,13 +8,13 @@ abstract final class AppText {
   static const fontFamily = 'Pretendard';
 
   static TextStyle _s(double size, FontWeight weight) => TextStyle(
-        fontFamily: fontFamily,
-        fontSize: size,
-        fontWeight: weight,
-        height: 1.3,
-        letterSpacing: 0,
-        color: AppColors.foreground,
-      );
+    fontFamily: fontFamily,
+    fontSize: size,
+    fontWeight: weight,
+    height: 1.3,
+    letterSpacing: 0,
+    color: AppColors.foreground,
+  );
 
   static final display64 = _s(64, FontWeight.w600);
   static final timer40 = _s(40, FontWeight.w700);
@@ -30,8 +30,6 @@ abstract final class AppText {
   static final body13 = _s(13, FontWeight.w400);
   static final caption12 = _s(12, FontWeight.w400);
   static final caption11 = _s(11, FontWeight.w400);
-  static final micro10 = _s(10, FontWeight.w400);
-  static final micro9 = _s(9, FontWeight.w400);
 }
 
 extension AppTextStyleX on TextStyle {

@@ -60,7 +60,7 @@ class StatusSummaryRow extends StatelessWidget {
                 spacing: AppSpace.s4,
                 children: [
                   ?line2Prefix,
-                  Expanded(child: Text(line2, style: AppText.caption12.muted)),
+                  Expanded(child: Text(line2, style: AppText.body13.muted)),
                 ],
               ),
             ],

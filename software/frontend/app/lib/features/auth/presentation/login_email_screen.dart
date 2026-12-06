@@ -9,7 +9,6 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import 'auth_providers.dart';
@@ -35,10 +34,18 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
     super.dispose();
   }
 
+  /// 코드를 보내는 중에는 버튼을 꺼서 A2가 두 번 쌓이지 않게 한다.
+  bool _busy = false;
+
   Future<void> _requestCode() async {
     final email = _email.text.trim();
     ref.read(loginEmailProvider.notifier).set(email);
-    await ref.read(authRepositoryProvider).requestCode(email);
+    setState(() => _busy = true);
+    try {
+      await ref.read(authRepositoryProvider).requestCode(email);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (mounted) context.push(Routes.loginCode);
   }
 
@@ -46,6 +53,7 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
   Widget build(BuildContext context) {
     final preview = ref.watch(authRepositoryProvider).preview();
     return AppPage(
+      bannerSide: AppSpace.s24,
       body: ScrollBody(
         padding: const EdgeInsets.fromLTRB(
           AppSpace.s24,
@@ -103,7 +111,7 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
             valueListenable: _email,
             builder: (_, value, _) => AppButton(
               label: '코드 받기',
-              onPressed: _emailPattern.hasMatch(value.text.trim())
+              onPressed: _emailPattern.hasMatch(value.text.trim()) && !_busy
                   ? _requestCode
                   : null,
             ),
@@ -114,8 +122,6 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
             style: AppText.body13.muted,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: AppSpace.s16),
-          const EmergencyBanner(),
         ],
       ),
     );

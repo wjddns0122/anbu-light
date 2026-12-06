@@ -56,6 +56,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 });
 
 final _routes = <RouteBase>[
+  // 앱 바로가기·링크가 경로 없이 열면 홈으로 (로그인 전이면 redirect가 로그인으로 보낸다)
+  GoRoute(path: '/', redirect: (_, _) => Routes.home),
+
   // 로그인 · 처음 설정 · 기기 등록 (하단 탭 없음)
   _page(Routes.login, (_, _) => const LoginEmailScreen()),
   _page(Routes.loginCode, (_, _) => const LoginCodeScreen()),

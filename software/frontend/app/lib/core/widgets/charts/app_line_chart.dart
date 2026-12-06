@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/app_spacing.dart';
 
 class LineSeries {
   const LineSeries({
@@ -57,8 +58,10 @@ class AppLineChart extends StatelessWidget {
     // 기록이 아직 없는 가구 (새로 등록한 직후 등)
     if (all.isEmpty) return SizedBox(height: height);
     final lo = minY ?? all.reduce((a, b) => a < b ? a : b);
-    final hi = maxY ?? all.reduce((a, b) => a > b ? a : b);
-    final range = (hi - lo) == 0 ? 1.0 : hi - lo;
+    // 값이 모두 같으면 위아래 폭이 0이 되므로 1만큼 벌린다.
+    final hiRaw = maxY ?? all.reduce((a, b) => a > b ? a : b);
+    final hi = hiRaw > lo ? hiRaw : lo + 1;
+    final range = hi - lo;
     final longest = series
         .map((s) => s.values.length)
         .reduce((a, b) => a > b ? a : b);
@@ -68,7 +71,8 @@ class AppLineChart extends StatelessWidget {
       child: LineChart(
         LineChartData(
           minX: 0,
-          maxX: xMax ?? (longest - 1).toDouble(),
+          // 점이 하나뿐이어도 가로 폭이 0이 되지 않게 한다.
+          maxX: xMax ?? (longest > 1 ? longest - 1 : 1).toDouble(),
           minY: lo,
           maxY: hi,
           clipData: const FlClipData.none(),
@@ -110,9 +114,9 @@ class AppLineChart extends StatelessWidget {
                   checkToShowDot: (spot, bar) => spot.x == bar.spots.last.x,
                   getDotPainter: (spot, percent, bar, index) =>
                       FlDotCirclePainter(
-                        radius: 4,
+                        radius: AppSpace.s4,
                         color: s.color,
-                        strokeWidth: 2,
+                        strokeWidth: AppSpace.s2,
                         strokeColor: AppColors.background,
                       ),
                 ),

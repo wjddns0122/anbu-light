@@ -5,11 +5,12 @@ import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/home_state.dart';
 import 'home_providers.dart';
+import 'widgets/alert_home_view.dart';
 import 'widgets/checking_home_view.dart';
 import 'widgets/normal_home_view.dart';
 import 'widgets/offline_home_view.dart';
 
-/// 홈 탭 (F3). 가구 상태에 따라 B1 정상 / B2 확인 중 / B3 연결 끊김.
+/// 홈 탭 (F3). 가구 상태에 따라 B1 정상 / B2 확인 중 / B3 연결 끊김 / 알림·비상.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -32,6 +33,7 @@ class HomeScreen extends ConsumerWidget {
                 NormalHome() => NormalHomeView(state: state),
                 CheckingHome() => CheckingHomeView(state: state),
                 OfflineHome() => OfflineHomeView(state: state),
+                AlertHome() => AlertHomeView(state: state),
               },
             ),
           ],

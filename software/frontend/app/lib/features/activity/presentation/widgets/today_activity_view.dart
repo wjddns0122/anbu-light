@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/badges.dart';
 import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../../core/widgets/segmented_tabs.dart';
 import '../../domain/activity_models.dart';
@@ -43,14 +41,16 @@ class _TodayActivityViewState extends State<TodayActivityView> {
           spacing: AppSpace.s8,
           children: [
             Expanded(
-              child: _StatTile(
+              child: StatTile(
+                large: true,
                 label: '오늘 움직임',
                 value: d.motionCount,
                 note: d.motionCompare,
               ),
             ),
             Expanded(
-              child: _StatTile(
+              child: StatTile(
+                large: true,
                 label: '가장 길게 쉰 시간',
                 value: d.longestRest,
                 note: d.longestRestRange,
@@ -169,37 +169,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
             ],
           ),
         ),
-        const Spacer(),
-        const EmergencyBanner(),
       ],
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.note,
-  });
-
-  final String label;
-  final String value;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpace.s12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpace.s2,
-        children: [
-          Text(label, style: AppText.caption11.muted),
-          Text(value, style: AppText.title20),
-          Text(note, style: AppText.caption11.muted),
-        ],
-      ),
     );
   }
 }

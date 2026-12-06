@@ -25,9 +25,9 @@ class AppTextField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        borderSide: BorderSide(color: color, width: width),
-      );
+    borderRadius: BorderRadius.circular(AppRadius.lg),
+    borderSide: BorderSide(color: color, width: width),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -154,27 +154,31 @@ class ChoicePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? AppColors.primaryForeground : AppColors.foreground;
-    return Material(
-      color: selected ? AppColors.primary : AppColors.background,
-      shape: StadiumBorder(
-        side: selected
-            ? BorderSide.none
-            : const BorderSide(color: AppColors.border),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        child: Container(
-          height: AppSpace.s36,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s14),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppSpace.s4,
-            children: [
-              if (selected)
-                AppIcon(AppIcons.check, size: AppIconSize.sm, color: fg),
-              Text(label, style: AppText.body14.medium.withColor(fg)),
-            ],
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppColors.primary : AppColors.background,
+        shape: StadiumBorder(
+          side: selected
+              ? BorderSide.none
+              : const BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: AppSpace.s36),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s14),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpace.s4,
+              children: [
+                if (selected)
+                  AppIcon(AppIcons.check, size: AppIconSize.sm, color: fg),
+                Text(label, style: AppText.body14.medium.withColor(fg)),
+              ],
+            ),
           ),
         ),
       ),

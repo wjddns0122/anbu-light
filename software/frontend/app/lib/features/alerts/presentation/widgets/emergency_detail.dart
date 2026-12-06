@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
@@ -10,7 +11,8 @@ import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/alert_models.dart';
-import 'alert_notice_card.dart';
+import 'alert_actions.dart';
+import '../../../../core/widgets/alert_notice_card.dart';
 import 'timeline.dart';
 
 /// B6 알림 상세 · 비상 버튼. 119 전화가 첫 버튼, 기기에서 취소 불가.
@@ -18,11 +20,11 @@ class EmergencyDetailView extends StatelessWidget {
   const EmergencyDetailView({
     super.key,
     required this.alert,
-    required this.onAcknowledge,
+    required this.handlers,
   });
 
   final EmergencyAlert alert;
-  final VoidCallback onAcknowledge;
+  final AlertHandlers handlers;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +43,7 @@ class EmergencyDetailView extends StatelessWidget {
           icon: AppIcons.phone,
           variant: AppButtonVariant.danger,
           size: AppButtonSize.xl,
-          onPressed: () {},
+          onPressed: () => call119(context),
         ),
         Row(
           spacing: AppSpace.s8,
@@ -52,15 +54,14 @@ class EmergencyDetailView extends StatelessWidget {
                 icon: AppIcons.phone,
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.md,
-                onPressed: () {},
+                onPressed: () => notReady(context),
               ),
             ),
             Expanded(
-              child: AppButton(
-                label: '확인했어요',
-                icon: AppIcons.check,
+              child: AcknowledgeButton(
+                state: alert.state,
                 size: AppButtonSize.md,
-                onPressed: onAcknowledge,
+                onPressed: handlers.onAcknowledge,
               ),
             ),
           ],
@@ -107,6 +108,7 @@ class EmergencyDetailView extends StatelessWidget {
           ),
         ),
         _EnvNowCard(env: alert.env),
+        AlertMoreActions(state: alert.state, handlers: handlers),
       ],
     );
   }
@@ -129,7 +131,7 @@ class _EnvNowCard extends StatelessWidget {
                 spacing: AppSpace.s4,
                 children: [
                   AppIcon(icon, size: AppIconSize.sm, color: color),
-                  Text(label, style: AppText.caption11.muted),
+                  Flexible(child: Text(label, style: AppText.caption11.muted)),
                 ],
               ),
               Text(value, style: AppText.title17),
