@@ -1,0 +1,44 @@
+# 보호자 앱 시험. software/frontend/app이 바뀐 PR과 main 반영 때 돈다.
+# 로컬에서 같은 시험: software/frontend/app에서 flutter analyze, flutter test (CONTRIBUTING.md 5절)
+# 기관 대시보드 시험은 담당이 이 파일에 job을 더한다.
+name: frontend
+
+on:
+  pull_request:
+    paths:
+      - "software/frontend/app/**"
+      - ".github/workflows/frontend.yml"
+  push:
+    branches: [main]
+    paths:
+      - "software/frontend/app/**"
+      - ".github/workflows/frontend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: 보호자 앱 (analyze, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: software/frontend/app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8 # software/frontend/app/README.md와 같은 버전
+          cache: true
+
+      - name: 패키지 받기
+        run: flutter pub get
+
+      - name: 정적 분석
+        run: flutter analyze
+
+      - name: 시험
+        run: flutter test
