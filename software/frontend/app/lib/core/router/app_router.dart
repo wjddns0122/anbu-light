@@ -27,11 +27,11 @@ GoRoute _page(String path, GoRouterWidgetBuilder builder) =>
     GoRoute(path: path, builder: builder);
 
 /// 로그인하지 않아도 열 수 있는 화면
+/// 개발용 화면은 디버그 빌드에만 있다 (열면 mock 로그인 상태가 되므로 배포본에서 빼야 한다).
 const _publicPaths = {
   Routes.login,
   Routes.loginCode,
-  Routes.dev,
-  Routes.devPush,
+  if (kDebugMode) ...{Routes.dev, Routes.devPush},
 };
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -67,8 +67,10 @@ final _routes = <RouteBase>[
   _page(Routes.registerDone, (_, _) => const RegistrationDoneScreen()),
 
   // 개발용
-  _page(Routes.dev, (_, _) => const DevGalleryScreen()),
-  _page(Routes.devPush, (_, _) => const PushPreviewScreen()),
+  if (kDebugMode) ...[
+    _page(Routes.dev, (_, _) => const DevGalleryScreen()),
+    _page(Routes.devPush, (_, _) => const PushPreviewScreen()),
+  ],
 
   // 하단 탭: 홈 · 알림 · 활동 · 설정
   StatefulShellRoute.indexedStack(
