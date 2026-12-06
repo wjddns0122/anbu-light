@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 서버(Supabase) 연결. 디버그 빌드에만 있던 것을 배포 빌드에도 둔다. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="anbu_guardian"
+        android:label="안부등"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
