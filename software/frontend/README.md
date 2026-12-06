@@ -26,6 +26,14 @@
 
 백엔드(구승민)가 12.10에 I3(조회할 표·함수)를 정한다. 그 전에는 `mock/data.json`으로 만들고, 필드가 바뀌면 같이 고친다.
 
+## 프로젝트 실행
+
+| 무엇 | 폴더 | 실행 | 자세히 |
+|---|---|---|---|
+| 기관 대시보드 | `dashboard/` | `npm install` 후 `npm run dev` | [dashboard/README.md](dashboard/README.md) |
+
+대시보드는 Vite + React + TypeScript로 만들었다 ([참고자료](../../docs/참고자료.md) 1-B). 지금은 빈 틀이다: 첫 화면 자리와 "위급하면 119" 안내만 있고 서버 연결은 없다.
+
 ## 화면 목록 (초안)
 
 **보호자 앱 (Flutter)**
