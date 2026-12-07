@@ -1,10 +1,12 @@
 # 디자인·프론트 (김용현, 조성은)
 
-| 만드는 것 | 기술 | 폴더 | 담당 (PRD 6.4) |
+| 만드는 것 | 기술 | 폴더 | 담당 |
 |---|---|---|---|
-| 보호자 앱 | **Flutter**, 시범 운영은 **Android만** (APK 직접 설치), 푸시는 Firebase(FCM) | `software/frontend/app/` | 조성은 |
-| 기관 대시보드 | **React 웹** (Vite 또는 Next.js, 담당이 정함) | `software/frontend/dashboard/` | 김용현 |
-| 화면 설계서·디자인 | Figma 등 | 링크를 이 문서에 | 공동 |
+| 보호자 앱 | **Flutter**, 시범 운영은 **Android만** (APK 직접 설치), 푸시 방식은 PRD D11에 따라 다시 정함 | `software/frontend/app/` | 김용현 |
+| 기관 대시보드 | **React 웹** (Vite 또는 Next.js, 담당이 정함) | `software/frontend/dashboard/` | 조성은 |
+| 화면 설계서·디자인 | [Figma "R2 shadcn 차트 · 전체 화면"](https://www.figma.com/design/SFNMrltmJWug9AbWGx6imX/?node-id=111-3483) | | 공동 |
+
+PRD 6.3·6.4의 담당 표는 `docs/` 담당(노정운)이 같이 고친다.
 
 둘 다 Supabase에 직접 연결한다 (앱 `supabase_flutter`, 대시보드 `supabase-js`).
 

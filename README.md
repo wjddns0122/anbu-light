@@ -11,7 +11,8 @@
 | 담당 | 맡은 일 | 시작 문서 | 폴더 |
 |---|---|---|---|
 | 노정운 (팀장, 정보통신) | ESP32 하드웨어·펌웨어, 케이스, PPT | [hardware/README.md](hardware/README.md) | `hardware/`, `docs/` |
-| 김용현, 조성은 | 디자인, 보호자 앱(Flutter·Android), 기관 대시보드(React 웹) | [software/frontend/README.md](software/frontend/README.md) | `software/frontend/` |
+| 김용현 | 디자인, 보호자 앱(Flutter·Android) | [software/frontend/README.md](software/frontend/README.md) | `software/frontend/app/` |
+| 조성은 | 디자인, 기관 대시보드(React 웹) | [software/frontend/README.md](software/frontend/README.md) | `software/frontend/dashboard/` |
 | 구승민 | AI(이상 판정), 백엔드(Supabase·알림·푸시) | [software/ai/README.md](software/ai/README.md), [software/backend/README.md](software/backend/README.md) | `software/ai/`, `software/backend/` |
 
 지도교수 남현우.
@@ -48,7 +49,7 @@ software/    설계 초안, frontend/, backend/, ai/
 
 ## 작업 규칙
 
-- `main`에 바로 올리지 않는다. 가지 이름, 커밋 메시지, PR, 검증 방법, AI 사용 기록은 [CONTRIBUTING.md](CONTRIBUTING.md)를 따른다 (V 모델, GitHub Flow, Conventional Commits).
+- `main`에 바로 올리지 않는다. 가지 이름, 커밋 메시지, PR, 검증 방법, AI 사용 기록은 [CONTRIBUTING.md](CONTRIBUTING.md)를 따른다 (V 모델, GitHub Flow, Conventional Commits). 자기 PR은 담당이 스스로 리뷰하고, 시험·CI를 통과시킨 뒤 합친다 (CONTRIBUTING.md 4절).
 - 기기–서버, 서버–앱 약속(PRD 8장)을 바꾸면 양쪽 담당이 같이 승인한다.
 - **올리지 않는 것:** Wi-Fi 비밀번호, 기기 토큰, Supabase secret·`service_role` 키, `.env`, `secrets.h`, 실제 수집 기록(`hardware/collector/data/`, AI 분석용으로 내보낸 `software/ai/data/`와 그 결과 `software/ai/out/`), 가족 음성 원본, 서명된 제출 문서. `.gitignore`에 들어 있다. 실수로 올렸으면 바로 팀장에게 알린다 (키는 새로 발급해야 한다).
 - 실제 어르신 이름·주소·연락처는 쓰지 않는다. 별칭만.
