@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../domain/household_status.dart';
+import '../router/routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -23,8 +24,9 @@ class BackTitleBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: AppSize.topBar,
+    // 글자를 키워도 잘리지 않게 높이는 최소값만 둔다.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: AppSize.topBar),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpace.s10,
@@ -36,10 +38,14 @@ class BackTitleBar extends StatelessWidget {
           spacing: AppSpace.s2,
           children: [
             IconButton(
-              onPressed: onBack ?? () => context.pop(),
+              // 앞 화면이 없으면(go로 왔거나 바로 연 경우) 홈으로 간다.
+              onPressed:
+                  onBack ??
+                  () => context.canPop()
+                      ? context.pop()
+                      : context.go(Routes.home),
               icon: const AppIcon(AppIcons.arrowLeft, size: AppIconSize.xxl),
               tooltip: '뒤로',
-              visualDensity: VisualDensity.compact,
             ),
             Expanded(
               child: Text(

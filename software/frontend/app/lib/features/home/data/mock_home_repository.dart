@@ -8,12 +8,16 @@ class MockHomeRepository implements HomeRepository {
   static const normalId = 'h-005';
   static const checkingId = 'h-004';
   static const offlineId = 'h-003';
+  static const alertId = 'h-002';
+  static const emergencyId = 'h-001';
 
   @override
   Future<HomeState> fetchHome(String householdId) async {
     return switch (householdId) {
       checkingId => _checking,
       offlineId => _offline,
+      alertId => _alert,
+      emergencyId => _emergency,
       _ => _normal,
     };
   }
@@ -54,8 +58,22 @@ class MockHomeRepository implements HomeRepository {
     ],
     note: '버튼을 누르시면 바로 정상으로 돌아가요. 3번 모두 대답이 없으면 알림을 보내요.',
     motion: [
-      32, 38, 26, 38, 32, 19, 13, 6, 6,
-      null, null, null, null, null, null, null,
+      32,
+      38,
+      26,
+      38,
+      32,
+      19,
+      13,
+      6,
+      6,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
     ],
     quietFrom: 9,
     axis: ['11시', '17시', '23시', '5시', '지금'],
@@ -86,5 +104,29 @@ class MockHomeRepository implements HomeRepository {
       envText: '실내 13.8°C · 습도 55%',
       warning: '온도 낮음',
     ),
+  );
+
+  static const _alert = AlertHome(
+    householdId: alertId,
+    alias: '중계동 B',
+    deviceLabel: 'anbu-002 · 보호자2',
+    emergency: false,
+    alertId: 'a-102',
+    title: '대답 없음',
+    time: '09:30',
+    description: '8시간 동안 움직임이 없어 가족 목소리로 3번 여쭤봤지만 대답이 없었어요.',
+    progressText: '보호자2가 09:41에 확인 · 처리 중',
+  );
+
+  static const _emergency = AlertHome(
+    householdId: emergencyId,
+    alias: '상계동 A',
+    deviceLabel: 'anbu-001 · 보호자1',
+    emergency: true,
+    alertId: 'a-103',
+    title: '비상 버튼을 눌렀어요',
+    time: '09:59',
+    description: '어르신이 기기의 큰 버튼을 3초 동안 눌렀어요. 기관에도 같이 알렸어요.',
+    progressText: '아직 아무도 확인하지 않았어요',
   );
 }

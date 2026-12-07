@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
@@ -10,13 +11,13 @@ import '../../../../core/widgets/badges.dart';
 import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
 
-/// B2 홈 · 확인 중 (가족 목소리로 5분 간격 3번)
+/// B2 홈 · 확인 중 (가족 목소리로 5분 간격 3번).
+/// 색은 상태 배지와 같은 노랑 (README 디자인 규칙: 노랑 확인 요청).
 class CheckingHomeView extends StatelessWidget {
   const CheckingHomeView({super.key, required this.state});
 
@@ -33,12 +34,12 @@ class CheckingHomeView extends StatelessWidget {
             spacing: AppSpace.s12,
             children: [
               StatusSummaryRow(
-                ring: const [RingSegment(1, AppColors.blue600)],
+                ring: const [RingSegment(1, AppColors.amber500)],
                 ringValue: state.elapsedLabel,
                 ringCaption: state.elapsedCaption,
                 ringValueStyle: AppText.body15.bold,
                 title: '확인 중',
-                titleColor: AppColors.blue700,
+                titleColor: AppColors.amber800,
                 line1: state.headline,
                 line2: state.sinceText,
               ),
@@ -66,11 +67,14 @@ class CheckingHomeView extends StatelessWidget {
                 title: '최근 24시간 움직임',
                 subtitle: '시간별 감지 횟수 · 예시',
                 large: true,
-                trailing: PillBadge(label: state.quietBadge, tone: BadgeTone.blue),
+                trailing: PillBadge(
+                  label: state.quietBadge,
+                  tone: BadgeTone.amber,
+                ),
               ),
               AppBarChart(
                 values: state.motion,
-                height: 64,
+                height: AppChart.h64,
                 bands: [
                   ChartBand(
                     from: state.quietFrom,
@@ -91,7 +95,7 @@ class CheckingHomeView extends StatelessWidget {
                 label: '전화 걸기',
                 icon: AppIcons.phone,
                 size: AppButtonSize.sm,
-                onPressed: () {},
+                onPressed: () => notReady(context),
               ),
             ),
             Expanded(
@@ -99,13 +103,11 @@ class CheckingHomeView extends StatelessWidget {
                 label: '외출 중이에요',
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.sm,
-                onPressed: () {},
+                onPressed: () => notReady(context),
               ),
             ),
           ],
         ),
-        const Spacer(),
-        const EmergencyBanner(),
       ],
     );
   }
@@ -118,15 +120,15 @@ class _AttemptTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = attempt.current ? AppColors.blue700 : null;
+    final fg = attempt.current ? AppColors.amber800 : null;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.s10,
         vertical: AppSpace.s8,
       ),
       decoration: BoxDecoration(
-        color: attempt.current ? AppColors.blue50 : AppColors.muted,
-        border: attempt.current ? Border.all(color: AppColors.blue200) : null,
+        color: attempt.current ? AppColors.amber50 : AppColors.muted,
+        border: attempt.current ? Border.all(color: AppColors.amber200) : null,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Column(
@@ -135,7 +137,9 @@ class _AttemptTile extends StatelessWidget {
         children: [
           Text(
             attempt.title,
-            style: AppText.caption12.semibold.withColor(fg ?? AppColors.foreground),
+            style: AppText.caption12.semibold.withColor(
+              fg ?? AppColors.foreground,
+            ),
           ),
           Text(
             attempt.result,

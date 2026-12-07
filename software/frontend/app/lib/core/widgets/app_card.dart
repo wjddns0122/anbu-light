@@ -98,7 +98,9 @@ class DividedCard extends StatelessWidget {
     final rows = <Widget>[?header];
     for (var i = 0; i < children.length; i++) {
       if (i > 0 || header != null) {
-        rows.add(const Divider(height: 1, thickness: 1, color: AppColors.border));
+        rows.add(
+          const Divider(height: 1, thickness: 1, color: AppColors.border),
+        );
       }
       rows.add(children[i]);
     }
@@ -160,4 +162,38 @@ class SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: AppText.body13.semibold.muted);
+}
+
+/// 작은 숫자 칸: 이름(11) + 값 + 덧붙임(11). C2 오늘 움직임, B8 걸린 시간 등.
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    this.note,
+    this.large = false,
+  });
+
+  final String label;
+  final String value;
+  final String? note;
+
+  /// 값을 20 Bold로 (기본 18)
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.s12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpace.s2,
+        children: [
+          Text(label, style: AppText.caption11.muted),
+          Text(value, style: large ? AppText.title20 : AppText.title18),
+          if (note != null) Text(note!, style: AppText.caption11.muted),
+        ],
+      ),
+    );
+  }
 }

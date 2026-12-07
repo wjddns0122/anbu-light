@@ -1,5 +1,30 @@
-/// 알림 닫는 이유 (PRD 8장 close_reason 중 보호자가 고르는 것)
-enum CloseReason { normal, outing, hospital, deviceIssue, visitRequest }
+import '../../../core/domain/household_status.dart';
+
+/// 알림을 닫는 이유 (PRD 5장 종료 사유, DB `alerts.close_reason`).
+/// 오탐률 계산과 AI 라벨의 근거라서 DB 값과 하나씩 맞춘다.
+enum CloseReason {
+  normal('normal'),
+  outing('outing'),
+  hospital('hospital'),
+  ems('ems'),
+  deviceIssue('device_issue'),
+  falseAlarm('false_alarm');
+
+  const CloseReason(this.dbValue);
+  final String dbValue;
+}
+
+/// 알림 처리 단계 (PRD 5장 `발생 → 확인함 → (방문 요청) → 종료`,
+/// DB `alerts.state`).
+enum AlertState {
+  open('open'),
+  acknowledged('acknowledged'),
+  visitRequested('visit_requested'),
+  closed('closed');
+
+  const AlertState(this.dbValue);
+  final String dbValue;
+}
 
 /// 처리 기록 점 색의 의미
 enum TimelineTone { neutral, motion, emergency, acknowledged, closed }
@@ -25,12 +50,18 @@ sealed class AlertDetail {
     required this.title,
     required this.time,
     required this.description,
+    this.state = AlertState.open,
   });
 
   final String id;
   final String title;
   final String time;
   final String description;
+
+  /// 지금 처리 단계. "확인했어요"·"방문 요청"을 이미 했는지 보여 준다.
+  final AlertState state;
+
+  AlertDetail withState(AlertState state);
 }
 
 class NoResponseAlert extends AlertDetail {
@@ -47,7 +78,25 @@ class NoResponseAlert extends AlertDetail {
     required this.quietFrom,
     required this.axis,
     required this.quietNote,
+    super.state,
   });
+
+  @override
+  NoResponseAlert withState(AlertState state) => NoResponseAlert(
+    id: id,
+    title: title,
+    time: time,
+    description: description,
+    deadlineTitle: deadlineTitle,
+    deadlineNote: deadlineNote,
+    remainingLabel: remainingLabel,
+    remainingFraction: remainingFraction,
+    motion: motion,
+    quietFrom: quietFrom,
+    axis: axis,
+    quietNote: quietNote,
+    state: state,
+  );
 
   final String deadlineTitle;
   final String deadlineNote;
@@ -85,7 +134,23 @@ class EmergencyAlert extends AlertDetail {
     required this.escalationNote,
     required this.timeline,
     required this.env,
+    super.state,
   });
+
+  @override
+  EmergencyAlert withState(AlertState state) => EmergencyAlert(
+    id: id,
+    title: title,
+    time: time,
+    description: description,
+    elapsedLabel: elapsedLabel,
+    elapsedFraction: elapsedFraction,
+    escalationTitle: escalationTitle,
+    escalationNote: escalationNote,
+    timeline: timeline,
+    env: env,
+    state: state,
+  );
 
   final String elapsedLabel;
   final double elapsedFraction;
@@ -102,28 +167,32 @@ class OngoingAlert {
     required this.alias,
     required this.time,
     required this.statusText,
+    this.status = HouseholdStatus.alert,
   });
 
   final String id;
   final String alias;
   final String time;
   final String statusText;
-}
 
-enum PastAlertResult { resolved, deviceIssue }
+  /// `alert`(무응답·온도) 또는 `emergency`(비상 버튼)
+  final HouseholdStatus status;
+}
 
 class PastAlert {
   const PastAlert({
     required this.id,
     required this.title,
     required this.subtitle,
-    required this.result,
+    required this.reason,
   });
 
   final String id;
   final String title;
   final String subtitle;
-  final PastAlertResult result;
+
+  /// 닫은 이유. 오탐률·AI 라벨에 쓰므로 결과를 뭉뚱그리지 않고 그대로 둔다.
+  final CloseReason reason;
 }
 
 class AlertList {

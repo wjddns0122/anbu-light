@@ -6,13 +6,13 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/charts/app_bar_chart.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../core/widgets/segmented_tabs.dart';
 import '../domain/alert_models.dart';
@@ -28,7 +28,7 @@ class AlertListScreen extends ConsumerStatefulWidget {
 }
 
 class _AlertListScreenState extends ConsumerState<AlertListScreen> {
-  /// 0 진행 중 · 1 지난 알림 · 2 전체 (디자인은 같은 목록을 보여 준다)
+  /// 0 진행 중 · 1 지난 알림 · 2 전체
   int _segment = 0;
 
   @override
@@ -65,20 +65,37 @@ class _AlertListScreenState extends ConsumerState<AlertListScreen> {
               onChanged: (i) => setState(() => _segment = i),
             ),
             _ResponseCard(data: data),
-            if (data.ongoing.isNotEmpty) ...[
+            if (_segment != 1) ...[
               const SectionLabel('진행 중'),
-              for (final a in data.ongoing) _OngoingCard(alert: a),
+              if (data.ongoing.isEmpty)
+                const _EmptyNote('지금 진행 중인 알림이 없어요')
+              else
+                for (final a in data.ongoing) _OngoingCard(alert: a),
             ],
-            const SectionLabel('지난 알림'),
-            DividedCard(
-              children: [for (final p in data.past) _PastRow(alert: p)],
-            ),
-            const Spacer(),
-            const EmergencyBanner(),
+            if (_segment != 0) ...[
+              const SectionLabel('지난 알림'),
+              if (data.past.isEmpty)
+                const _EmptyNote('지난 30일 동안 닫은 알림이 없어요')
+              else
+                DividedCard(
+                  children: [for (final p in data.past) _PastRow(alert: p)],
+                ),
+            ],
           ],
         ),
       ),
     );
+  }
+}
+
+class _EmptyNote extends StatelessWidget {
+  const _EmptyNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(child: Text(text, style: AppText.body14.muted));
   }
 }
 
@@ -97,13 +114,16 @@ class _ResponseCard extends StatelessWidget {
             title: '최근 30일',
             subtitle: '확인까지 걸린 시간 · 예시',
             large: true,
-            trailing: Text(data.responseAverage, style: AppText.body13.semibold),
+            trailing: Text(
+              data.responseAverage,
+              style: AppText.body13.semibold,
+            ),
           ),
           // 디자인은 알림이 있던 날만 같은 높이로 표시한다.
           AppBarChart(
             values: [for (final v in data.responseBars) v == null ? null : 1],
-            height: 40,
-            barWidth: 7,
+            height: AppChart.h40,
+            barWidth: AppChart.barThin,
             maxValue: 1,
             colorAt: (i) => i >= 28 ? AppColors.amber500 : AppColors.chart2,
           ),
@@ -113,16 +133,17 @@ class _ResponseCard extends StatelessWidget {
   }
 }
 
-class _OngoingCard extends StatelessWidget {
+class _OngoingCard extends ConsumerWidget {
   const _OngoingCard({required this.alert});
 
   final OngoingAlert alert;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 진행 중 알림은 상태 배지와 같은 빨강 (README 디자인 규칙: 빨강 알림·비상)
     return AppCard(
-      color: AppColors.amber50,
-      borderColor: AppColors.amber200,
+      color: AppColors.red50,
+      borderColor: AppColors.red200,
       padding: const EdgeInsets.all(AppSpace.s14),
       onTap: () => context.go(Routes.alertDetail(alert.id)),
       child: Column(
@@ -132,29 +153,31 @@ class _OngoingCard extends StatelessWidget {
           Row(
             spacing: AppSpace.s8,
             children: [
-              const PillBadge(
-                label: '알림',
-                icon: AppIcons.triangleAlert,
-                tone: BadgeTone.amber,
+              StatusBadge(alert.status),
+              Expanded(
+                child: Text(alert.alias, style: AppText.body15.semibold),
               ),
-              Expanded(child: Text(alert.alias, style: AppText.body15.semibold)),
               Text(alert.time, style: AppText.caption12.muted),
             ],
           ),
           Text(
             alert.statusText,
-            style: AppText.body13.withColor(AppColors.amber800),
+            style: AppText.body14.withColor(AppColors.red700),
           ),
           Row(
             spacing: AppSpace.s6,
             children: [
               Expanded(
                 child: AppButton(
-                  label: '답 고르기',
+                  label: '답 고르고 닫기',
                   size: AppButtonSize.xs,
                   onPressed: () async {
                     final reason = await showChooseAnswerSheet(context);
-                    if (reason != null && context.mounted) {
+                    if (reason == null || !context.mounted) return;
+                    await ref
+                        .read(alertActionsProvider)
+                        .close(alert.id, reason);
+                    if (context.mounted) {
                       context.go(Routes.alertClosed(alert.id));
                     }
                   },
@@ -166,7 +189,7 @@ class _OngoingCard extends StatelessWidget {
                   icon: AppIcons.phone,
                   variant: AppButtonVariant.outline,
                   size: AppButtonSize.xs,
-                  onPressed: () {},
+                  onPressed: () => notReady(context),
                 ),
               ),
             ],
@@ -184,7 +207,7 @@ class _PastRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolved = alert.result == PastAlertResult.resolved;
+    final resolved = alert.reason != CloseReason.deviceIssue;
     return InkWell(
       onTap: () => context.go(Routes.alertClosed(alert.id)),
       child: Padding(
@@ -196,11 +219,11 @@ class _PastRow extends StatelessWidget {
           spacing: AppSpace.s12,
           children: [
             IconCircle(
-              size: 30,
+              size: AppSize.circle30,
               color: resolved ? AppColors.green50 : AppColors.zinc50,
               child: AppIcon(
                 resolved ? AppIcons.circleCheck : AppIcons.wifiOff,
-                size: 15,
+                size: AppIconSize.compact,
                 color: resolved ? AppColors.green700 : AppColors.zinc700,
               ),
             ),

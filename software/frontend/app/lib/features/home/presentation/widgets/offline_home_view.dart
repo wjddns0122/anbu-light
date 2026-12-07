@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/badges.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
@@ -65,7 +65,7 @@ class OfflineHomeView extends StatelessWidget {
                           icon: AppIcons.phone,
                           size: AppButtonSize.tiny,
                           expand: false,
-                          onPressed: () {},
+                          onPressed: () => notReady(context),
                         )
                       : null,
                 ),
@@ -73,8 +73,6 @@ class OfflineHomeView extends StatelessWidget {
           ),
         ),
         _LastRecordCard(record: state.lastRecord),
-        const Spacer(),
-        const EmergencyBanner(),
       ],
     );
   }
@@ -91,7 +89,7 @@ class _EscalationRow extends StatelessWidget {
       spacing: AppSpace.s10,
       children: [
         IconCircle(
-          size: 22,
+          size: AppSize.circle22,
           color: step.done ? AppColors.zinc200 : AppColors.background,
           borderColor: step.done ? null : AppColors.border,
           child: AppIcon(
@@ -108,7 +106,9 @@ class _EscalationRow extends StatelessWidget {
         ),
         Text(
           step.time,
-          style: step.done ? AppText.body13.medium : AppText.body13.medium.muted,
+          style: step.done
+              ? AppText.body13.medium
+              : AppText.body13.medium.muted,
         ),
       ],
     );
@@ -130,7 +130,7 @@ class _ChecklistRow extends StatelessWidget {
         spacing: AppSpace.s10,
         children: [
           IconCircle(
-            size: 22,
+            size: AppSize.circle22,
             child: Text('$number', style: AppText.caption11.bold),
           ),
           Expanded(child: Text(text, style: AppText.body14)),
@@ -167,7 +167,9 @@ class _LastRecordCard extends StatelessWidget {
                 size: AppIconSize.md,
                 color: AppColors.chart1,
               ),
-              Expanded(child: Text(record.envText, style: AppText.body14.medium)),
+              Expanded(
+                child: Text(record.envText, style: AppText.body14.medium),
+              ),
               if (record.warning != null)
                 PillBadge(
                   label: record.warning!,

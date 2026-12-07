@@ -8,7 +8,6 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/charts/chart_parts.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
 import '../../voice/presentation/voice_providers.dart';
 import 'widgets/registration_header.dart';
@@ -22,9 +21,50 @@ class VoiceRecordScreen extends ConsumerWidget {
 
   /// Figma 파형 높이 (56 기준). 뒤쪽 6은 아직 녹음 안 된 부분.
   static const _levels = [
-    6, 10, 18, 26, 14, 30, 40, 22, 12, 34, 46, 28, 16, 38, 52, 30, 18, 10,
-    24, 36, 44, 26, 14, 20, 32, 42, 24, 12, 8, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
-    6, 6, 6, 6, 6,
+    6,
+    10,
+    18,
+    26,
+    14,
+    30,
+    40,
+    22,
+    12,
+    34,
+    46,
+    28,
+    16,
+    38,
+    52,
+    30,
+    18,
+    10,
+    24,
+    36,
+    44,
+    26,
+    14,
+    20,
+    32,
+    42,
+    24,
+    12,
+    8,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
   ];
   static const _recorded = 28;
   static const _elapsed = 12;
@@ -36,6 +76,7 @@ class VoiceRecordScreen extends ConsumerWidget {
         fromSettings ? context.pop() : context.go(Routes.registerDone);
 
     return AppPage(
+      bannerSide: AppSpace.s20,
       header: fromSettings
           ? const BackTitleBar(title: '다시 녹음')
           : const RegistrationHeader(step: 4),
@@ -71,17 +112,17 @@ class VoiceRecordScreen extends ConsumerWidget {
             ),
           ),
           Waveform(
-            levels: [for (final l in _levels) l / 56],
-            height: 56,
+            levels: [for (final l in _levels) l / AppChart.h56],
+            height: AppChart.h56,
             activeCount: _recorded,
             inactiveColor: AppColors.chart2,
           ),
           _TimerRow(elapsed: _elapsed, limit: guide.limitSeconds),
           ClipRRect(
-            borderRadius: BorderRadius.circular(AppSpace.s3),
+            borderRadius: BorderRadius.circular(AppRadius.tiny),
             child: LinearProgressIndicator(
               value: _elapsed / guide.limitSeconds,
-              minHeight: 6,
+              minHeight: AppSpace.s6,
               color: AppColors.red600,
               backgroundColor: AppColors.muted,
             ),
@@ -96,16 +137,16 @@ class VoiceRecordScreen extends ConsumerWidget {
                 child: GestureDetector(
                   onTap: stop,
                   child: Container(
-                    width: 80,
-                    height: 80,
+                    width: AppSize.recordButton,
+                    height: AppSize.recordButton,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
                       color: AppColors.red600,
                       shape: BoxShape.circle,
                     ),
                     child: Container(
-                      width: 26,
-                      height: 26,
+                      width: AppSize.recordStop,
+                      height: AppSize.recordStop,
                       decoration: BoxDecoration(
                         color: AppColors.white,
                         borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -122,7 +163,6 @@ class VoiceRecordScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const EmergencyBanner(),
         ],
       ),
     );
@@ -143,9 +183,21 @@ class _TimerRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       spacing: AppSpace.s6,
       children: [
-        Text(_fmt(elapsed), style: AppText.timer40),
-        Text('/ ${_fmt(limit)}', style: AppText.body16.muted),
-        const Spacer(),
+        // 글자를 키워도 한 줄에 들어가게 시간 부분을 줄인다.
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: AppSpace.s6,
+              children: [
+                Text(_fmt(elapsed), style: AppText.timer40),
+                Text('/ ${_fmt(limit)}', style: AppText.body16.muted),
+              ],
+            ),
+          ),
+        ),
         Container(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.s10,

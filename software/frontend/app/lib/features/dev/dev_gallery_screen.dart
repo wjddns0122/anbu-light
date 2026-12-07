@@ -7,11 +7,12 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_card.dart';
 import '../alerts/data/mock_alert_repository.dart';
+import '../auth/presentation/auth_providers.dart';
 import '../home/data/mock_home_repository.dart';
 import '../home/presentation/home_providers.dart';
 
 /// 개발용 화면 목록. 디버그 빌드에서 A1 로고를 길게 누르면 열린다.
-/// Figma 21장을 바로 열고, 홈 상태(정상·확인 중·끊김)를 바꿔 볼 수 있다.
+/// Figma 21장을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다.
 class DevGalleryScreen extends ConsumerWidget {
   const DevGalleryScreen({super.key});
 
@@ -36,6 +37,8 @@ class DevGalleryScreen extends ConsumerWidget {
       ('B1 홈 · 정상', () => home(MockHomeRepository.normalId)),
       ('B2 홈 · 확인 중', () => home(MockHomeRepository.checkingId)),
       ('B3 홈 · 연결 끊김', () => home(MockHomeRepository.offlineId)),
+      ('홈 · 알림 (Figma 없음)', () => home(MockHomeRepository.alertId)),
+      ('홈 · 비상 (Figma 없음)', () => home(MockHomeRepository.emergencyId)),
       ('B4 푸시 알림 (미리 보기)', () => context.push(Routes.devPush)),
       (
         'B5 알림 상세 · 대답 없음',
@@ -46,7 +49,7 @@ class DevGalleryScreen extends ConsumerWidget {
         () => context.go(Routes.alertDetail(MockAlertRepository.emergencyId)),
       ),
       (
-        'B7 다른 답 고르기 (B5에서 "다른 답 고르기")',
+        'B7 답 고르기 (B5에서 "답 고르고 알림 닫기")',
         () => context.go(Routes.alertDetail(MockAlertRepository.noResponseId)),
       ),
       (
@@ -73,7 +76,11 @@ class DevGalleryScreen extends ConsumerWidget {
                 for (final (label, onTap) in items)
                   ListTile(
                     title: Text(label, style: AppText.body14),
-                    onTap: onTap,
+                    // 로그인 뒤 화면도 바로 열 수 있게 mock 로그인 상태로 만든다.
+                    onTap: () {
+                      ref.read(authSessionProvider.notifier).signIn();
+                      onTap();
+                    },
                     dense: true,
                   ),
               ],

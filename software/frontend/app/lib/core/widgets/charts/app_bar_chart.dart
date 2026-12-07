@@ -6,11 +6,7 @@ import '../../theme/app_spacing.dart';
 
 /// 막대 뒤에 깔리는 색 구간 (예: 움직임 없는 시간, 평소 수면)
 class ChartBand {
-  const ChartBand({
-    required this.from,
-    required this.to,
-    required this.color,
-  });
+  const ChartBand({required this.from, required this.to, required this.color});
 
   /// 시작·끝 막대 번호 (끝 포함하지 않음)
   final int from;
@@ -47,13 +43,15 @@ class AppBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxY = maxValue ??
+    final maxY =
+        maxValue ??
         values.whereType<double>().fold<double>(1, (m, v) => v > m ? v : m);
     return SizedBox(
       height: height,
       child: LayoutBuilder(
         builder: (context, c) {
           final n = values.length;
+          if (n == 0) return const SizedBox.shrink();
           final slot = c.maxWidth / n;
           final width = barWidth ?? (c.maxWidth - gap * (n - 1)) / n;
           return Stack(
@@ -99,9 +97,12 @@ class AppBarChart extends StatelessWidget {
                           ],
                         )
                       else
-                        BarChartGroupData(x: i, barRods: [
-                          BarChartRodData(toY: 0, width: width, color: color),
-                        ]),
+                        BarChartGroupData(
+                          x: i,
+                          barRods: [
+                            BarChartRodData(toY: 0, width: width, color: color),
+                          ],
+                        ),
                   ],
                 ),
               ),

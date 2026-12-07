@@ -6,7 +6,6 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import 'widgets/qr_viewfinder.dart';
@@ -21,6 +20,7 @@ class QrScanScreen extends StatelessWidget {
     void next() => context.push(Routes.registerInfo);
 
     return AppPage(
+      bannerSide: AppSpace.s20,
       header: const RegistrationHeader(step: 1),
       body: ScrollBody(
         padding: AppSpace.screenFlow,
@@ -43,7 +43,6 @@ class QrScanScreen extends StatelessWidget {
             size: AppButtonSize.md,
             onPressed: next,
           ),
-          const EmergencyBanner(),
         ],
       ),
     );

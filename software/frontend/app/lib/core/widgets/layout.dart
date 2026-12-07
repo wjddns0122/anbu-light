@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import 'emergency_banner.dart';
 
 /// 스크롤되는 본문. 내용이 짧으면 화면 높이를 채워서
 /// `Spacer`로 버튼을 아래로 밀 수 있다 (Figma의 "간격 fh").
@@ -39,30 +40,51 @@ class ScrollBody extends StatelessWidget {
   }
 }
 
-/// 위쪽 고정 영역 + 스크롤 본문으로 된 기본 화면 틀
+/// 위쪽 고정 영역 + 스크롤 본문 + 아래 고정 "위급하면 119"로 된 기본 화면 틀.
+/// 119 띠는 스크롤해도 가려지지 않게 본문 밖에 둔다 (F7 상시 표시).
 class AppPage extends StatelessWidget {
   const AppPage({
     super.key,
     required this.body,
     this.header,
     this.backgroundColor = AppColors.background,
+    this.emergencyBanner = true,
+    this.bannerSide = AppSpace.s16,
   });
 
   final Widget? header;
   final Widget body;
   final Color backgroundColor;
 
+  /// 개발용 화면만 끈다.
+  final bool emergencyBanner;
+
+  /// 119 띠 좌우 여백. 본문 좌우 여백과 맞춘다.
+  final double bannerSide;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: backgroundColor,
+      // 하단 탭 안에서는 AppShell의 Scaffold가 아래 여백을 이미 빼 주므로
+      // 여기서는 늘 SafeArea를 둔다 (탭 없는 화면의 시스템 내비게이션 바 대비).
       body: SafeArea(
-        bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ?header,
             Expanded(child: body),
+            // 키보드가 올라와 있을 때는 입력칸 자리를 위해 잠시 숨긴다.
+            if (emergencyBanner && MediaQuery.viewInsetsOf(context).bottom == 0)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  bannerSide,
+                  AppSpace.s8,
+                  bannerSide,
+                  AppSpace.s12,
+                ),
+                child: const EmergencyBanner(),
+              ),
           ],
         ),
       ),

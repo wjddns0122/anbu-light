@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/app_icon.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
+import 'app_card.dart';
+import 'app_icon.dart';
 
-/// 빨간 바탕 알림 요약 (B5 "버튼 응답 없음", B6 "비상 버튼을 눌렀어요")
+/// 빨간 바탕 알림 요약 (B5 "대답 없음", B6 "비상 버튼을 눌렀어요", 홈 알림 상태)
 class AlertNoticeCard extends StatelessWidget {
   const AlertNoticeCard({
     super.key,

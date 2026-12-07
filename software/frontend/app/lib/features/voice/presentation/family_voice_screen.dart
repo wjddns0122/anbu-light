@@ -6,13 +6,13 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/charts/chart_parts.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/voice_models.dart';
 import 'voice_providers.dart';
@@ -40,7 +40,6 @@ class FamilyVoiceScreen extends ConsumerWidget {
               size: AppButtonSize.md,
               onPressed: () => context.push(Routes.voiceRecord),
             ),
-            const EmergencyBanner(),
           ],
         ),
       ),
@@ -75,19 +74,23 @@ class _CurrentVoiceCard extends StatelessWidget {
           Row(
             spacing: AppSpace.s12,
             children: [
-              Material(
-                color: AppColors.primary,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () {},
-                  child: const SizedBox.square(
-                    dimension: AppSize.buttonSm,
-                    child: Center(
-                      child: AppIcon(
-                        AppIcons.play,
-                        size: AppIconSize.xl,
-                        color: AppColors.primaryForeground,
+              Semantics(
+                button: true,
+                label: '지금 목소리 듣기',
+                child: Material(
+                  color: AppColors.primary,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => notReady(context),
+                    child: const SizedBox.square(
+                      dimension: AppSize.minTap,
+                      child: Center(
+                        child: AppIcon(
+                          AppIcons.play,
+                          size: AppIconSize.xl,
+                          color: AppColors.primaryForeground,
+                        ),
                       ),
                     ),
                   ),
@@ -96,7 +99,7 @@ class _CurrentVoiceCard extends StatelessWidget {
               Expanded(
                 child: Waveform(
                   levels: voice.waveform,
-                  height: 36,
+                  height: AppChart.h36,
                   activeCount: voice.playedBars,
                 ),
               ),
@@ -142,7 +145,7 @@ class _ScheduleCard extends StatelessWidget {
               spacing: AppSpace.s10,
               children: [
                 const IconCircle(
-                  size: 28,
+                  size: AppSize.circle28,
                   color: AppColors.blue50,
                   child: AppIcon(
                     AppIcons.mic,
@@ -195,7 +198,7 @@ class _HistoryCard extends StatelessWidget {
               children: [
                 Text(h.at, style: AppText.caption12.medium.muted),
                 Expanded(child: Text(h.description, style: AppText.body13)),
-                Text(h.by, style: AppText.caption12.muted),
+                Flexible(child: Text(h.by, style: AppText.caption12.muted)),
               ],
             ),
           ),

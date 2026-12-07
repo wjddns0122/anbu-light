@@ -10,7 +10,6 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/charts/ring_chart.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/registration_models.dart';
 import 'registration_providers.dart';
@@ -22,6 +21,7 @@ class RegistrationDoneScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AppPage(
+      bannerSide: AppSpace.s20,
       body: AsyncBody(
         value: ref.watch(registrationInfoProvider),
         builder: (info) => ScrollBody(
@@ -35,7 +35,7 @@ class RegistrationDoneScreen extends ConsumerWidget {
           children: [
             Center(
               child: RingChart.progress(
-                size: 88,
+                size: AppChart.ring88,
                 fraction: 1,
                 color: AppColors.chart2,
                 thicknessRatio: 0.12,
@@ -69,7 +69,6 @@ class RegistrationDoneScreen extends ConsumerWidget {
             _WatchFlowCard(steps: info.watchSteps),
             const Spacer(),
             AppButton(label: '홈으로', onPressed: () => context.go(Routes.home)),
-            const EmergencyBanner(),
           ],
         ),
       ),
@@ -93,7 +92,7 @@ class _CompletionRow extends StatelessWidget {
         spacing: AppSpace.s10,
         children: [
           const IconCircle(
-            size: 22,
+            size: AppSize.circle22,
             color: AppColors.green100,
             child: AppIcon(
               AppIcons.check,
@@ -102,7 +101,13 @@ class _CompletionRow extends StatelessWidget {
             ),
           ),
           Expanded(child: Text(item.label, style: AppText.body14.medium)),
-          Text(item.value, style: AppText.body13.medium.muted),
+          Flexible(
+            child: Text(
+              item.value,
+              style: AppText.body13.medium.muted,
+              textAlign: TextAlign.end,
+            ),
+          ),
         ],
       ),
     );
@@ -115,11 +120,11 @@ class _WatchFlowCard extends StatelessWidget {
   final List<WatchStep> steps;
 
   static (AppIcons, Color) _look(WatchStepKind k) => switch (k) {
-        WatchStepKind.motion => (AppIcons.activity, AppColors.chart2),
-        WatchStepKind.voice => (AppIcons.mic, AppColors.blue600),
-        WatchStepKind.guardian => (AppIcons.bell, AppColors.amber600),
-        WatchStepKind.agency => (AppIcons.users, AppColors.red600),
-      };
+    WatchStepKind.motion => (AppIcons.activity, AppColors.chart2),
+    WatchStepKind.voice => (AppIcons.mic, AppColors.blue600),
+    WatchStepKind.guardian => (AppIcons.bell, AppColors.amber600),
+    WatchStepKind.agency => (AppIcons.users, AppColors.red600),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -127,31 +132,35 @@ class _WatchFlowCard extends StatelessWidget {
     for (var i = 0; i < steps.length; i++) {
       final (icon, color) = _look(steps[i].kind);
       if (i > 0) {
-        children.add(const Padding(
-          padding: EdgeInsets.only(top: AppSpace.s10),
-          child: AppIcon(
-            AppIcons.chevronRight,
-            size: AppIconSize.sm,
-            color: AppColors.mutedForeground,
+        children.add(
+          const Padding(
+            padding: EdgeInsets.only(top: AppSpace.s10),
+            child: AppIcon(
+              AppIcons.chevronRight,
+              size: AppIconSize.sm,
+              color: AppColors.mutedForeground,
+            ),
           ),
-        ));
+        );
       }
-      children.add(Expanded(
-        child: Column(
-          spacing: AppSpace.s6,
-          children: [
-            IconCircle(
-              size: 36,
-              child: AppIcon(icon, size: AppIconSize.lg, color: color),
-            ),
-            Text(
-              steps[i].label,
-              style: AppText.caption11.muted,
-              textAlign: TextAlign.center,
-            ),
-          ],
+      children.add(
+        Expanded(
+          child: Column(
+            spacing: AppSpace.s6,
+            children: [
+              IconCircle(
+                size: AppSize.circle36,
+                child: AppIcon(icon, size: AppIconSize.lg, color: color),
+              ),
+              Text(
+                steps[i].label,
+                style: AppText.caption11.muted,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
-      ));
+      );
     }
 
     return AppCard(

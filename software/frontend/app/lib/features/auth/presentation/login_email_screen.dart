@@ -9,7 +9,6 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import 'auth_providers.dart';
@@ -26,16 +25,27 @@ class LoginEmailScreen extends ConsumerStatefulWidget {
 class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
   final _email = TextEditingController();
 
+  /// 메일 주소 꼴인지만 본다 (실제 확인은 서버가 코드를 보낼 때).
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   @override
   void dispose() {
     _email.dispose();
     super.dispose();
   }
 
+  /// 코드를 보내는 중에는 버튼을 꺼서 A2가 두 번 쌓이지 않게 한다.
+  bool _busy = false;
+
   Future<void> _requestCode() async {
     final email = _email.text.trim();
     ref.read(loginEmailProvider.notifier).set(email);
-    await ref.read(authRepositoryProvider).requestCode(email);
+    setState(() => _busy = true);
+    try {
+      await ref.read(authRepositoryProvider).requestCode(email);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (mounted) context.push(Routes.loginCode);
   }
 
@@ -43,6 +53,7 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
   Widget build(BuildContext context) {
     final preview = ref.watch(authRepositoryProvider).preview();
     return AppPage(
+      bannerSide: AppSpace.s24,
       body: ScrollBody(
         padding: const EdgeInsets.fromLTRB(
           AppSpace.s24,
@@ -58,8 +69,8 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
               // 개발용: 로고를 길게 누르면 화면 목록
               onLongPress: kDebugMode ? () => context.push(Routes.dev) : null,
               child: Container(
-                width: 52,
-                height: 52,
+                width: AppSize.logo,
+                height: AppSize.logo,
                 decoration: BoxDecoration(
                   color: AppColors.primary,
                   borderRadius: BorderRadius.circular(AppSpace.s14),
@@ -95,15 +106,22 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
           ),
           const Spacer(),
           const SizedBox(height: AppSpace.s24),
-          AppButton(label: '코드 받기', onPressed: _requestCode),
+          // 메일 주소 꼴이 아니면 A2 코드 칸과 같이 버튼을 꺼 둔다.
+          ValueListenableBuilder(
+            valueListenable: _email,
+            builder: (_, value, _) => AppButton(
+              label: '코드 받기',
+              onPressed: _emailPattern.hasMatch(value.text.trim()) && !_busy
+                  ? _requestCode
+                  : null,
+            ),
+          ),
           const SizedBox(height: AppSpace.s12),
           Text(
             '처음이면 같은 방법으로 가입돼요.',
             style: AppText.body13.muted,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: AppSpace.s16),
-          const EmergencyBanner(),
         ],
       ),
     );

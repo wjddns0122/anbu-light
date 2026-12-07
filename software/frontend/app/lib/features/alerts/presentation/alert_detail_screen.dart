@@ -9,51 +9,73 @@ import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/alert_models.dart';
 import 'alert_providers.dart';
+import 'widgets/alert_actions.dart';
 import 'widgets/choose_answer_sheet.dart';
 import 'widgets/emergency_detail.dart';
 import 'widgets/no_response_detail.dart';
 
 /// 알림 상세 (F4). B5 대답 없음 / B6 비상 버튼.
-class AlertDetailScreen extends ConsumerWidget {
+class AlertDetailScreen extends ConsumerStatefulWidget {
   const AlertDetailScreen({super.key, required this.alertId});
 
   final String alertId;
 
-  Future<void> _close(
-    BuildContext context,
-    WidgetRef ref,
-    CloseReason reason,
-  ) async {
-    await ref.read(alertRepositoryProvider).close(alertId, reason);
-    if (context.mounted) context.go(Routes.alertClosed(alertId));
+  @override
+  ConsumerState<AlertDetailScreen> createState() => _AlertDetailScreenState();
+}
+
+class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
+  /// 처리 요청 중에는 버튼을 다시 눌러도 무시한다.
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function(AlertActions a) action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action(ref.read(alertActionsProvider));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  Future<void> _choose(BuildContext context, WidgetRef ref) async {
+  Future<void> _close() async {
     final reason = await showChooseAnswerSheet(context);
-    if (reason != null && context.mounted) await _close(context, ref, reason);
+    if (reason == null || !mounted) return;
+    await _run((a) => a.close(widget.alertId, reason));
+    if (mounted) context.go(Routes.alertClosed(widget.alertId));
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detail = ref.watch(alertDetailProvider(alertId));
+  Widget build(BuildContext context) {
+    final id = widget.alertId;
+    final detail = ref.watch(alertDetailProvider(id));
+    final handlers = AlertHandlers(
+      onAcknowledge: () => _run((a) => a.acknowledge(id)),
+      onRequestVisit: () => _run((a) => a.requestVisit(id)),
+      onClose: _close,
+    );
+    // 불러오기 전에는 비상인지 모르므로 배지를 두지 않는다.
     final status = switch (detail.value) {
       EmergencyAlert() => HouseholdStatus.emergency,
-      _ => HouseholdStatus.alert,
+      NoResponseAlert() => HouseholdStatus.alert,
+      null => null,
     };
     return AppPage(
-      header: BackTitleBar(title: '알림', trailing: StatusBadge(status)),
+      header: BackTitleBar(
+        title: '알림',
+        trailing: status == null ? null : StatusBadge(status),
+      ),
       body: AsyncBody(
         value: detail,
         builder: (alert) => switch (alert) {
           NoResponseAlert() => NoResponseDetailView(
-              alert: alert,
-              onAcknowledge: () => _choose(context, ref),
-              onChooseAnswer: () => _choose(context, ref),
-            ),
+            alert: alert,
+            handlers: handlers,
+          ),
           EmergencyAlert() => EmergencyDetailView(
-              alert: alert,
-              onAcknowledge: () => _choose(context, ref),
-            ),
+            alert: alert,
+            handlers: handlers,
+          ),
         },
       ),
     );

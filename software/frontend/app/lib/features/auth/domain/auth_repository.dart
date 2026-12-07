@@ -23,6 +23,13 @@ abstract interface class AuthRepository {
 
   Future<bool> verifyCode(String email, String code);
 
-  /// 코드가 간 메일 주소를 가린 형태 ("b•••@example.com")
-  String maskEmail(String email);
+  Future<void> signOut();
+}
+
+/// 코드가 간 메일 주소를 가린 형태. "guardian@example.com" → "g•••@example.com".
+/// 주소 꼴이 아니면 빈 문자열.
+String maskEmail(String email) {
+  final at = email.indexOf('@');
+  if (at <= 0) return '';
+  return '${email[0]}•••${email.substring(at)}';
 }

@@ -6,12 +6,13 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
-import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../domain/settings_models.dart';
 import 'settings_providers.dart';
 import 'widgets/settings_row.dart';
@@ -19,6 +20,17 @@ import 'widgets/settings_row.dart';
 /// C5 설정
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  /// 스위치 저장이 실패하면 값은 컨트롤러가 되돌리고, 여기서는 알려만 준다.
+  static Future<void> _save(BuildContext context, Future<void> saving) async {
+    try {
+      await saving;
+    } catch (_) {
+      if (context.mounted) {
+        showAppMessage(context, '저장하지 못했어요. 잠시 뒤 다시 해 주세요.');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,7 +65,7 @@ class SettingsScreen extends ConsumerWidget {
                   icon: AppIcons.users,
                   label: '함께 받는 가족',
                   trailing: Text(s.familyCount, style: AppText.body13.muted),
-                  onTap: () {},
+                  onTap: () => notReady(context),
                 ),
                 SettingsRow(
                   icon: AppIcons.mic,
@@ -63,7 +75,7 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   icon: AppIcons.wifi,
                   label: '기기 와이파이 다시 설정',
-                  onTap: () => context.push(Routes.registerWifi),
+                  onTap: () => context.go(Routes.settingsWifi),
                 ),
               ],
             ),
@@ -76,7 +88,10 @@ class SettingsScreen extends ConsumerWidget {
                   showChevron: false,
                   trailing: SettingsSwitch(
                     value: s.notificationsOn,
-                    onChanged: ref.read(settingsProvider.notifier).setNotifications,
+                    onChanged: (on) => _save(
+                      context,
+                      ref.read(settingsProvider.notifier).setNotifications(on),
+                    ),
                   ),
                 ),
                 SettingsRow(
@@ -85,7 +100,10 @@ class SettingsScreen extends ConsumerWidget {
                   showChevron: false,
                   trailing: SettingsSwitch(
                     value: s.nightSoundOn,
-                    onChanged: ref.read(settingsProvider.notifier).setNightSound,
+                    onChanged: (on) => _save(
+                      context,
+                      ref.read(settingsProvider.notifier).setNightSound(on),
+                    ),
                   ),
                 ),
               ],
@@ -96,20 +114,18 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   icon: AppIcons.shieldCheck,
                   label: '개인정보 · 수집 항목',
-                  onTap: () {},
+                  onTap: () => notReady(context),
                 ),
                 SettingsRow(
                   icon: AppIcons.logOut,
                   label: '로그아웃',
                   danger: true,
                   showChevron: false,
-                  onTap: () => context.go(Routes.login),
+                  // 라우터가 로그아웃을 보고 로그인 화면으로 보낸다.
+                  onTap: () => ref.read(authSessionProvider.notifier).signOut(),
                 ),
               ],
             ),
-            const Spacer(),
-            const SizedBox(height: AppSpace.s4),
-            const EmergencyBanner(),
           ],
         ),
       ),
@@ -126,7 +142,7 @@ class _ProfileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       padding: const EdgeInsets.all(AppSpace.s12),
-      onTap: () {},
+      onTap: () => notReady(context),
       child: Row(
         spacing: AppSpace.s12,
         children: [

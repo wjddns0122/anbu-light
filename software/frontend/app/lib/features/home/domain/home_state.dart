@@ -163,3 +163,32 @@ class OfflineHome extends HomeState {
   @override
   HouseholdStatus get status => HouseholdStatus.offline;
 }
+
+/// 알림·비상 진행 중 (F3 "알림"). 홈에서는 요약만 보여 주고 알림 상세로 보낸다.
+class AlertHome extends HomeState {
+  const AlertHome({
+    required super.householdId,
+    required super.alias,
+    required super.deviceLabel,
+    required this.emergency,
+    required this.alertId,
+    required this.title,
+    required this.time,
+    required this.description,
+    required this.progressText,
+  });
+
+  /// 비상 버튼이면 true (`emergency`), 무응답·온도면 false (`alert`)
+  final bool emergency;
+  final String alertId;
+  final String title;
+  final String time;
+  final String description;
+
+  /// "보호자2가 09:41에 확인 · 처리 중"
+  final String progressText;
+
+  @override
+  HouseholdStatus get status =>
+      emergency ? HouseholdStatus.emergency : HouseholdStatus.alert;
+}

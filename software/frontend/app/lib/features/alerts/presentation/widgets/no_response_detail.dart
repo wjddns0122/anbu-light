@@ -3,29 +3,28 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/alert_models.dart';
-import 'alert_notice_card.dart';
+import 'alert_actions.dart';
+import '../../../../core/widgets/alert_notice_card.dart';
 
 /// B5 알림 상세 · 대답 없음 (R2 ② 원본)
 class NoResponseDetailView extends StatelessWidget {
   const NoResponseDetailView({
     super.key,
     required this.alert,
-    required this.onAcknowledge,
-    required this.onChooseAnswer,
+    required this.handlers,
   });
 
   final NoResponseAlert alert;
-  final VoidCallback onAcknowledge;
-  final VoidCallback onChooseAnswer;
+  final AlertHandlers handlers;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +42,7 @@ class NoResponseDetailView extends StatelessWidget {
             spacing: AppSpace.s16,
             children: [
               RingChart.progress(
-                size: 88,
+                size: AppChart.ring88,
                 fraction: alert.remainingFraction,
                 color: AppColors.chart1,
                 center: RingCenterLabel(
@@ -75,7 +74,7 @@ class NoResponseDetailView extends StatelessWidget {
               ),
               AppBarChart(
                 values: alert.motion,
-                height: 70,
+                height: AppChart.h70,
                 bands: [
                   ChartBand(
                     from: alert.quietFrom,
@@ -119,11 +118,9 @@ class NoResponseDetailView extends StatelessWidget {
           spacing: AppSpace.s8,
           children: [
             Expanded(
-              child: AppButton(
-                label: '확인했어요',
-                icon: AppIcons.check,
-                size: AppButtonSize.sm,
-                onPressed: onAcknowledge,
+              child: AcknowledgeButton(
+                state: alert.state,
+                onPressed: handlers.onAcknowledge,
               ),
             ),
             Expanded(
@@ -132,18 +129,12 @@ class NoResponseDetailView extends StatelessWidget {
                 icon: AppIcons.phone,
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.sm,
-                onPressed: () {},
+                onPressed: () => notReady(context),
               ),
             ),
           ],
         ),
-        TextAction(
-          label: '외출 · 방문 요청 등 다른 답 고르기',
-          style: AppText.body13.medium,
-          trailingIcon: AppIcons.chevronRight,
-          onPressed: onChooseAnswer,
-        ),
-        const EmergencyBanner(),
+        AlertMoreActions(state: alert.state, handlers: handlers),
       ],
     );
   }

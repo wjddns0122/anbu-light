@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/badges.dart';
 import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
-import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../../core/widgets/segmented_tabs.dart';
 import '../../domain/activity_models.dart';
@@ -43,14 +41,16 @@ class _TodayActivityViewState extends State<TodayActivityView> {
           spacing: AppSpace.s8,
           children: [
             Expanded(
-              child: _StatTile(
+              child: StatTile(
+                large: true,
                 label: '오늘 움직임',
                 value: d.motionCount,
                 note: d.motionCompare,
               ),
             ),
             Expanded(
-              child: _StatTile(
+              child: StatTile(
+                large: true,
                 label: '가장 길게 쉰 시간',
                 value: d.longestRest,
                 note: d.longestRestRange,
@@ -74,7 +74,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
               ),
               AppBarChart(
                 values: d.hourlyMotion,
-                height: 96,
+                height: AppChart.h96,
                 gap: AppSpace.s2,
                 colorAt: (i) => i == d.nowIndex ? AppColors.chart4 : null,
                 bands: [
@@ -113,7 +113,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
               ),
               if (_env == 0)
                 AppLineChart(
-                  height: 80,
+                  height: AppChart.h80,
                   minY: 12,
                   maxY: 26,
                   threshold: d.lowTemperatureLimit,
@@ -130,7 +130,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                 )
               else
                 AppLineChart(
-                  height: 80,
+                  height: AppChart.h80,
                   minY: 20,
                   maxY: 60,
                   xMax: 23,
@@ -150,48 +150,26 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                 runSpacing: AppSpace.s4,
                 children: _env == 0
                     ? [
-                        LegendItem(color: AppColors.chart1, label: d.temperatureNow),
+                        LegendItem(
+                          color: AppColors.chart1,
+                          label: d.temperatureNow,
+                        ),
                         const LegendItem(
                           color: AppColors.red400,
                           label: '15°C 아래 30분 → 알림',
                         ),
                       ]
-                    : [LegendItem(color: AppColors.chart3, label: d.humidityNow)],
+                    : [
+                        LegendItem(
+                          color: AppColors.chart3,
+                          label: d.humidityNow,
+                        ),
+                      ],
               ),
             ],
           ),
         ),
-        const Spacer(),
-        const EmergencyBanner(),
       ],
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.note,
-  });
-
-  final String label;
-  final String value;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpace.s12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpace.s2,
-        children: [
-          Text(label, style: AppText.caption11.muted),
-          Text(value, style: AppText.title20),
-          Text(note, style: AppText.caption11.muted),
-        ],
-      ),
     );
   }
 }

@@ -12,6 +12,17 @@ class AppShell extends StatelessWidget {
 
   final StatefulNavigationShell navigationShell;
 
+  /// 다음에 누르면 첫 화면부터 열 탭. 탭은 마지막 화면을 기억하므로,
+  /// 다 끝난 화면(B8 처리 완료 등)에서 떠날 때 여기에 넣는다.
+  static final _resetOnReturn = <int>{};
+
+  /// 지금 탭은 다음 방문 때 첫 화면부터 열게 하고 [target] 탭으로 간다.
+  static void leaveAndReset(BuildContext context, int target) {
+    final shell = StatefulNavigationShell.of(context);
+    _resetOnReturn.add(shell.currentIndex);
+    shell.goBranch(target);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -20,7 +31,8 @@ class AppShell extends StatelessWidget {
         currentIndex: navigationShell.currentIndex,
         onTap: (i) => navigationShell.goBranch(
           i,
-          initialLocation: i == navigationShell.currentIndex,
+          initialLocation:
+              i == navigationShell.currentIndex || _resetOnReturn.remove(i),
         ),
       ),
     );
@@ -46,11 +58,10 @@ class AppBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
+    // Material 위에 그려야 InkWell 물결이 보인다.
+    return Material(
+      color: AppColors.background,
+      shape: const Border(top: BorderSide(color: AppColors.border)),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -106,7 +117,7 @@ class _NavItem extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: AppSpace.s4,
             children: [
-              Container(
+              Ink(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.s16,
                   vertical: AppSpace.s4,
