@@ -1,4 +1,0 @@
-{
-  "SUPABASE_URL": "https://<프로젝트 ref>.supabase.co",
-  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_<키>"
-}
