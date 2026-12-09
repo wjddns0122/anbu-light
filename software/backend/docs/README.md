@@ -226,12 +226,13 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 ### B7 대시보드 조회 (I3)
 
-뷰와 함수는 B2 절의 권한 규칙을 따른다.
+뷰와 함수는 B2 절의 권한 규칙을 따른다. 앱·대시보드가 읽는 표·뷰·함수의 제안은 [I3_조회_제안.md](I3_조회_제안.md)에 있다.
 
+- [ ] I3 제안을 프론트(앱·대시보드)와 맞추고 팀장 승인을 받는다
 - [ ] 가구 상태·우선순위 뷰를 만든다 (`emergency` > `alert` > `offline` > `checking` > `normal`)
 - [ ] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (비상은 처음부터 기관 단계, PRD S3·S2-1)
 - [ ] 상태 변경 함수를 만든다 (`ack_alert`, `close_alert(reason)` 등)
-- [ ] 필드 이름을 `software/frontend/mock/data.json`과 맞춘다
+- [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)
 
 ### B8·B9 음성과 기기 등록
 
