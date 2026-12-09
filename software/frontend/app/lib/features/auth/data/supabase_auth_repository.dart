@@ -46,11 +46,21 @@ class SupabaseAuthRepository implements AuthRepository {
     }
   }
 
+  /// 이 기기만 로그아웃한다 (`SignOutScope.local`, 기본값).
+  /// 라이브러리가 이 기기의 세션을 먼저 지우고 서버에 알리므로, 서버에 닿지 못해도
+  /// 로그아웃은 된 것이다. 그 오류는 버린다.
   @override
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    try {
+      await _auth.signOut();
+    } on AuthException {
+      // 이미 이 기기에서는 로그아웃됨
+    }
+  }
 
   AuthFailure _failure(AuthException e) {
-    if (e is AuthRetryableFetchException) {
+    // 상태 코드가 없으면 서버에 닿지 못한 것 (5xx는 상태 코드가 있다)
+    if (e is AuthRetryableFetchException && e.statusCode == null) {
       return const AuthFailure(AuthFailureKind.network);
     }
     if (_rateLimitCodes.contains(e.code) || e.statusCode == '429') {
