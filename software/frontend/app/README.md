@@ -2,7 +2,7 @@
 
 담당: 김용현. 디자인 기준: Figma "R2 shadcn 차트 · 전체 화면" 페이지의 A1~A8, B1~B8, C1~C5.
 
-지금은 **UI만** 있다. 서버·인증·푸시·카메라·녹음은 연결하지 않았고, 데이터는 기능마다 `data/mock_*_repository.dart`가 준다.
+로그인(F2)은 Supabase Auth 이메일 6자리 코드로 연결했다. 나머지 데이터는 아직 기능마다 `data/mock_*_repository.dart`가 준다 (I3 확정 뒤 바꾼다, `software/backend/docs/I3_조회_제안.md`). 푸시·카메라·녹음은 연결하지 않았다.
 아직 연결하지 않은 버튼은 누르면 "아직 준비 중인 기능이에요"가 뜬다 (`notReady(` 로 찾는다). 119 전화는 실제 전화 앱을 연다.
 나중에 Supabase(I3)로 바꿀 때는 `domain/*_repository.dart` 인터페이스의 새 구현을 만들고 `presentation/*_providers.dart`의 Provider만 바꾸면 된다.
 
@@ -16,6 +16,22 @@ flutter run            # Android 기기·에뮬레이터
 flutter analyze        # CONTRIBUTING.md 5절 검증
 flutter test
 ```
+
+## Supabase 연결
+
+주소와 publishable 키는 저장소에 올리지 않고 빌드할 때 넣는다.
+
+```
+cp config/supabase.example.json config/supabase.json   # 값은 직접 채운다 (.gitignore에 있음)
+flutter run --dart-define-from-file=config/supabase.json
+flutter build apk --release --dart-define-from-file=config/supabase.json
+```
+
+- 값은 Supabase 대시보드 → Project Settings → API Keys의 **publishable 키**(`sb_publishable_`로 시작)다. secret 키(`sb_secret_`, 옛 `service_role`)는 넣지 않는다.
+- 값 없이 띄우면 개발용 가짜 로그인(6자리면 통과)을 쓴다. 배포용(`--release`) 빌드는 값이 없으면 시작하지 않는다.
+- 로그인 코드 메일의 템플릿에 `{{ .Token }}`이 있어야 6자리 코드가 간다. 기본 메일 발송은 한도가 작아서, 시범 운영 전에 SMTP를 설정한다 (백엔드).
+
+## 개발 참고
 
 - 저장소 경로에 한글이 있으면(`C:\Users\김용현\...`) `flutter analyze`의 분석 서버가 멈춘다. `subst A: <저장소 경로>`로 영문 드라이브를 만들어 그 안에서 돌린다.
 - 디버그 빌드에서 첫 화면(A1)의 로고를 길게 누르면 **화면 목록(`/dev`)**이 열린다. 21장을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다. B4 푸시 알림은 여기서만 본다.
@@ -33,7 +49,7 @@ lib/
     auth(F2) onboarding(F5) device_registration(F10) home(F3)
     alerts(F4) activity(F8) voice(F9) settings dev
 assets/icons/     Figma icon/* (lucide) SVG
-test/             화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
+test/             로그인(F2), 화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
 ```
 
 색·글자 크기·간격은 `core/theme`의 값만 쓴다.
@@ -52,6 +68,7 @@ test/             화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글�
 | 홈 알림·비상 상태 | 없음 | 알림 요약 + 상세로 가기 (비상은 119 버튼 먼저) | PRD F3 "알림" 상태 |
 | B1 정상 시각 | "10:05" | "10:05 기준" | 디자인 규칙 "시각을 같이 쓴다" |
 | 작은 버튼 | 28~44 | 모양은 그대로, 누르는 곳은 48 이상 | Android 접근성 48dp |
+| A2 코드 입력 시간 | "9:12 안에 입력" | "1시간 안에 입력" | Supabase 코드 만료 1시간 (`otp_expiry = 3600`) |
 
 시스템 글자 크기를 2배로 키워도 넘치지 않는지 `test/large_text_test.dart`가 확인한다.
 
