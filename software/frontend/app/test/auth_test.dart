@@ -62,14 +62,14 @@ Future<void> enterCode(WidgetTester tester, String code) async {
 }
 
 void main() {
-  testWidgets('코드를 너무 자주 요청하면 알려 주고 이메일 화면에 남는다', (tester) async {
+  testWidgets('코드 요청 한도에 걸리면 알려 주고 이메일 화면에 남는다', (tester) async {
     final repo = FakeAuthRepository(
       requestFailure: const AuthFailure(AuthFailureKind.rateLimited),
     );
     final router = await pumpApp(tester, containerWith(repo));
 
     await enterEmail(tester);
-    expect(find.textContaining('너무 자주'), findsOneWidget);
+    expect(find.textContaining('요청이 많아'), findsOneWidget);
     expect(locationOf(router), Routes.login);
     expect(find.text('메일로 받은 코드\n6자리를 입력하세요'), findsNothing);
   });

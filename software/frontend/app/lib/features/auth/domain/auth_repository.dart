@@ -26,7 +26,8 @@ const loginPreviewExample = LoginPreview(
 
 /// 서버에 코드를 요청하거나 확인하지 못한 까닭. 화면은 이것으로 문구를 고른다.
 enum AuthFailureKind {
-  /// 코드를 너무 자주 요청함 (Supabase는 같은 주소에 60초에 1번)
+  /// 요청 한도에 걸림. 같은 주소는 60초에 1번이고, 프로젝트 전체 메일 수도
+  /// 시간당 한도가 있어(기본 메일 서비스는 2통) 언제 풀릴지 앱은 모른다.
   rateLimited,
 
   /// 인터넷이 없거나 서버에 닿지 못함
