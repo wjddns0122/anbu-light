@@ -12,6 +12,7 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/auth_repository.dart';
+import 'auth_messages.dart';
 import 'auth_providers.dart';
 import 'widgets/code_input.dart';
 
@@ -50,6 +51,9 @@ class _LoginCodeScreenState extends ConsumerState<LoginCodeScreen> {
     final bool ok;
     try {
       ok = await ref.read(authRepositoryProvider).verifyCode(email, _code);
+    } on AuthFailure catch (e) {
+      if (mounted) showAppMessage(context, authFailureMessage(e.kind));
+      return;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -88,7 +92,7 @@ class _LoginCodeScreenState extends ConsumerState<LoginCodeScreen> {
           if (_wrong) ...[
             const SizedBox(height: AppSpace.s8),
             Text(
-              '코드가 맞지 않아요. 메일을 다시 확인해 주세요.',
+              '코드가 맞지 않거나 시간이 지났어요. 메일을 다시 확인해 주세요.',
               style: AppText.body14.medium.withColor(AppColors.red700),
             ),
           ],
@@ -101,7 +105,7 @@ class _LoginCodeScreenState extends ConsumerState<LoginCodeScreen> {
                 size: AppIconSize.sm,
                 color: AppColors.mutedForeground,
               ),
-              Expanded(child: Text('9:12 안에 입력', style: AppText.body13.muted)),
+              Expanded(child: Text('1시간 안에 입력', style: AppText.body13.muted)),
               TextAction(
                 label: '코드 다시 받기',
                 center: false,
@@ -109,8 +113,13 @@ class _LoginCodeScreenState extends ConsumerState<LoginCodeScreen> {
                   decoration: TextDecoration.underline,
                 ),
                 onPressed: () async {
-                  await repo.requestCode(ref.read(loginEmailProvider));
-                  if (context.mounted) showAppMessage(context, '코드를 다시 보냈어요.');
+                  var message = '코드를 다시 보냈어요.';
+                  try {
+                    await repo.requestCode(ref.read(loginEmailProvider));
+                  } on AuthFailure catch (e) {
+                    message = authFailureMessage(e.kind);
+                  }
+                  if (context.mounted) showAppMessage(context, message);
                 },
               ),
             ],

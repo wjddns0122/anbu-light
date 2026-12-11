@@ -7,10 +7,13 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
+import '../domain/auth_repository.dart';
+import 'auth_messages.dart';
 import 'auth_providers.dart';
 import 'widgets/login_preview_card.dart';
 
@@ -43,6 +46,9 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
     setState(() => _busy = true);
     try {
       await ref.read(authRepositoryProvider).requestCode(email);
+    } on AuthFailure catch (e) {
+      if (mounted) showAppMessage(context, authFailureMessage(e.kind));
+      return;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -51,7 +57,6 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final preview = ref.watch(authRepositoryProvider).preview();
     return AppPage(
       bannerSide: AppSpace.s24,
       body: ScrollBody(
@@ -92,7 +97,7 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
             style: AppText.body15.muted.paragraph,
           ),
           const SizedBox(height: AppSpace.s20),
-          LoginPreviewCard(preview: preview),
+          const LoginPreviewCard(preview: loginPreviewExample),
           const SizedBox(height: AppSpace.s28),
           LabeledField(
             label: '이메일',

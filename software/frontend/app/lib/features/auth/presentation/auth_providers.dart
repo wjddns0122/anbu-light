@@ -21,7 +21,15 @@ final loginEmailProvider = NotifierProvider<LoginEmail, String>(LoginEmail.new);
 /// 보호자별 상태(보고 있는 가구, 설정 등)는 이 값을 watch해서 로그아웃하면 처음 값으로 돌아간다.
 class AuthSession extends Notifier<bool> {
   @override
-  bool build() => false;
+  bool build() {
+    final repo = ref.watch(authRepositoryProvider);
+    // 토큰 갱신 실패 등으로 서버 쪽 세션이 끝나면 로그인 화면으로 돌려보낸다.
+    final sub = repo.signedInChanges.listen((signedIn) {
+      if (!signedIn) state = false;
+    }, onError: (Object _) {});
+    ref.onDispose(sub.cancel);
+    return repo.signedIn;
+  }
 
   void signIn() => state = true;
 
