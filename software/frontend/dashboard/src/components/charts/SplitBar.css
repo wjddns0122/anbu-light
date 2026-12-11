@@ -1,0 +1,20 @@
+.split-bar {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  width: 100%;
+  /* 값이 없을 때 빈 칸으로 보이게 한다. */
+  background: var(--muted);
+  border-radius: 4px;
+}
+
+.split-bar-segment {
+  flex-basis: 0;
+  min-width: 0;
+  border-radius: 4px;
+}
+
+/* 칸이 하나라도 있으면 틈으로 바탕색이 비치지 않게 한다. */
+.split-bar:has(.split-bar-segment) {
+  background: transparent;
+}

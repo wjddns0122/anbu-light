@@ -1,0 +1,345 @@
+.login-page {
+  display: flex;
+  min-width: 1200px;
+  height: 100%;
+  background: var(--background);
+}
+
+/* ---------- 왼쪽 소개 ---------- */
+
+.login-intro {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 640px;
+  padding: 48px;
+  overflow: hidden;
+  background: var(--muted);
+  border-right: 1px solid var(--border);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 10px;
+}
+
+.login-brand-text {
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+
+.login-brand-text strong {
+  font-size: 16px;
+  font-weight: var(--font-bold);
+}
+
+.login-brand-text span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* 위아래 남는 공간을 똑같이 나눠 가운데에 둔다. */
+.login-intro-body {
+  display: flex;
+  flex-direction: column;
+  margin: auto 0;
+}
+
+.login-headline {
+  font-size: 40px;
+  font-weight: var(--font-bold);
+  line-height: 52px;
+  white-space: nowrap;
+}
+
+.login-lead {
+  width: 520px;
+  max-width: 100%;
+  margin-top: 14px;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--muted-foreground);
+}
+
+.login-example {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  margin-top: 32px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.login-example-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.login-example-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.login-example-title strong {
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+}
+
+.login-example-title span,
+.login-example-time {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.login-example-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.login-example-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.login-example-row strong {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+}
+
+.login-example-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.login-example-at {
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  color: var(--muted-foreground);
+}
+
+.login-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: var(--font-medium);
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+
+.login-badge--emergency {
+  color: var(--red-700);
+  background: var(--red-50);
+  border-color: var(--red-200);
+}
+
+.login-badge--alert {
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-color: var(--amber-200);
+}
+
+.login-badge--offline {
+  color: var(--zinc-700);
+  background: var(--zinc-100);
+  border-color: var(--zinc-300);
+}
+
+.login-privacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* ---------- 오른쪽 로그인 ---------- */
+
+.login-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 48px;
+}
+
+.login-form-box {
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+}
+
+.login-title {
+  font-size: 28px;
+  font-weight: var(--font-bold);
+  white-space: nowrap;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-description {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+.login-label {
+  margin-top: 28px;
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+}
+
+.login-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  /* 테두리 1px일 때와 2px(초점)일 때 안쪽 위치가 같도록 1px을 더한다. */
+  padding: 0 13px;
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 10px;
+}
+
+.login-input:focus-within {
+  padding: 0 12px;
+  border: 2px solid var(--ring);
+}
+
+.login-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 15px;
+  color: var(--foreground);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.login-input input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+.login-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 16px;
+  margin-top: 16px;
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+  color: var(--primary-foreground);
+  cursor: pointer;
+  background: var(--primary);
+  border: 0;
+  border-radius: 10px;
+}
+
+.login-submit:hover {
+  background: var(--zinc-700);
+}
+
+.login-back {
+  align-self: center;
+  padding: 0;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.login-divider::before,
+.login-divider::after {
+  flex: 1;
+  height: 1px;
+  content: '';
+  background: var(--border);
+}
+
+.login-help {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.login-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+
+.login-notice--emergency {
+  margin-top: 40px;
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+}
+
+.login-notice--emergency strong {
+  font-weight: var(--font-semibold);
+}
+
+.login-notice--off-hours {
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}

@@ -1,0 +1,21 @@
+.signal-bars {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.signal-bar {
+  width: 3px;
+  background: var(--zinc-200);
+  border-radius: 1px;
+}
+
+.signal-bar--on {
+  background: var(--foreground);
+}
+
+.signal-bars--weak .signal-bar--on {
+  background: var(--amber-500);
+}

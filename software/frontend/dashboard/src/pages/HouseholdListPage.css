@@ -1,0 +1,83 @@
+/* ---------- 추이 + 분포 ---------- */
+
+.chart-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.trend-card {
+  flex: 1;
+}
+
+.trend-legend {
+  display: flex;
+  gap: 14px;
+}
+
+.distribution-card {
+  flex-shrink: 0;
+  width: 360px;
+}
+
+.distribution-body {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.distribution-total {
+  font-size: 20px;
+  font-weight: var(--font-medium);
+}
+
+.distribution-unit {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.distribution-legend {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* ---------- 가구 표 ---------- */
+
+.household-table {
+  --columns: 130px 190px 120px minmax(300px, 1fr) 90px 70px 110px 20px;
+}
+
+.household-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.household-alias {
+  font-weight: var(--font-semibold);
+}
+
+.household-device {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.temp--low {
+  color: var(--blue-700);
+}
+
+.temp--high {
+  color: var(--red-600);
+}
+
+.last-seen--stale {
+  color: var(--red-600);
+}
+
+.row-chevron {
+  display: flex;
+  color: var(--muted-foreground);
+}

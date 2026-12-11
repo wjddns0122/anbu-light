@@ -1,0 +1,42 @@
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 10px;
+  /* 테두리는 크기에 더해진다 (비상 배지만 테두리가 없어 2px 작다). */
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+}
+
+.status-badge--emergency {
+  color: var(--white);
+  background: var(--red-600);
+  border: 0;
+}
+
+.status-badge--alert {
+  color: var(--red-700);
+  background: var(--red-50);
+  border-color: var(--red-200);
+}
+
+.status-badge--offline {
+  color: var(--zinc-700);
+  background: var(--zinc-100);
+  border-color: var(--zinc-300);
+}
+
+.status-badge--checking {
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-color: var(--amber-200);
+}
+
+.status-badge--normal {
+  color: var(--green-700);
+  background: var(--green-50);
+  border-color: var(--green-200);
+}
