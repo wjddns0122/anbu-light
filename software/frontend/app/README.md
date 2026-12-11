@@ -34,6 +34,7 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 ## 개발 참고
 
 - 저장소 경로에 한글이 있으면(`C:\Users\김용현\...`) `flutter analyze`의 분석 서버가 멈춘다. `subst A: <저장소 경로>`로 영문 드라이브를 만들어 그 안에서 돌린다.
+- PR마다 CI가 디버그 APK를 만든다 (`.github/workflows/frontend.yml`의 apk job). Actions 실행 화면 → Artifacts → `anbu-guardian-debug-apk`에서 받아 안드로이드폰에 설치한다. 7일 동안 둔다. 저장소 Secrets에 `SUPABASE_URL`·`SUPABASE_PUBLISHABLE_KEY`가 없으면 가짜 로그인으로 빌드된다.
 - 디버그 빌드에서 첫 화면(A1)의 로고를 길게 누르면 **화면 목록(`/dev`)**이 열린다. 21장을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다. B4 푸시 알림은 여기서만 본다.
 
 ## 구조
