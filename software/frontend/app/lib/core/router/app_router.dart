@@ -1,0 +1,135 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/activity/presentation/activity_screen.dart';
+import '../../features/alerts/presentation/alert_closed_screen.dart';
+import '../../features/alerts/presentation/alert_detail_screen.dart';
+import '../../features/alerts/presentation/alert_list_screen.dart';
+import '../../features/alerts/presentation/push_preview_screen.dart';
+import '../../features/auth/presentation/auth_providers.dart';
+import '../../features/auth/presentation/login_code_screen.dart';
+import '../../features/auth/presentation/login_email_screen.dart';
+import '../../features/dev/dev_gallery_screen.dart';
+import '../../features/device_registration/presentation/household_info_screen.dart';
+import '../../features/device_registration/presentation/qr_scan_screen.dart';
+import '../../features/device_registration/presentation/registration_done_screen.dart';
+import '../../features/device_registration/presentation/voice_record_screen.dart';
+import '../../features/device_registration/presentation/wifi_setup_screen.dart';
+import '../../features/home/presentation/home_screen.dart';
+import '../../features/onboarding/presentation/notification_permission_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/voice/presentation/family_voice_screen.dart';
+import 'app_shell.dart';
+import 'routes.dart';
+
+GoRoute _page(String path, GoRouterWidgetBuilder builder) =>
+    GoRoute(path: path, builder: builder);
+
+/// 로그인하지 않아도 열 수 있는 화면
+/// 개발용 화면은 디버그 빌드에만 있다 (열면 mock 로그인 상태가 되므로 배포본에서 빼야 한다).
+const _publicPaths = {
+  Routes.login,
+  Routes.loginCode,
+  if (kDebugMode) ...{Routes.dev, Routes.devPush},
+};
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  // 로그인 상태가 바뀌면 redirect를 다시 돌린다.
+  final signedIn = ValueNotifier(ref.read(authSessionProvider));
+  ref.listen(authSessionProvider, (_, v) => signedIn.value = v);
+
+  final router = GoRouter(
+    initialLocation: Routes.login,
+    refreshListenable: signedIn,
+    redirect: (_, state) {
+      final public = _publicPaths.contains(state.matchedLocation);
+      return !signedIn.value && !public ? Routes.login : null;
+    },
+    routes: _routes,
+  );
+  ref.onDispose(() {
+    router.dispose();
+    signedIn.dispose();
+  });
+  return router;
+});
+
+final _routes = <RouteBase>[
+  // 앱 바로가기·링크가 경로 없이 열면 홈으로 (로그인 전이면 redirect가 로그인으로 보낸다)
+  GoRoute(path: '/', redirect: (_, _) => Routes.home),
+
+  // 로그인 · 처음 설정 · 기기 등록 (하단 탭 없음)
+  _page(Routes.login, (_, _) => const LoginEmailScreen()),
+  _page(Routes.loginCode, (_, _) => const LoginCodeScreen()),
+  _page(Routes.notifications, (_, _) => const NotificationPermissionScreen()),
+  _page(Routes.registerQr, (_, _) => const QrScanScreen()),
+  _page(Routes.registerInfo, (_, _) => const HouseholdInfoScreen()),
+  _page(Routes.registerWifi, (_, _) => const WifiSetupScreen()),
+  _page(Routes.registerVoice, (_, _) => const VoiceRecordScreen()),
+  _page(Routes.registerDone, (_, _) => const RegistrationDoneScreen()),
+
+  // 개발용
+  if (kDebugMode) ...[
+    _page(Routes.dev, (_, _) => const DevGalleryScreen()),
+    _page(Routes.devPush, (_, _) => const PushPreviewScreen()),
+  ],
+
+  // 하단 탭: 홈 · 알림 · 활동 · 설정
+  StatefulShellRoute.indexedStack(
+    builder: (_, _, shell) => AppShell(navigationShell: shell),
+    branches: [
+      StatefulShellBranch(
+        routes: [_page(Routes.home, (_, _) => const HomeScreen())],
+      ),
+      StatefulShellBranch(
+        routes: [
+          GoRoute(
+            path: Routes.alerts,
+            builder: (_, _) => const AlertListScreen(),
+            routes: [
+              GoRoute(
+                path: 'closed/:id',
+                builder: (_, state) =>
+                    AlertClosedScreen(alertId: state.pathParameters['id']!),
+              ),
+              GoRoute(
+                path: ':id',
+                builder: (_, state) =>
+                    AlertDetailScreen(alertId: state.pathParameters['id']!),
+              ),
+            ],
+          ),
+        ],
+      ),
+      StatefulShellBranch(
+        routes: [_page(Routes.activity, (_, _) => const ActivityScreen())],
+      ),
+      StatefulShellBranch(
+        routes: [
+          GoRoute(
+            path: Routes.settings,
+            builder: (_, _) => const SettingsScreen(),
+            routes: [
+              GoRoute(
+                path: 'wifi',
+                builder: (_, _) => const WifiSetupScreen(fromSettings: true),
+              ),
+              GoRoute(
+                path: 'voice',
+                builder: (_, _) => const FamilyVoiceScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'record',
+                    builder: (_, _) =>
+                        const VoiceRecordScreen(fromSettings: true),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  ),
+];
