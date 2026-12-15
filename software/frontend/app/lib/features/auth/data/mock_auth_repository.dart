@@ -1,16 +1,14 @@
 import '../domain/auth_repository.dart';
 
+/// Supabase 주소와 키 없이 띄울 때 (개발용 빌드, 위젯 시험)
 class MockAuthRepository implements AuthRepository {
   const MockAuthRepository();
 
   @override
-  LoginPreview preview() => const LoginPreview(
-    alias: '하계동 E',
-    quietLabel: '2분',
-    quietFraction: 0.06,
-    lastSeenText: '1분 전에 기기 소식이 왔어요',
-    recentMotion: [2, 2, 7, 17, 22, 11, 9],
-  );
+  bool get signedIn => false;
+
+  @override
+  Stream<bool> get signedInChanges => const Stream.empty();
 
   @override
   Future<void> requestCode(String email) async {}
