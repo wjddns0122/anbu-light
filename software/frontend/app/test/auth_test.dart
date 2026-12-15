@@ -101,7 +101,18 @@ void main() {
     expect(container.read(authSessionProvider), isFalse);
   });
 
-  testWidgets('세션이 남아 있으면 로그인 없이 홈으로 간다', (tester) async {
+  testWidgets('세션이 남아 있으면 앱을 열 때 로그인 없이 홈으로 간다', (tester) async {
+    final repo = FakeAuthRepository(signedIn: true);
+    final router = await pumpApp(tester, containerWith(repo));
+    expect(locationOf(router), Routes.home);
+  });
+
+  testWidgets('세션이 없으면 앱을 열 때 로그인 화면으로 간다', (tester) async {
+    final router = await pumpApp(tester, containerWith(FakeAuthRepository()));
+    expect(locationOf(router), Routes.login);
+  });
+
+  testWidgets('세션이 남아 있으면 경로 없이 열어도 홈으로 간다', (tester) async {
     final repo = FakeAuthRepository(signedIn: true);
     final router = await pumpApp(tester, containerWith(repo), location: '/');
     expect(locationOf(router), Routes.home);
