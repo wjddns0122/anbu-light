@@ -1,5 +1,5 @@
 // B6 push 함수 단위 시험. FCM·DB는 흉내 낸다 (네트워크, 비밀값 없이 돈다).
-// 실행 (저장소 루트): deno test software/backend/supabase/functions/tests/
+// 실행 (저장소 루트): deno test software/backend/supabase/functions/tests/push-test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   type Alert,

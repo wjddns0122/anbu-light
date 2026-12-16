@@ -11,7 +11,7 @@ create extension if not exists pg_net with schema extensions;
 -- FCM 등록 토큰. 토큰은 앱 설치(기기)마다 하나이고, 마지막으로 등록한 로그인 사용자의 것이다.
 -- 같은 폰에서 다른 사용자로 로그인해 등록하면 그 사용자로 옮겨 간다.
 create table public.push_tokens (
-  token text primary key check (token ~ '^[^[:space:]]{1,4096}$'),
+  token text primary key check (token ~ '^[^[:space:]]+$' and char_length(token) <= 4096),
   member_id uuid not null references public.members (id) on delete cascade,
   platform text not null default 'android' check (platform in ('android')),
   created_at timestamptz not null default now(),
@@ -42,7 +42,7 @@ begin
   if caller is null or not exists (select 1 from public.members m where m.id = caller) then
     raise exception 'not_member' using errcode = 'P0001';
   end if;
-  if p_token is null or p_token !~ '^[^[:space:]]{1,4096}$' or p_platform is null or p_platform <> 'android' then
+  if p_token is null or p_token !~ '^[^[:space:]]+$' or char_length(p_token) > 4096 or p_platform is null or p_platform <> 'android' then
     raise exception 'invalid_input' using errcode = 'P0001';
   end if;
 
