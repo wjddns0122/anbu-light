@@ -14,10 +14,13 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000006b1', 'b6-guardian-b@example.com'),
   ('00000000-0000-0000-0000-0000000006c1', 'b6-staff-a@example.com'),
   ('00000000-0000-0000-0000-0000000006e1', 'b6-no-member-row@example.com');
+-- auth.users 트리거가 보호자 행을 만든다. 역할만 맞추고, 사용자 X의 행은 지운다 (운영자가 지운 경우).
 insert into public.members (id, role) values
   ('00000000-0000-0000-0000-0000000006a1', 'guardian'),
   ('00000000-0000-0000-0000-0000000006b1', 'guardian'),
-  ('00000000-0000-0000-0000-0000000006c1', 'staff');
+  ('00000000-0000-0000-0000-0000000006c1', 'staff')
+on conflict (id) do update set role = excluded.role;
+delete from public.members where id = '00000000-0000-0000-0000-0000000006e1';
 insert into public.households (id, alias) values
   ('10000000-0000-0000-0000-0000000006aa', '시험 가구 A'),
   ('10000000-0000-0000-0000-0000000006bb', '시험 가구 B');

@@ -19,9 +19,11 @@ select plan(85);
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000000a1a', 'a1-guardian-a@example.com'),
   ('00000000-0000-0000-0000-000000000a1b', 'a1-guardian-b@example.com');
+-- auth.users 트리거가 보호자 행을 만든다. 역할만 맞춘다.
 insert into public.members (id, role) values
   ('00000000-0000-0000-0000-000000000a1a', 'guardian'),
-  ('00000000-0000-0000-0000-000000000a1b', 'guardian');
+  ('00000000-0000-0000-0000-000000000a1b', 'guardian')
+on conflict (id) do update set role = excluded.role;
 insert into public.households (id, alias) values
   ('10000000-0000-0000-0000-000000000a1a', '시험 가구 A'),
   ('10000000-0000-0000-0000-000000000a1b', '시험 가구 B');

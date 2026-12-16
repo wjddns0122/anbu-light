@@ -43,7 +43,8 @@ const deps: PushDeps = {
     if (error) console.error("push_tokens delete", error.code);
   },
   async recordAction(alertId, type) {
-    const { error } = await db.from("alert_actions").insert({ alert_id: alertId, type });
+    // 시스템 기록이다 (I3 5절의 actor). member_id는 비운다.
+    const { error } = await db.from("alert_actions").insert({ alert_id: alertId, actor: "system", type });
     if (error) console.error("alert_actions insert", error.code);
   },
   fcm: account && jwt
