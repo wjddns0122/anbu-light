@@ -1,6 +1,6 @@
 -- I2 서버 → 기기 응답 시험 (public.ingest_response). 실행: supabase test db --workdir software/backend
 -- 기록은 수신 함수(service_role)처럼 records에 on conflict do nothing으로 넣고, 같은 역할로 응답을 계산한다.
--- 보호자·담당자가 알림을 닫는 일은 postgres로 alerts를 바꿔 흉내 낸다 (닫는 함수는 B6·I3에서 만든다).
+-- 보호자·담당자가 알림을 닫는 일은 postgres로 alerts를 바꿔 흉내 낸다 (실제로는 I3 `close_alert`가 같은 열(`state`·`closed_at`·`close_reason`)을 바꾼다).
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -11,9 +11,11 @@ select plan(17);
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000012a1', 'i2-guardian-a@example.com'),
   ('00000000-0000-0000-0000-0000000012c1', 'i2-staff@example.com');
+-- auth.users 트리거(I3)가 보호자 행을 만든다. 역할만 맞춘다 (담당자 S가 보호자로 남으면 5절 시험이 틀린다).
 insert into public.members (id, role) values
   ('00000000-0000-0000-0000-0000000012a1', 'guardian'),
-  ('00000000-0000-0000-0000-0000000012c1', 'staff');
+  ('00000000-0000-0000-0000-0000000012c1', 'staff')
+on conflict (id) do update set role = excluded.role;
 insert into public.households (id, alias) values
   ('10000000-0000-0000-0000-0000000012aa', '시험 가구 A'),
   ('10000000-0000-0000-0000-0000000012cc', '시험 가구 C');
