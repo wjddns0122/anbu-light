@@ -6,7 +6,7 @@ select plan(65);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 A, 담당자 AB / 가구 B: 보호자 B, 담당자 AB / 가구 없음: 사용자 N
--- members 행이 없는 Auth 사용자: 사용자 X
+-- members 행이 없는 Auth 사용자: 사용자 X (auth.users 트리거가 만든 행을 지운 경우)
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'guardian-a@example.com'),
   ('00000000-0000-0000-0000-0000000000b1', 'guardian-b@example.com'),
@@ -15,12 +15,16 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000d1', 'no-household@example.com'),
   ('00000000-0000-0000-0000-0000000000e1', 'no-member-row@example.com');
 
+-- auth.users 트리거가 보호자 행을 만들므로, 역할만 맞춘다 (운영자가 Studio에서 staff로 바꾸는 것과 같다).
 insert into public.members (id, role) values
   ('00000000-0000-0000-0000-0000000000a1', 'guardian'),
   ('00000000-0000-0000-0000-0000000000b1', 'guardian'),
   ('00000000-0000-0000-0000-0000000000c1', 'staff'),
   ('00000000-0000-0000-0000-0000000000c2', 'staff'),
-  ('00000000-0000-0000-0000-0000000000d1', 'guardian');
+  ('00000000-0000-0000-0000-0000000000d1', 'guardian')
+on conflict (id) do update set role = excluded.role;
+-- 사용자 X: 트리거가 만든 행을 운영자가 지운 경우
+delete from public.members where id = '00000000-0000-0000-0000-0000000000e1';
 
 insert into public.households (id, alias) values
   ('10000000-0000-0000-0000-00000000000a', '시험 가구 A'),
@@ -42,12 +46,12 @@ insert into public.alerts (id, household_id, kind, stage) values
   ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'no_response', 'guardian'),
   ('20000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 'emergency', 'agency');
 
--- member_id가 빈 행은 예약 작업 같은 시스템이 남긴 처리 이력이다.
-insert into public.alert_actions (id, alert_id, member_id, type) values
-  ('30000000-0000-0000-0000-0000000000a1', '20000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'ack'),
-  ('30000000-0000-0000-0000-0000000000a0', '20000000-0000-0000-0000-00000000000a', null, 'escalate'),
-  ('30000000-0000-0000-0000-0000000000b1', '20000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b1', 'ack'),
-  ('30000000-0000-0000-0000-0000000000b0', '20000000-0000-0000-0000-00000000000b', null, 'escalate');
+-- actor가 system인 행은 예약 작업 같은 시스템이 남긴 처리 이력이다 (member_id는 비어 있다).
+insert into public.alert_actions (id, alert_id, actor, member_id, type) values
+  ('30000000-0000-0000-0000-0000000000a1', '20000000-0000-0000-0000-00000000000a', 'member', '00000000-0000-0000-0000-0000000000a1', 'acknowledged'),
+  ('30000000-0000-0000-0000-0000000000a0', '20000000-0000-0000-0000-00000000000a', 'system', null, 'notified_agency'),
+  ('30000000-0000-0000-0000-0000000000b1', '20000000-0000-0000-0000-00000000000b', 'member', '00000000-0000-0000-0000-0000000000b1', 'acknowledged'),
+  ('30000000-0000-0000-0000-0000000000b0', '20000000-0000-0000-0000-00000000000b', 'system', null, 'notified_agency');
 
 insert into public.voice_messages (household_id, version, storage_path) values
   ('10000000-0000-0000-0000-00000000000a', 1, 'rls-test/a/1.wav'),
@@ -65,12 +69,14 @@ insert into b2_tables values
   ('public.households'), ('public.members'), ('public.household_members'),
   ('public.devices'), ('public.alerts'), ('public.alert_actions'),
   ('public.voice_messages'), ('public.records'), ('public.rejected_records'),
-  ('public.push_tokens');
+  ('public.push_tokens'), ('public.member_phones');
 
 -- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
 create temp table b2_rpc (fn regprocedure primary key);
 insert into b2_rpc values
-  ('public.register_push_token(text, text)'), ('public.unregister_push_token(text)');
+  ('public.register_push_token(text, text)'), ('public.unregister_push_token(text)'),
+  ('public.update_my_profile(text)'), ('public.update_my_phone(text)'),
+  ('public.ack_alert(uuid)'), ('public.close_alert(uuid, text)');
 
 -- 표·뷰·시퀀스 규칙 위반.
 -- public의 뷰는 security_invoker로 만들어야 RLS를 따른다 (없거나 꺼져 있으면 뷰 소유자 권한으로 RLS를 건너뛴다).
@@ -581,7 +587,7 @@ select is_empty($$ select id from public.alerts $$, '가구 없는 사용자: al
 select is_empty($$ select id from public.alert_actions $$, '가구 없는 사용자: alert_actions 0행');
 select is_empty($$ select household_id from public.voice_messages $$, '가구 없는 사용자: voice_messages 0행');
 
--- members 행이 없는 Auth 사용자: 사용자 X
+-- members 행이 없는 Auth 사용자: 사용자 X (트리거가 만든 행을 운영자가 지운 경우)
 set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000000e1", "role": "authenticated"}';
 
 select is_empty(
@@ -593,8 +599,9 @@ select is_empty(
     union all select 'alerts', id::text from public.alerts
     union all select 'alert_actions', id::text from public.alert_actions
     union all select 'voice_messages', storage_path from public.voice_messages
+    union all select 'member_phones', member_id::text from public.member_phones
   $$,
-  'members 행이 없는 Auth 사용자: 7개 표 모두 0행'
+  'members 행이 없는 Auth 사용자: 8개 표 모두 0행'
 );
 
 reset role;
