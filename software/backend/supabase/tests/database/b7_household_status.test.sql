@@ -180,7 +180,7 @@ reset role;
 -- 3. 열 이름 (I3 3절의 표와 같은 순서)
 select results_eq(
   $$
-    select array_agg(a.attname::text order by a.attnum)
+    select array_agg(a.attname::text collate "default" order by a.attnum)
     from pg_attribute a
     where a.attrelid = 'public.household_status'::regclass and a.attnum > 0 and not a.attisdropped
   $$,
