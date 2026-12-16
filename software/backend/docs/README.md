@@ -223,8 +223,25 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 예약 작업은 Supabase Cron(`pg_cron`)으로 만든다. 확장과 실행 기록 정리 작업(`cron-delete-run-details`, 7일 보관)은 A1 마이그레이션(`20261205061200_a1_hourly_activity.sql`)이 만들었으므로 같은 것을 쓴다. 명령에는 키·토큰을 넣지 않는다 (실행 기록에 남는다, [A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8절).
 
+| 작업 | 주기 | 함수 |
+|---|---|---|
+| `b4-escalate-no-response` | 1분 | `private.escalate_no_response_alerts()` |
+| `b5-refresh-device-status` | 1분 | `private.refresh_device_status()` |
+
 - [ ] 보호자가 30분 동안 확인하지 않으면 기관 단계로 올린다
-- [ ] 수신이 끊기면 10분 뒤 `offline`으로 표시하고, 1시간 뒤 보호자, 6시간 뒤 기관에 알린다 (PRD D5)
+- [x] B5: 기기마다 지금 상태를 `device_status`에 계산한다 (I3 4절). 마지막 수신, 마지막 움직임, 온습도, 센서 오류(`sensor_error_at`, 2026.12.17 결정), 확인 중, 펌웨어, 시험 모드, 지금 배정 가구(`household_id`, 읽기 정책), A1 작업의 마지막 성공 시각(`activity_at`, `cron.job_run_details`에서 옮겨 적는다)
+- [x] B5: 끊긴 지 10분부터 끊긴 구간을 `device_offline_spans`에 기록한다 (2026.12.17 결정, I3 10절 24번). 대시보드 D7 연결 띠가 읽는다
+- [x] B5: 끊긴 지 1시간이면 보호자 단계, 6시간이면 기관 단계 `offline` 알림 (PRD D5). `occurred_at`은 끊기기 전 마지막 수신이고, 확인 중에 끊겼으면 그 확인의 시작 시각을 `check_started_at`에 남긴다 (확인 중 끊김, 2026.12.17 결정)
+- [x] B5: 다시 연결되면 `reconnected` 기록을 남기고, 보호자 단계의 `open` 알림만 사유 `device_issue`로 닫고 시스템 `closed`를 남긴다. 기관 단계까지 간 알림과 사람이 처리 중인 알림은 사람이 닫는다 (2026.12.17 결정)
+
+예약 작업이 실패하면 화면은 "서버 갱신 지연"만 보인다 (`household_status.status_at`, I3 3절). 원인은 운영자가 `cron.job_run_details`에서 본다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8.2절). 두 작업은 따로 돌아서 한쪽이 실패해도 다른 쪽은 멈추지 않는다.
+
+시험은 `tests/database/b5_device_status.test.sql`(I3 4절 끊김 기록의 시험 기준 1~5 포함)과 `b4_escalation.test.sql`이다. 시각은 `now()` 기준으로 기록의 받은 시각을 앞으로 당겨 만든다.
+
+알고 있는 한계:
+
+- 마지막 움직임·온습도는 조건에 맞는 기록 가운데 가장 늦게 받은 기록부터 72시간 5분 안에 받은 기록만 본다. 발생 시각 범위(받은 시각 − 72시간 ~ + 5분) 밖의 기록은 쓰지 않으므로 결과는 같다.
+- 끊긴 채 기기를 옮기면 새 가구의 끊김은 배정 시작부터 센다. 그래서 새 가구의 `offline` 알림은 배정 1시간 뒤에 따로 생긴다. 옮기기 전에 이전 가구의 열린 알림은 사람이 처리한다 (I3 10절 21번).
 
 ### B6 푸시
 
