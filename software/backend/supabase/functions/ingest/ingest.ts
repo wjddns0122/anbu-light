@@ -47,7 +47,7 @@ export async function sha256(text: string) {
 }
 
 async function readLimited(req: Request): Promise<string | null> {
-  const chunks: Uint8Array[] = [];
+  const chunks: BlobPart[] = [];
   let size = 0;
   for await (const chunk of req.body ?? []) {
     size += chunk.length;
