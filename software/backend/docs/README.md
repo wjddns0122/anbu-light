@@ -228,7 +228,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 | `b4-escalate-no-response` | 1분 | `private.escalate_no_response_alerts()` |
 | `b5-refresh-device-status` | 1분 | `private.refresh_device_status()` |
 
-- [ ] 보호자가 30분 동안 확인하지 않으면 기관 단계로 올린다
+- [x] B4: 보호자 단계 무응답 알림을 30분 동안 아무도 확인하지 않으면 기관 단계로 올리고 시스템 `notified_agency`를 남긴다 (PRD S2-1). 보호자든 담당자든 확인(`acknowledged`)하면 멈춘다 (2026.12.17 결정, I3 10절 17번). 온도는 올리지 않는다 (I3 10절 13번). 시험 모드 알림도 같은 경로다
 - [x] B5: 기기마다 지금 상태를 `device_status`에 계산한다 (I3 4절). 마지막 수신, 마지막 움직임, 온습도, 센서 오류(`sensor_error_at`, 2026.12.17 결정), 확인 중, 펌웨어, 시험 모드, 지금 배정 가구(`household_id`, 읽기 정책), A1 작업의 마지막 성공 시각(`activity_at`, `cron.job_run_details`에서 옮겨 적는다)
 - [x] B5: 끊긴 지 10분부터 끊긴 구간을 `device_offline_spans`에 기록한다 (2026.12.17 결정, I3 10절 24번). 대시보드 D7 연결 띠가 읽는다
 - [x] B5: 끊긴 지 1시간이면 보호자 단계, 6시간이면 기관 단계 `offline` 알림 (PRD D5). `occurred_at`은 끊기기 전 마지막 수신이고, 확인 중에 끊겼으면 그 확인의 시작 시각을 `check_started_at`에 남긴다 (확인 중 끊김, 2026.12.17 결정)
