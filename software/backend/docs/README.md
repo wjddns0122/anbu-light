@@ -46,6 +46,8 @@ DEVICE_TOKEN=local-test-token python3 hardware/share_ai/send_sample.py http://12
 
 `local-test-token`은 로컬 시험용 값이다. `seed.sql`이 이 값의 해시를 시험 기기 `sample-000`으로 넣는다. 실제 기기 토큰은 이 방식으로 넣지 않는다.
 
+`seed.sql`은 로컬 화면 확인용 지어낸 자료(가구 5개: 정상, 비상, 확인 중 끊김, 시험 모드 확인 중, 기기 없음)도 넣는다 (2026.12.17 결정). 로그인은 `guardian1@example.com`·`guardian2@example.com`·`staff1@example.com`으로 하고, 이메일 코드는 로컬 Mailpit(`http://127.0.0.1:54324`)에서 본다. 시각은 seed를 넣은 순간 기준이라 예약 작업이 돌면 상태가 바뀐다. 처음 모양이 필요하면 `supabase db reset`을 다시 한다.
+
 ### Homebrew·Docker Desktop을 쓸 수 없을 때 (Intel Mac)
 
 Homebrew 공식 설치 스크립트는 Intel Mac에서 `Homebrew on macOS is only supported on Apple Silicon processors!`를 내고 멈춘다 (12.03 확인). 관리자 권한이 없으면 Docker Desktop도 설치할 수 없다. 이때는 각 배포처의 공식 파일을 받아 `~/.local`에 설치한다. 관리자 권한은 필요 없다. 받은 파일은 배포처가 함께 올린 체크섬으로 확인하고, 체크섬이 `OK`일 때만 설치한다. 아래 버전은 2026-12-03 macOS 13 Intel Mac에서 확인했다.
@@ -113,7 +115,7 @@ software/backend/
     ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
-    └── seed.sql            로컬 시험 기기
+    └── seed.sql            로컬 시험 기기와 화면 확인용 지어낸 자료
 ```
 
 `functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`에서 복사해 왔다. I2 응답(2026.12.17)부터는 `software/backend` 쪽만 고친다. `hardware/cloud/`의 사본은 옛 응답(`saved`·`duplicated`·`rejected`) 그대로이고, `main`에 병합되면 CI의 클라우드 반영(`backend.yml`의 함수 배포)으로 `software/backend`의 수신 함수가 배포 기준이 된다.
