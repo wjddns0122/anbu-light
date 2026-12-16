@@ -109,6 +109,8 @@ software/backend/
 └── supabase/
     ├── config.jsonc        로컬 스택 설정. ingest는 JWT 검사를 끄고 기기 토큰으로 인증
     ├── functions/ingest/   수신 함수
+    ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
+    ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
     └── seed.sql            로컬 시험 기기
@@ -149,7 +151,7 @@ software/backend/
 - [x] `devices`에 가구를 연결한다. 배정 전에도 기기 수신이 가능하다
 - [x] `alerts`, `alert_actions`: 알림 상태와 처리 기록. 종료 상태에는 시각과 사유가 필요하며, 사유는 AI 라벨로 쓴다
 - [x] `voice_messages`: 가족 음성 파일 경로와 가구별 버전
-- [ ] `push_tokens`: 푸시 방식이 정해진 뒤 (PRD D11)
+- [x] `push_tokens`: 보호자 앱의 FCM 등록 토큰 (B6)
 
 ### B2 접근 제어 (RLS)
 
@@ -205,7 +207,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 - [x] 다시 보낸 기록으로 알림이 두 번 생기지 않는다. 알림에 만든 기록의 열쇠(`device_id`, `boot_id`, `seq`)를 남긴다
 - [ ] I2를 하드웨어와 확정한다 (제안서 8절의 확인 항목). 확정되면 수신 함수 응답에 `alerts`·`commands`를 넣는다
 
-알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 누구에게 알리고(B6) 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `emergency_repeated`, `temp_normal`, `check_ok_late`이고 `member_id`가 비어 있다. 처리 기록 이름을 앱·대시보드(mock의 `acknowledged`, `closed` 등)와 맞추는 일은 I3에서 한다.
+알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 보호자 푸시(B6)는 단계와 상관없이 새 알림마다 보낸다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `emergency_repeated`, `temp_normal`, `check_ok_late`이고 `member_id`가 비어 있다. 처리 기록 이름을 앱·대시보드(mock의 `acknowledged`, `closed` 등)와 맞추는 일은 I3에서 한다.
 
 시험은 `tests/database/b3_alerts.test.sql`이다. 비상 합치기, `temp_normal`, `check_ok_late`의 조건(기기·부팅·가구·상태·기록 순서)과 `t_ms` 범위는 하나만 빠져도 시험이 실패하도록 미끼를 둔다.
 
@@ -223,8 +225,18 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 ### B6 푸시
 
-- [ ] 푸시 방식을 정한다 (PRD D11. Firebase 프로젝트를 만들지 않으므로 FCM은 쓰지 않는다)
-- [ ] 발송 함수를 만든다
+Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함). 설계, 앱 쪽 약속, 클라우드 설정, 확인 방법은 [B6_푸시.md](B6_푸시.md)에 있다.
+
+- [x] 푸시 방식을 정한다: FCM HTTP v1, Edge Function `push`
+- [x] 앱이 자기 토큰을 등록·해제하는 함수 `register_push_token`, `unregister_push_token`을 만든다. 표 `push_tokens`는 앱에 열지 않는다
+- [x] 새 알림마다 트리거(`alerts_request_push`)가 pg_net으로 함수를 부른다. 주소와 호출 비밀값은 Vault에서 읽고, 없으면 부르지 않는다. 실패해도 알림 생성은 실패하지 않는다
+- [x] 그 가구의 보호자 토큰마다 보내고, 무효 토큰을 지우고, 보냈으면 `notified_guardian` 처리 기록을 남긴다
+- [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
+- [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
+
+트리거 함수 `private.request_alert_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.
+
+함수 단위 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/push-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 
 ### B7 대시보드 조회 (I3)
 

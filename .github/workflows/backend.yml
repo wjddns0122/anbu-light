@@ -3,7 +3,7 @@
 #   로컬에서 같은 시험: supabase test db --workdir software/backend
 # - db-push: main에 병합된 마이그레이션과 Edge Function만 클라우드 프로젝트에 반영한다.
 #   main push에서 마이그레이션이 바뀌면 supabase db push, 함수가 바뀌면 supabase functions deploy를 한다.
-#   수동 실행하면 둘 다 한다. db-test가 통과한 뒤에만 돈다.
+#   수동 실행하면 둘 다 한다. db-test와 function-test가 통과한 뒤에만 돈다.
 #   저장소 변수 SUPABASE_DEPLOY_ENABLED가 'true'일 때만 돌고, 비밀값은 GitHub 환경 production에 둔다.
 #   준비 절차: software/backend/docs/클라우드_반영.md
 name: backend
@@ -41,6 +41,24 @@ jobs:
       - name: pgTAP 시험
         run: supabase test db --workdir software/backend
 
+  # B6 push 함수 단위 시험 (FCM·DB는 흉내 낸다). 로컬: deno test software/backend/supabase/functions/tests/push-test.ts
+  function-test:
+    name: 함수 시험 (Deno)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x # config.jsonc의 edge_runtime.deno_version과 같은 주 버전
+
+      - name: 형 검사
+        run: deno check --config software/backend/supabase/functions/push/deno.json software/backend/supabase/functions/push/index.ts
+
+      - name: 단위 시험
+        run: deno test software/backend/supabase/functions/tests/push-test.ts
+
   changes:
     name: 반영할 변경 확인
     if: github.event_name == 'push'
@@ -63,11 +81,12 @@ jobs:
 
   db-push:
     name: 클라우드 반영 (db push, functions deploy)
-    needs: [db-test, changes]
+    needs: [db-test, function-test, changes]
     # changes는 수동 실행 때 건너뛰므로 !cancelled()로 판단을 이어 간다. PR에서는 돌지 않는다.
     if: >-
       !cancelled()
       && needs.db-test.result == 'success'
+      && needs.function-test.result == 'success'
       && github.ref == 'refs/heads/main'
       && vars.SUPABASE_DEPLOY_ENABLED == 'true'
       && (github.event_name == 'workflow_dispatch'
