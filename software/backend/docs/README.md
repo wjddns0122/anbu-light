@@ -118,6 +118,8 @@ software/backend/
 
 `functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`의 복사본이다. 클라우드에 올라가 있는 것은 `hardware/cloud/` 쪽이므로, 한쪽을 고치면 다른 쪽도 맞춘다. 정식으로 옮길 때는 하드웨어 담당에게 알린다.
 
+클라우드 데이터베이스는 손으로 바꾸지 않고, `main`에 병합된 마이그레이션만 CI가 반영한다 (12.16 결정). 준비와 이력 맞추기는 [클라우드 반영](클라우드_반영.md)에 있다.
+
 ## 기능 목록
 
 ### B0 기기 수신 `POST /ingest`
@@ -157,15 +159,15 @@ software/backend/
 
 - [x] 보호자는 자기 가구만 본다
 - [x] 담당자는 배정된 가구만 본다 (여러 가구 배정 포함)
-- [x] 가구에 연결되지 않은 사용자는 자기 `members` 행만 본다. `members` 행이 없는 Auth 사용자와 로그인하지 않은 사용자(`anon`)는 아무것도 읽지 못한다
+- [x] 가구에 연결되지 않은 사용자는 자기 `members` 행만 본다. `members` 행이 없는 Auth 사용자(로그인하면 트리거가 행을 만들므로, 운영자가 행을 지운 경우)와 로그인하지 않은 사용자(`anon`)는 아무것도 읽지 못한다
 - [x] 앱 사용자는 표를 직접 추가·수정·삭제하지 못한다
 - [x] 기기 토큰 해시(`token_hash`)와 원본 기록(`records`, `rejected_records`와 그 번호 시퀀스)은 앱에 열지 않는다
-- [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`member_id`가 빈 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
+- [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`actor = 'system'`인 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
 - [x] 권한 시험이 B3 이후에 만들 표·뷰·시퀀스·함수의 형태를 확인한다. `public`의 뷰는 `security_invoker`와 읽는 관계, `public`의 구체화 뷰·외부 표는 `authenticated`의 읽기 권한, `private`의 표·뷰·시퀀스는 `anon`·`authenticated` 권한을 본다. `public` 함수는 실행 권한과 `security definer` 여부, `private` 함수는 PUBLIC 실행 권한, `public`·`private` 함수는 설정(`search_path`만 빈 값)을 보고, 그 밖의 schema에는 앱 객체가 없는지 본다. 규칙마다 위반 객체를 만들어 검사가 잡는지도 시험 안에서 확인한다
 
 앱에서 `devices`를 읽을 때는 `select=device_id,household_id`처럼 열 이름을 적는다. `token_hash` 열을 막아 두었기 때문에 `select=*`는 거부된다.
 
-정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록을 화면에 보여 줄 방식은 A1·B7에서 정한다.
+정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록은 앱에 열지 않는다. 화면에는 A1 집계 표 `hourly_activity`와 배정 이력 `device_assignments`(열 권한으로 `household_id`·`valid_from`·`valid_to`만)를 같은 정책 모양으로 보여 준다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 7절). 지금 상태의 마지막 움직임 시각과 마지막 수신 시각은 이 표가 아니라 B5의 `device_status`가 맡는다 (I3 제안 4절, A1 설계 12절 9번).
 
 Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `anon`·`authenticated`에 기본으로 연다. 새로 만들 때는 B0·B1처럼 권한을 먼저 회수하고, identity 열이 있으면 시퀀스 권한도 회수한다. B0에서 빠졌던 `rejected_records_id_seq`는 B2에서 닫았다. 표와 뷰는 `tests/database/b2_rls.test.sql`의 권한 시험 대상(`b2_tables`)에도 넣는다. 넣지 않으면 시험이 실패한다.
 
@@ -185,7 +187,7 @@ B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다
 | `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
 | 높은 권한이 필요한 처리 | `private`에 `security definer` 함수로 만들고, 안에서 `private.member_household_ids()`로 호출자의 가구인지 확인한다. `revoke all on function … from public` 뒤 `authenticated`에만 `grant execute`하고, 앱은 `public`의 invoker 함수를 거쳐 부른다 | RLS를 건너뛰는 코드를 API 밖에 두고 호출자 확인을 함수 안에서 한다. PostgreSQL은 새 함수를 PUBLIC에 기본으로 연다 |
 | `public`·`private`의 모든 함수와 프로시저 | `set search_path = ''`만 붙이고 이름은 schema까지 적는다. `set role` 같은 다른 설정은 붙이지 않는다 (집계 함수는 제외) | 호출자가 바꾼 `search_path`로 다른 객체를 실행시키지 못하게 하고, 설정으로 역할을 바꿔 권한을 넘지 못하게 한다. 설정을 붙인 프로시저는 `COMMIT`·`ROLLBACK`을 쓸 수 없으므로(함수도 쓸 수 없다), 중간 `COMMIT` 없이 한 번의 호출 안에서 끝나게 만든다 |
-| `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다 | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
+| `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다. 예외: `pg_cron`은 확장 정의가 schema를 `pg_catalog`로 고정하므로(`relocatable = false`) `with schema pg_catalog`로 설치한다. 확장이 만드는 `cron` schema에 `anon`·`authenticated`의 USAGE가 없는지 시험 1절에서 확인한다 (A1) | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
 
 Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되면 그 기능의 PR에서 권한 시험을 넓힌다.
 
@@ -218,6 +220,8 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 ### B4·B5 예약 작업 (1분)
 
+예약 작업은 Supabase Cron(`pg_cron`)으로 만든다. 확장과 실행 기록 정리 작업(`cron-delete-run-details`, 7일 보관)은 A1 마이그레이션(`20261205061200_a1_hourly_activity.sql`)이 만들었으므로 같은 것을 쓴다. 명령에는 키·토큰을 넣지 않는다 (실행 기록에 남는다, [A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8절).
+
 - [ ] 보호자가 30분 동안 확인하지 않으면 기관 단계로 올린다. 누가(보호자·담당자) 확인하든 멈춘다 (I3 제안 10절 17번)
 - [ ] 수신이 끊기면 10분 뒤 `offline`으로 표시하고, 1시간 뒤 보호자, 6시간 뒤 기관에 알린다 (PRD D5). 확인 도중 끊겨도 이 규칙만 따르고, `offline` 알림의 `check_started_at`에 확인 시작 시각을 넣는다 (I3 제안 5절)
 - [ ] 끊긴 지 10분부터 끊긴 구간을 `device_offline_spans`에 기록한다. 대시보드 D7 연결 띠가 쓴다 (I3 제안 4절, 10절 24번)
@@ -246,7 +250,16 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] I3 제안을 확정한다 (PR #28, 2026-12-17 병합. 승인 요건은 12.16 회의 합의로 갈음). 12.17 보완은 PR #36이다
 - [ ] 가구 상태·우선순위 뷰를 만든다 (`emergency` > `alert` > `offline` > `checking` > `normal`)
 - [ ] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (비상은 처음부터 기관 단계, PRD S3·S2-1)
-- [ ] 상태 변경 함수를 만든다 (`ack_alert`, `close_alert(reason)` 등)
+- [x] 로그인 뒤 `members` 행: `auth.users` 트리거(`on_auth_user_created_create_member`)가 보호자 행을 만든다 (I3 6절)
+- [x] `members.display_name`과 `update_my_profile` (30자 이내, 빈 값이면 지움)
+- [x] `member_phones`와 `update_my_phone`: 보호자 본인과 그 가구에 배정된 담당자만 읽는다 (I3 10절 1번의 (가)(나)(다))
+- [x] `alert_actions.actor`(`member`·`system`)와 `type`·`actor` 제약 (I3 5절). actor를 적지 않은 기록은 `system`이다
+- [x] `ack_alert`: 사람마다 확인 기록 하나, `state`는 `open`일 때만 바꾼다. 누가 확인하든 B4의 30분 올림이 멈춘다 (12.17 결정)
+- [x] `close_alert(reason)`: 먼저 닫은 사람 기준, 사유에 `outing` 포함. 기관 단계 `offline` 알림도 사람이 닫는다 (12.17 결정)
+- [ ] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령. I2 확정 뒤)
+- [ ] `request_visit`, `submit_visit_result`, `visit_results` (12.23)
+
+시험은 `tests/database/i3_member_alert_rpc.test.sql`이다. 함수는 B2 규칙대로 `public`의 invoker 함수가 `private`의 definer 함수를 부르고, definer 함수가 `private.member_household_ids()`로 호출자의 가구를 확인한다. 트리거 함수 `private.create_member_for_user`는 호출자 확인이 없는 B2 규칙의 예외다 (앱이 부를 수 없다). 시험 자료는 트리거가 만든 `members` 행의 역할만 바꾼다 (`on conflict do update`).
 - [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)
 
 ### B8·B9 음성과 기기 등록
