@@ -33,3 +33,21 @@ jobs:
 
       - name: pgTAP 시험
         run: supabase test db --workdir software/backend
+
+  # B6 push 함수 단위 시험 (FCM·DB는 흉내 낸다). 로컬: deno test software/backend/supabase/functions/tests/
+  function-test:
+    name: 함수 시험 (Deno)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x # config.jsonc의 edge_runtime.deno_version과 같은 주 버전
+
+      - name: 형 검사
+        run: deno check --config software/backend/supabase/functions/push/deno.json software/backend/supabase/functions/push/index.ts
+
+      - name: 단위 시험
+        run: deno test software/backend/supabase/functions/tests/
