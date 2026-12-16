@@ -36,7 +36,8 @@ software/ai/
 - [x] `software/ai/` 폴더, 역할 안내, 기능 목록
 - [x] 코드·문서만 올리는 허용 목록 무시 규칙 (실제 기록·분석 결과·노트북·가상 환경을 막는다)
 - [x] Python 3.14와 pandas 버전 고정, 설치 방법
-- [x] 시험 실행 명령과 CI(`.github/workflows/ai.yml`): 표준 라이브러리 `unittest`로 `software/ai/test_*.py`를 돌린다 (역할 안내 "검증", `CONTRIBUTING.md` 5절)
+- [x] 시험 실행 명령과 CI(`.github/workflows/ai.yml`): 표준 라이브러리 `unittest`로 `software/ai/test_*.py`를 돌린다 (역할 안내 "검증")
+- [ ] `CONTRIBUTING.md` 5절 검증 표에 AI 줄(위 명령과 `ai.yml`)을 더한다. 공용 규칙 변경이라 팀장 승인을 받은 뒤 한다
 - [x] 원본 기록 전처리(`records.py`): 중복 빼기, 빈 `t_ms` 채우기(share_ai 6장), 실제 모드 표시, 살아 있는 5분 칸과 유실 칸(A1 설계 5절). A2·A4가 함께 쓴다
 
 ### A1 시간대별 활동·온습도 집계

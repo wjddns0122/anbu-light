@@ -95,12 +95,13 @@ Python 3.14.10. uv가 내려받은 파일을 스스로 확인한 뒤 `~/.local/s
 
 검증은 저장소의 시험 파일과 각 도구의 표준 명령으로만 한다 ([CONTRIBUTING.md](../../CONTRIBUTING.md) 5절). 외부 내용(패키지 배포처, 클라우드 데이터 등)을 확인하는 스크립트나 검증만을 위한 별도 파이썬 코드는 저장소 안에도 밖에도 만들지 않는다. 패키지는 `pip index versions`, `pip check` 같은 pip 명령으로, 무시 규칙은 `git check-ignore -v --no-index`로 확인한다.
 
-시험은 표준 라이브러리 `unittest`로 쓴다. 따로 설치할 시험 도구가 없다. 저장소 루트에서 다음을 실행한다 ([CONTRIBUTING.md](../../CONTRIBUTING.md) 5절).
+시험은 표준 라이브러리 `unittest`로 쓴다. 따로 설치할 시험 도구가 없다. 저장소 루트에서 다음을 실행한다.
 
 ```bash
 software/ai/.venv/bin/python -m unittest discover -s software/ai -v
 ```
 
+- 이 명령을 [CONTRIBUTING.md](../../CONTRIBUTING.md) 5절 검증 표에 더하는 일은 공용 규칙 변경이므로 팀장 승인을 받은 뒤 따로 한다 ([기능 목록](docs/README.md) 준비).
 - 시험 파일은 `software/ai/test_*.py`다. 시험 입력은 시험 코드 안에서 [synthetic_records.py](synthetic_records.py)로 지어내거나 [sample_records.jsonl](../../hardware/share_ai/sample_records.jsonl)을 읽는다. 시험 자료 파일은 올리지 않는다.
 - CI는 [.github/workflows/ai.yml](../../.github/workflows/ai.yml)이다. `software/ai/`나 `sample_records.jsonl`이 바뀐 PR과 `main` 반영 때 같은 명령을 돌린다. Actions 기록은 공개되므로 CI 시험은 지어낸 값으로만 돌리고, 클라우드 키를 저장소 비밀값으로 넣지 않는다.
 

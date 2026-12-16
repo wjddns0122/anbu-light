@@ -1,5 +1,5 @@
 # AI 파이썬 시험. software/ai가 바뀐 PR과 main 반영 때 돈다.
-# 로컬에서 같은 시험: software/ai/.venv/bin/python -m unittest discover -s software/ai -v (CONTRIBUTING.md 5절)
+# 로컬에서 같은 시험: software/ai/.venv/bin/python -m unittest discover -s software/ai -v (software/ai/README.md "검증")
 # Actions 기록은 공개되므로 지어낸 값으로만 돌린다. 클라우드 키를 저장소 비밀값으로 넣지 않는다.
 name: ai
 
