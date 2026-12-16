@@ -4,10 +4,11 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다. 개수는 이 시험의 기기로 좁혀 센다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(40);
 
 -- 준비 (postgres 권한)
--- 가구 A: 보호자 A, 기기 b3-dev-a·b3-dev-a2·b3-dev-move / 가구 B: 기기 b3-dev-b / 가구에 등록되지 않은 기기 b3-dev-none
+-- 가구 A: 보호자 A, 기기 b3-dev-a·b3-dev-a2·b3-dev-move·b3-dev-c·b3-dev-late / 가구 B: 기기 b3-dev-b
+-- 가구에 등록되지 않은 기기 b3-dev-none
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000003a1', 'b3-guardian-a@example.com');
 -- auth.users 트리거가 보호자 행을 만든다. 역할만 맞춘다.
@@ -24,7 +25,16 @@ insert into public.devices (device_id, token_hash, household_id) values
   ('b3-dev-a2', 'test-hash', '10000000-0000-0000-0000-0000000003aa'),
   ('b3-dev-move', 'test-hash', '10000000-0000-0000-0000-0000000003aa'),
   ('b3-dev-b', 'test-hash', '10000000-0000-0000-0000-0000000003bb'),
-  ('b3-dev-none', 'test-hash', null);
+  ('b3-dev-none', 'test-hash', null),
+  ('b3-dev-c', 'test-hash', '10000000-0000-0000-0000-0000000003aa'),
+  ('b3-dev-late', 'test-hash', '10000000-0000-0000-0000-0000000003aa');
+
+-- 알림의 가구는 기록이 생긴 시각의 배정으로 정한다. 트리거는 배정을 now()에 열므로, 늦게 도착한 기록(발생 시각이 now()보다
+-- 이름)도 가구를 찾게 배정 시작을 7일 앞으로 옮긴다. b3-dev-late는 1시간 전부터 배정된 기기다.
+update public.device_assignments set valid_from = now() - interval '7 days'
+where device_id like 'b3-dev-%' and device_id <> 'b3-dev-late';
+update public.device_assignments set valid_from = now() - interval '1 hour'
+where device_id = 'b3-dev-late';
 
 -- 사건 기록 하나를 수신 함수와 같은 모양으로 넣는다.
 create function pg_temp.b3_event(device text, boot bigint, seq bigint, name text, t_ms bigint, test_mode boolean)
@@ -35,6 +45,24 @@ as $$
   values (device, boot, seq, 'event', name, 0, t_ms, test_mode,
     jsonb_build_object('seq', seq, 'type', 'event', 'name', name, 'value', 0, 't_ms', t_ms))
   on conflict (device_id, boot_id, seq) do nothing
+$$;
+
+-- 움직임 기록 하나를 넣는다 (시험 모드).
+create function pg_temp.b3_motion(device text, boot bigint, seq bigint, value integer, t_ms bigint)
+returns void
+language sql
+as $$
+  insert into public.records (device_id, boot_id, seq, type, value, t_ms, test_mode, data)
+  values (device, boot, seq, 'motion', value, t_ms, true, '{"type": "motion"}')
+  on conflict (device_id, boot_id, seq) do nothing
+$$;
+
+-- now()에서 ago만큼 앞선 발생 시각(t_ms, 밀리초).
+create function pg_temp.b3_ms(ago interval)
+returns bigint
+language sql
+as $$
+  select (extract(epoch from now() - ago) * 1000)::bigint
 $$;
 
 select has_trigger('public', 'records', 'records_create_alert', 'records에 알림 생성 트리거가 있다');
@@ -77,7 +105,7 @@ select pg_temp.b3_event('b3-dev-a', 2, 1, 'emergency', null, true);
 select set_eq(
   $$
     select a.boot_id, a.seq, x.type, x.member_id
-    from public.alerts a left join public.alert_actions x on x.alert_id = a.id
+    from public.alerts a left join public.alert_actions x on x.alert_id = a.id and x.type <> 'notified_agency'
     where a.device_id = 'b3-dev-a' and a.kind = 'emergency'
   $$,
   $$ values (1::bigint, 10::bigint, 'emergency_repeated', null::uuid), (2, 1, null, null) $$,
@@ -108,7 +136,7 @@ select pg_temp.b3_event('b3-dev-a', 7, 6, 'emergency', null, false);
 select set_eq(
   $$
     select a.seq, a.state, x.type
-    from public.alerts a left join public.alert_actions x on x.alert_id = a.id
+    from public.alerts a left join public.alert_actions x on x.alert_id = a.id and x.type <> 'notified_agency'
     where a.device_id = 'b3-dev-a' and a.boot_id = 7
   $$,
   $$ values (1::bigint, 'closed', 'emergency_repeated'), (3, 'open', null), (5, 'acknowledged', 'emergency_repeated') $$,
@@ -129,7 +157,7 @@ on conflict (device_id, boot_id, seq) do nothing;
 select results_eq(
   $$
     select a.device_id, a.seq, count(x.id)
-    from public.alerts a left join public.alert_actions x on x.alert_id = a.id
+    from public.alerts a left join public.alert_actions x on x.alert_id = a.id and x.type <> 'notified_agency'
     where a.boot_id = 8 and a.device_id in ('b3-dev-a', 'b3-dev-a2')
     group by a.device_id, a.seq
     order by a.device_id, a.seq
@@ -250,7 +278,7 @@ select pg_temp.b3_event('b3-dev-move', 2, 1, 'temp_normal', null, false);
 select set_eq(
   $$
     select a.household_id, a.seq, count(x.id)
-    from public.alerts a left join public.alert_actions x on x.alert_id = a.id
+    from public.alerts a left join public.alert_actions x on x.alert_id = a.id and x.type <> 'notified_agency'
     where a.device_id = 'b3-dev-move' and a.kind = 'emergency'
     group by a.household_id, a.seq
   $$,
@@ -361,14 +389,109 @@ select set_eq(
     from public.alerts a left join public.alert_actions x on x.alert_id = a.id
     where a.device_id = 'b3-dev-a' and a.boot_id = 6
   $$,
-  $$ values (1::bigint, 'no_response', 'open', 'check_ok_late'), (3, 'temp_high', 'closed', 'temp_normal') $$,
+  $$
+    values (1::bigint, 'no_response', 'open', 'check_ok_late'), (3, 'temp_high', 'closed', 'temp_normal'),
+      (3, 'temp_high', 'closed', 'closed')
+  $$,
   '한 문장으로 넣은 묶음: 무응답 뒤 늦은 응답, 고온 뒤 정상 복귀를 차례대로 처리한다'
+);
+
+
+-- 5. B3 보완 (I3 5절): 시스템 처리 기록, 알림의 가구(배정 이력), 알림을 만들 때의 마지막 움직임과 확인 시작 시각
+select results_eq(
+  $$
+    select x.type, x.actor, x.member_id
+    from public.alert_actions x join public.alerts a on a.id = x.alert_id
+    where a.device_id = 'b3-dev-a' and a.boot_id = 1 and a.seq = 10
+    order by x.created_at
+  $$,
+  $$ values ('notified_agency', 'system', null::uuid), ('emergency_repeated', 'system', null) $$,
+  'emergency: 새 비상 알림에는 시스템 notified_agency 기록을 하나 남기고, 다시 온 비상에는 남기지 않는다'
+);
+select results_eq(
+  $$
+    select x.type, x.actor, x.member_id
+    from public.alert_actions x join public.alerts a on a.id = x.alert_id
+    where a.device_id = 'b3-dev-a' and a.boot_id = 1 and a.seq = 12
+    order by x.created_at
+  $$,
+  $$ values ('temp_normal', 'system', null::uuid), ('closed', 'system', null) $$,
+  'temp_normal: 아무도 처리하지 않은 알림을 닫을 때 temp_normal 뒤에 시스템 closed 기록을 남긴다'
+);
+select is_empty(
+  $$
+    select x.id
+    from public.alert_actions x join public.alerts a on a.id = x.alert_id
+    where a.device_id like 'b3-dev-%'
+      and (x.actor is distinct from 'system' or x.member_id is not null)
+  $$,
+  '트리거가 남긴 처리 기록은 모두 시스템 기록(actor = system, member_id 없음)이다'
+);
+select is(
+  (
+    select count(*)
+    from public.alert_actions x join public.alerts a on a.id = x.alert_id
+    where a.device_id = 'b3-dev-a' and a.boot_id = 1 and a.seq = 13 and x.type = 'closed'
+  ),
+  0::bigint,
+  'temp_normal: 확인함 상태라 닫지 않은 알림에는 closed 기록을 남기지 않는다'
+);
+
+-- b3-dev-move는 2절에서 now()에 가구 A → B로 옮겼다 (A 구간은 [now() − 7일, now())).
+-- 하루 전에 생긴 기록은 이전 가구 A, 발생 시각이 없는(받은 시각 now()) 기록은 새 가구 B의 알림이 된다.
+select pg_temp.b3_event('b3-dev-move', 3, 1, 'emergency', pg_temp.b3_ms('1 day'), false);
+select pg_temp.b3_event('b3-dev-move', 3, 2, 'temp_high', null, false);
+select set_eq(
+  $$ select seq, kind, household_id from public.alerts where device_id = 'b3-dev-move' and boot_id = 3 $$,
+  $$
+    values (1::bigint, 'emergency', '10000000-0000-0000-0000-0000000003aa'::uuid),
+      (2, 'temp_high', '10000000-0000-0000-0000-0000000003bb')
+  $$,
+  '알림의 가구: 기록이 생긴 시각에 기기가 배정돼 있던 가구다 (옮기기 전에 생긴 기록은 이전 가구)'
+);
+
+-- b3-dev-late는 1시간 전부터 배정됐다. 2시간 전에 생긴 비상은 배정이 없던 때라 알림을 만들지 않는다.
+-- 움직임: 90분 전(배정 전), 50분 전(배정 뒤). 알림의 last_motion_at은 배정 구간 안의 50분 전이다.
+select pg_temp.b3_motion('b3-dev-late', 1, 1, 1, pg_temp.b3_ms('90 minutes'));
+select pg_temp.b3_motion('b3-dev-late', 1, 2, 1, pg_temp.b3_ms('50 minutes'));
+select pg_temp.b3_event('b3-dev-late', 1, 3, 'emergency', pg_temp.b3_ms('2 hours'), false);
+select pg_temp.b3_event('b3-dev-late', 1, 4, 'emergency', pg_temp.b3_ms('30 minutes'), false);
+select results_eq(
+  $$ select seq, last_motion_at from public.alerts where device_id = 'b3-dev-late' order by seq $$,
+  $$ values (4::bigint, to_timestamp(pg_temp.b3_ms('50 minutes') / 1000.0)) $$,
+  '알림의 가구: 기록이 생긴 시각에 배정이 없으면 알림을 만들지 않고, 마지막 움직임은 배정 구간 안에서만 찾는다'
+);
+
+-- b3-dev-c 부팅 1: 움직임 40분 전(1), 20분 전(1), 15분 전(0, 감지 끝), 발생 시각 없음(1) → 확인 시작 10분 전 → 질문 5분 전
+-- → 무응답 7. 이어서 확인 시작 8 → 응답 9 → 무응답 10 (사이에 응답이 있어 확인 시작 시각을 비운다)
+select pg_temp.b3_motion('b3-dev-c', 1, 1, 1, pg_temp.b3_ms('40 minutes'));
+select pg_temp.b3_motion('b3-dev-c', 1, 2, 1, pg_temp.b3_ms('20 minutes'));
+select pg_temp.b3_motion('b3-dev-c', 1, 3, 0, pg_temp.b3_ms('15 minutes'));
+select pg_temp.b3_motion('b3-dev-c', 1, 4, 1, null);
+select pg_temp.b3_event('b3-dev-c', 1, 5, 'check_started', pg_temp.b3_ms('10 minutes'), false);
+select pg_temp.b3_event('b3-dev-c', 1, 6, 'check_ask', pg_temp.b3_ms('5 minutes'), false);
+select pg_temp.b3_event('b3-dev-c', 1, 7, 'check_no_response', pg_temp.b3_ms('1 minute'), false);
+select pg_temp.b3_event('b3-dev-c', 1, 8, 'check_started', null, false);
+select pg_temp.b3_event('b3-dev-c', 1, 9, 'check_ok', null, false);
+select pg_temp.b3_event('b3-dev-c', 1, 10, 'check_no_response', null, false);
+select results_eq(
+  $$ select seq, last_motion_at, check_started_at from public.alerts where device_id = 'b3-dev-c' order by seq $$,
+  $$
+    values (7::bigint, to_timestamp(pg_temp.b3_ms('20 minutes') / 1000.0), to_timestamp(pg_temp.b3_ms('10 minutes') / 1000.0)),
+      (10, to_timestamp(pg_temp.b3_ms('20 minutes') / 1000.0), null)
+  $$,
+  '무응답: last_motion_at은 발생 시각이 있는 마지막 감지 시작(value 1), check_started_at은 바로 앞 상태 기록이 확인 시작일 때만 넣는다'
 );
 
 reset role;
 
+select ok(
+  (select bool_and(alert_no is not null) and count(distinct alert_no) = count(*) from public.alerts),
+  '모든 알림에 서로 다른 짧은 번호(alert_no)가 붙는다'
+);
 
--- 5. 알림의 기록 열쇠 규칙 (postgres)
+
+-- 6. 알림의 기록 열쇠 규칙 (postgres)
 select throws_ok(
   $$
     insert into public.alerts (household_id, kind, stage, device_id, boot_id)
@@ -406,7 +529,7 @@ select throws_ok(
 );
 
 
--- 6. 보호자는 자기 가구 알림을 기록 열쇠와 함께 읽는다 (B2 RLS)
+-- 7. 보호자는 자기 가구 알림을 기록 열쇠와 함께 읽는다 (B2 RLS)
 set local role authenticated;
 set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000003a1", "role": "authenticated"}';
 
@@ -414,7 +537,8 @@ select set_eq(
   $$ select device_id, boot_id, seq from public.alerts where kind = 'emergency' $$,
   $$
     values ('b3-dev-a', 1::bigint, 10::bigint), ('b3-dev-a', 2, 1), ('b3-dev-a', 7, 1), ('b3-dev-a', 7, 3), ('b3-dev-a', 7, 5),
-      ('b3-dev-a', 8, 2), ('b3-dev-a2', 8, 1), ('b3-dev-a', 13, 2), ('b3-dev-move', 1, 2)
+      ('b3-dev-a', 8, 2), ('b3-dev-a2', 8, 1), ('b3-dev-a', 13, 2), ('b3-dev-move', 1, 2),
+      ('b3-dev-move', 3, 1), ('b3-dev-late', 1, 4)
   $$,
   '보호자 A: 가구 A의 비상 알림만 기록 열쇠와 함께 읽는다'
 );
