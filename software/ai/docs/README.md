@@ -6,7 +6,7 @@
 - 항목 하나를 커밋 하나로 올리고, 끝난 항목은 같은 커밋에서 `[x]`로 바꾼다.
 - 기한은 역할 안내의 표와 PRD 10장을 따른다. 이 문서에는 다시 적지 않는다.
 
-기준: 2026-12-16
+기준: 2026-12-17
 
 ## 폴더
 
@@ -15,6 +15,9 @@ software/ai/
 ├── README.md           역할 안내 (요구 사항, 데이터 규칙, 개발 환경)
 ├── docs/README.md      이 문서 (기능 목록)
 ├── docs/A1_*.md        A1 상세 설계와 시험 통과 기준
+├── records.py          원본 기록 읽기와 전처리, 5분 칸·유실 칸 (A1 설계 5절)
+├── synthetic_records.py 시험용으로 지어낸 기록 만들기
+├── test_*.py           시험 (unittest, 지어낸 값만)
 ├── requirements.txt    직접 쓰는 파이썬 패키지 (버전 고정)
 ├── .python-version     Python 버전
 ├── .gitignore          허용 목록. 코드·문서만 올리고 실제 기록·결과·노트북·가상 환경은 막는다
@@ -32,7 +35,8 @@ software/ai/
 - [x] `software/ai/` 폴더, 역할 안내, 기능 목록
 - [x] 코드·문서만 올리는 허용 목록 무시 규칙 (실제 기록·분석 결과·노트북·가상 환경을 막는다)
 - [x] Python 3.14와 pandas 버전 고정, 설치 방법
-- [ ] 시험 실행 명령과 CI(`.github/workflows/ai.yml`): 첫 분석 코드와 함께
+- [x] 시험 실행 명령과 CI(`.github/workflows/ai.yml`): 표준 라이브러리 `unittest`로 `software/ai/test_*.py`를 돌린다 (역할 안내 "검증", `CONTRIBUTING.md` 5절)
+- [x] 원본 기록 전처리(`records.py`): 중복 빼기, 빈 `t_ms` 채우기(share_ai 6장), 실제 모드 표시, 살아 있는 5분 칸과 유실 칸(A1 설계 5절). A2·A4가 함께 쓴다
 
 ### A1 시간대별 활동·온습도 집계
 
