@@ -229,7 +229,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] 앱이 자기 토큰을 등록·해제하는 함수 `register_push_token`, `unregister_push_token`을 만든다. 표 `push_tokens`는 앱에 열지 않는다
 - [x] 새 알림마다 트리거(`alerts_request_push`)가 pg_net으로 함수를 부른다. 주소와 호출 비밀값은 Vault에서 읽고, 없으면 부르지 않는다. 실패해도 알림 생성은 실패하지 않는다
 - [x] 그 가구의 보호자 토큰마다 보내고, 무효 토큰을 지우고, 보냈으면 `notified_guardian` 처리 기록을 남긴다
-- [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (결정 대기. `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나로 바꾼다)
+- [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
 - [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
 
 트리거 함수 `private.request_alert_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.

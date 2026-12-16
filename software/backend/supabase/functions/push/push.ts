@@ -5,9 +5,9 @@ export const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 // 앱이 만드는 알림 채널 ID (중요도 높음). 앱과 같은 값을 쓴다.
 export const ANDROID_CHANNEL_ID = "anbu_alerts";
 export const NOTIFIED_GUARDIAN = "notified_guardian";
-// 시험 모드 기기(펌웨어 TEST_MODE)의 알림도 보호자에게 보낼지. 결정 대기 (2026-12-16, 구승민).
-// 권장안: 보내되 제목 앞에 "[시험]"을 붙이고 data.test_mode로 알린다 (12.17 통합 테스트 1을 시험 모드 기기로 할 수 있다).
-// 보내지 않기로 하면 이 값만 false로 바꾼다.
+// 시험 모드 기기(펌웨어 TEST_MODE)의 알림도 보호자에게 보낸다. 확정 (2026-12-17, 구승민).
+// 제목 앞에 "[시험]"을 붙이고 data.test_mode로 알린다 (12.17 통합 테스트 1을 시험 모드 기기로 할 수 있다).
+// 바꿀 때는 이 값만 false로 바꾼다.
 export const SEND_TEST_MODE_ALERTS = true;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
