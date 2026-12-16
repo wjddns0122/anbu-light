@@ -71,10 +71,12 @@ insert into b2_tables values
   ('public.households'), ('public.members'), ('public.household_members'),
   ('public.devices'), ('public.alerts'), ('public.alert_actions'),
   ('public.voice_messages'), ('public.records'), ('public.rejected_records'),
-  ('public.hourly_activity'), ('public.device_assignments');
+  ('public.push_tokens'), ('public.hourly_activity'), ('public.device_assignments');
 
 -- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
 create temp table b2_rpc (fn regprocedure primary key);
+insert into b2_rpc values
+  ('public.register_push_token(text, text)'), ('public.unregister_push_token(text)');
 
 -- 표·뷰·시퀀스 규칙 위반.
 -- public의 뷰는 security_invoker로 만들어야 RLS를 따른다 (없거나 꺼져 있으면 뷰 소유자 권한으로 RLS를 건너뛴다).
