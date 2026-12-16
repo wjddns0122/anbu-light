@@ -24,14 +24,14 @@ paths:
               $ref: "#/components/schemas/Batch"
       responses:
         "200":
-          description: 저장함 (이미 있던 기록 포함). 기기는 보낸 기록을 지운다.
+          description: >
+            저장함 (이미 있던 기록 포함). 기기는 보낸 기록을 지운다.
+            alerts·commands·voice는 약속 I2다 (software/backend/docs/I2_응답_제안.md).
+            기기는 모르는 필드를 무시한다.
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  saved: { type: integer }
-                  duplicated: { type: integer }
+                $ref: "#/components/schemas/IngestResponse"
         "400": { description: 형식 오류. 기기는 같은 묶음을 다시 보낸다. }
         "401": { description: 토큰 오류 }
         "413": { description: 본문이 비었거나 64KB 초과 }
@@ -42,6 +42,65 @@ components:
       in: header
       name: X-Device-Token
   schemas:
+    IngestResponse:
+      type: object
+      required: [saved, duplicated]
+      properties:
+        saved: { type: integer, description: 새로 저장한 기록 수 }
+        duplicated: { type: integer, description: 이미 있던 기록 수 }
+        rejected: { type: integer, description: 형식이 틀려 따로 보관한 기록 수 }
+        alerts:
+          type: array
+          description: >
+            이 묶음의 emergency·check_no_response·temp_high·temp_low 기록마다 한 항목 (다시 보낸 기록 포함).
+          items:
+            $ref: "#/components/schemas/AlertResult"
+        commands:
+          type: array
+          description: 기기가 할 일. 지금은 alert_closed만 있다. 없으면 빈 배열
+          items:
+            $ref: "#/components/schemas/AlertClosedCommand"
+        voice:
+          description: 가족 음성 (B8 이후). 그 전에는 null
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Voice"
+    AlertResult:
+      type: object
+      required: [seq, alert_id, notified]
+      properties:
+        seq: { type: integer, description: 그 기록의 seq (묶음의 boot_id와 함께 기록을 가리킨다) }
+        alert_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            그 기록의 알림 ID. 같은 부팅에서 다시 누른 비상은 합쳐진 기존 알림 ID.
+            가구에 등록되지 않은 기기면 null
+        notified:
+          type: boolean
+          description: >
+            서버가 알림을 만들었고 그 가구에 보호자가 1명 이상 있으면 true.
+            푸시 성공은 넣지 않는다. true일 때만 "알림을 보냈어요"를 말한다
+    AlertClosedCommand:
+      type: object
+      required: [type, boot_id, seq]
+      description: >
+        보호자·담당자가 알림을 닫았다. 기기는 알림 상태이고, seq가 마지막으로 남긴
+        emergency·check_no_response 기록의 seq와 같거나 크면 알림 상태를 풀고
+        alert_closed 기록(value 1)을 남긴다. 아니면 무시한다
+      properties:
+        type: { type: string, enum: [alert_closed] }
+        boot_id: { type: integer }
+        seq: { type: integer }
+    Voice:
+      type: object
+      required: [version, url]
+      description: >
+        B8 이후. 기기가 묶음에 voice_version을 보내고, 서버는 더 새 버전이 있을 때만 넣는다
+      properties:
+        version: { type: integer }
+        url: { type: string, description: 만료 있는 내려받기 주소 }
     Batch:
       type: object
       required: [device_id, boot_id, fw, test_mode, dropped, records]
