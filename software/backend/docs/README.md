@@ -163,7 +163,7 @@ software/backend/
 
 앱에서 `devices`를 읽을 때는 `select=device_id,household_id`처럼 열 이름을 적는다. `token_hash` 열을 막아 두었기 때문에 `select=*`는 거부된다.
 
-정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록은 앱에 열지 않는다. 화면에는 A1 집계 표 `hourly_activity`와 배정 이력 `device_assignments`(열 권한으로 `household_id`·`valid_from`·`valid_to`만)를 같은 정책 모양으로 보여 준다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 7절). B7의 가구 상태도 이 표를 읽는 `security_invoker` 뷰로 만들 수 있다.
+정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록은 앱에 열지 않는다. 화면에는 A1 집계 표 `hourly_activity`와 배정 이력 `device_assignments`(열 권한으로 `household_id`·`valid_from`·`valid_to`만)를 같은 정책 모양으로 보여 준다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 7절). 지금 상태의 마지막 움직임 시각과 마지막 수신 시각은 이 표가 아니라 B5의 `device_status`가 맡는다 (I3 제안 4절, A1 설계 12절 9번).
 
 Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `anon`·`authenticated`에 기본으로 연다. 새로 만들 때는 B0·B1처럼 권한을 먼저 회수하고, identity 열이 있으면 시퀀스 권한도 회수한다. B0에서 빠졌던 `rejected_records_id_seq`는 B2에서 닫았다. 표와 뷰는 `tests/database/b2_rls.test.sql`의 권한 시험 대상(`b2_tables`)에도 넣는다. 넣지 않으면 시험이 실패한다.
 
