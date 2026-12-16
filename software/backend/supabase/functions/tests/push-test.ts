@@ -146,7 +146,7 @@ Deno.test("서비스 계정: 필요한 세 값이 있을 때만 쓴다", () => {
   assertEquals(parseServiceAccount(JSON.stringify({ project_id: "p" })), null);
 });
 
-Deno.test("FCM 오류 분류", () => {
+Deno.test("FCM 오류 분류", async () => {
   const body = async (r: Response) => await r.json();
   assertEquals(classifyFcmError(404, await body(fcmError(404, "UNREGISTERED"))), "invalid_token");
   assertEquals(classifyFcmError(403, await body(fcmError(403, "SENDER_ID_MISMATCH"))), "invalid_token");
