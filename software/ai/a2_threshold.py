@@ -24,6 +24,13 @@ from records import KST, SLOT, known_slots
 DAY_START = pd.Timedelta(hours=7)
 DAY_END = pd.Timedelta(hours=22)
 
+FIXED = pd.Timedelta(hours=8)  # 처음 14일과 자료가 없을 때. 펌웨어 IDLE_LIMIT_MS와 같다
+WINDOW_DAYS = 14
+LOWER = pd.Timedelta(hours=4)
+UPPER = pd.Timedelta(hours=12)
+# 여유: PRD에 값이 없다. 시범 운영 자료와 A4 분석으로 정하기 전까지 임시로 1시간을 둔다.
+MARGIN = pd.Timedelta(hours=1)
+
 # 펌웨어가 무동작 시간을 다시 세는 기록: 움직임(감지·해제), 버튼, 동작 센서 예열 끝 (anbu_light.ino)
 RESTART_EVENTS = ("pir_ready",)
 
@@ -62,6 +69,38 @@ def daily_longest(df: pd.DataFrame) -> pd.DataFrame:
     """기기별·날짜별 낮 최장 무동작 (device_id, date, longest)."""
     runs = daytime_idle_runs(df)
     return runs.groupby(["device_id", "date"], as_index=False).agg(longest=("length", "max"))
+
+
+def personal_thresholds(df: pd.DataFrame, today: dt.date | str, *, margin: pd.Timedelta = MARGIN) -> pd.DataFrame:
+    """기기별 무동작 판정값 (device_id, threshold, reason, longest, days_with_data, first_day).
+
+    - `today`(Asia/Seoul 날짜)에 쓸 값을 낸다. 최근 14일은 `today` 앞의 14일이고, 진행 중인 `today`는 넣지 않는다.
+    - `first_day`는 그 기기의 첫 실제 모드 기록 날짜다. `today`가 `first_day` + 14일보다 이르면 고정 8시간이다 (`first_14_days`).
+    - 최근 14일에 낮 무동작 구간이 하나도 없으면 고정 8시간이다 (`no_data`). 실제 모드 기록이 없는 기기도 같다.
+    - 그 밖에는 최근 14일의 낮 최장 무동작(`longest`) + `margin`을 4~12시간으로 제한한다 (`personal`).
+    - `days_with_data`는 최근 14일 가운데 낮 무동작 구간이 있는 날 수다. 날이 적으면 값이 낮게 나올 수 있으므로 함께 본다.
+    """
+    today = pd.Timestamp(today).date()
+    window_from = today - dt.timedelta(days=WINDOW_DAYS)
+    runs = daytime_idle_runs(df)
+    in_window = runs[(runs["date"] >= window_from) & (runs["date"] < today)]
+    first_days = df[df["real"] & df["time"].notna()].groupby("device_id")["time"].min().dt.date
+
+    rows = []
+    for device_id in sorted(df["device_id"].dropna().unique()):
+        first_day = first_days.get(device_id)
+        mine = in_window[in_window["device_id"] == device_id]
+        if first_day is None:
+            rows.append((device_id, FIXED, "no_data", pd.NaT, 0, None))
+        elif today < first_day + dt.timedelta(days=WINDOW_DAYS):
+            rows.append((device_id, FIXED, "first_14_days", pd.NaT, 0, first_day))
+        elif mine.empty:
+            rows.append((device_id, FIXED, "no_data", pd.NaT, 0, first_day))
+        else:
+            longest = mine["length"].max()
+            threshold = min(max(longest + margin, LOWER), UPPER)
+            rows.append((device_id, threshold, "personal", longest, mine["date"].nunique(), first_day))
+    return pd.DataFrame(rows, columns=["device_id", "threshold", "reason", "longest", "days_with_data", "first_day"])
 
 
 def _merge_slots(slots: Iterable[pd.Timestamp]) -> list[Interval]:

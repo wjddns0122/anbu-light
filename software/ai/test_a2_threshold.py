@@ -2,13 +2,15 @@
 
 import datetime as dt
 import unittest
+from pathlib import Path
 
 import pandas as pd
 
-from a2_threshold import daily_longest, daytime_idle_runs
-from records import prepare
+from a2_threshold import FIXED, daily_longest, daytime_idle_runs, personal_thresholds
+from records import load_jsonl, prepare
 from synthetic_records import Boot, at, frame
 
+SAMPLE = Path(__file__).resolve().parents[2] / "hardware" / "share_ai" / "sample_records.jsonl"
 H = pd.Timedelta(hours=1)
 S = pd.Timedelta(seconds=1)
 
@@ -113,6 +115,72 @@ class DaytimeIdleRunsTest(unittest.TestCase):
         longest = daily_longest(df)
         self.assertEqual(longest["date"].tolist(), [dt.date(2026, 12, 1), dt.date(2026, 12, 2)])
         self.assertEqual(longest["longest"].tolist(), [30 * pd.Timedelta(minutes=1) - 10 * S, 5 * H - 10 * S])
+
+
+class PersonalThresholdTest(unittest.TestCase):
+    def threshold(self, df: pd.DataFrame, today: str, **kwargs) -> dict:
+        result = personal_thresholds(prepare(df), today, **kwargs)
+        self.assertEqual(len(result), 1)
+        return result.iloc[0].to_dict()
+
+    def test_first_14_days_use_fixed_8_hours(self):
+        df = history("dev", "2026-12-30", 13, quiet={"2027-01-05": ("10:00", "15:00")})
+        got = self.threshold(df, "2027-01-12")
+        self.assertEqual((got["threshold"], got["reason"]), (FIXED, "first_14_days"))
+
+    def test_after_14_days_use_longest_plus_margin(self):
+        df = history("dev", "2026-12-30", 14, quiet={"2027-01-05": ("10:00", "15:00")})
+        got = self.threshold(df, "2027-01-13")
+        self.assertEqual(got["reason"], "personal")
+        self.assertEqual(got["longest"], 5 * H - 10 * S)
+        self.assertEqual(got["threshold"], 6 * H - 10 * S)
+        self.assertEqual(got["days_with_data"], 14)
+
+    def test_margin_can_be_changed(self):
+        df = history("dev", "2026-12-30", 14, quiet={"2027-01-05": ("10:00", "15:00")})
+        self.assertEqual(self.threshold(df, "2027-01-13", margin=2 * H)["threshold"], 7 * H - 10 * S)
+
+    def test_only_the_14_days_before_today_count(self):
+        quiet = {"2026-12-30": ("08:00", "16:00"), "2027-01-14": ("08:00", "16:00"), "2027-01-10": ("10:00", "14:00")}
+        df = history("dev", "2026-12-30", 16, quiet=quiet)
+        got = self.threshold(df, "2027-01-14")  # 12.31~1.13. 12.30(지난 날)과 1.14(오늘)는 넣지 않는다
+        self.assertEqual(got["longest"], 4 * H - 10 * S)
+        self.assertEqual(got["threshold"], 5 * H - 10 * S)
+
+    def test_threshold_is_at_least_4_hours(self):
+        got = self.threshold(history("dev", "2026-12-30", 14), "2027-01-13")
+        self.assertEqual(got["longest"], 30 * pd.Timedelta(minutes=1) - 10 * S)
+        self.assertEqual(got["threshold"], 4 * H)
+
+    def test_threshold_is_at_most_12_hours(self):
+        df = history("dev", "2026-12-30", 14, quiet={"2027-01-05": ("07:00", "21:30")})
+        got = self.threshold(df, "2027-01-13")
+        self.assertEqual(got["longest"], 14 * H + 30 * pd.Timedelta(minutes=1) - 10 * S)
+        self.assertEqual(got["threshold"], 12 * H)
+
+    def test_first_day_counts_real_mode_records_only(self):
+        tried = Boot("dev", 9, "2026-12-20 09:00", test_mode=True).env_every_minute("2026-12-20 09:00", "2026-12-20 10:00")
+        df = pd.concat([frame(tried.rows()), history("dev", "2026-12-30", 14)], ignore_index=True)
+        got = self.threshold(df, "2027-01-12")
+        self.assertEqual((got["reason"], got["first_day"]), ("first_14_days", dt.date(2026, 12, 30)))
+
+    def test_no_daytime_data_in_window_uses_fixed_8_hours(self):
+        df = history("dev", "2026-12-15", 3)
+        got = self.threshold(df, "2027-01-13")
+        self.assertEqual((got["threshold"], got["reason"], got["first_day"]), (FIXED, "no_data", dt.date(2026, 12, 15)))
+
+    def test_devices_are_separate(self):
+        df = pd.concat(
+            [history("dev-a", "2026-12-30", 14, quiet={"2027-01-05": ("10:00", "15:00")}), history("dev-b", "2027-01-05", 8)],
+            ignore_index=True,
+        )
+        result = personal_thresholds(prepare(df), "2027-01-13").set_index("device_id")
+        self.assertEqual(result.loc["dev-a", "threshold"], 6 * H - 10 * S)
+        self.assertEqual(result.loc["dev-b", "reason"], "first_14_days")
+
+    def test_sample_records_are_test_mode_only(self):
+        result = personal_thresholds(prepare(load_jsonl([SAMPLE])), dt.date(2026, 12, 17))
+        self.assertEqual(result[["device_id", "threshold", "reason"]].values.tolist(), [["sample-000", FIXED, "no_data"]])
 
 
 if __name__ == "__main__":
