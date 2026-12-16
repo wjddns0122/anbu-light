@@ -230,7 +230,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 ### B6 푸시
 
-Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함). 설계, 앱 쪽 약속, 클라우드 설정, 확인 방법은 [B6_푸시.md](B6_푸시.md)에 있다.
+Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함). 설계, 클라우드 설정, 확인 방법은 [B6_푸시.md](B6_푸시.md)에 있다. 앱 쪽 약속은 [I3 제안](I3_조회_제안.md) 9절에 있다.
 
 - [x] 푸시 방식을 정한다: FCM HTTP v1, Edge Function `push`
 - [x] 앱이 자기 토큰을 등록·해제하는 함수 `register_push_token`, `unregister_push_token`을 만든다. 표 `push_tokens`는 앱에 열지 않는다
