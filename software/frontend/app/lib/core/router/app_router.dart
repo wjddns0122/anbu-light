@@ -40,7 +40,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen(authSessionProvider, (_, v) => signedIn.value = v);
 
   final router = GoRouter(
-    initialLocation: Routes.login,
+    // 이 기기에 세션이 남아 있으면 다시 열 때 로그인을 건너뛴다.
+    initialLocation: signedIn.value ? Routes.home : Routes.login,
     refreshListenable: signedIn,
     redirect: (_, state) {
       final public = _publicPaths.contains(state.matchedLocation);

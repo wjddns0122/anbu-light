@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Supabase 주소·키 (config/supabase.example.json을 복사해 만든다)
+/config/supabase.json
