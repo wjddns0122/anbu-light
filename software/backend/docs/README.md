@@ -270,8 +270,8 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 뷰와 함수는 B2 절의 권한 규칙을 따른다. 앱·대시보드가 읽는 표·뷰·함수의 제안은 [I3_조회_제안.md](I3_조회_제안.md)에 있다.
 
 - [ ] I3 제안을 프론트(앱·대시보드)와 맞추고 팀장 승인을 받는다
-- [ ] 가구 상태·우선순위 뷰를 만든다 (`emergency` > `alert` > `offline` > `checking` > `normal`)
-- [ ] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (비상은 처음부터 기관 단계, PRD S3·S2-1)
+- [x] 가구 상태 뷰 `household_status`를 만든다 (I3 3절, `security_invoker`). 상태 규칙 `emergency` > `alert` > `offline` > `checking` > `normal`과 `status_rank`, 대표 알림, `agency_alert_count`, 담당자 수 `staff_count`(I3 10절 19번), 기기 열(`device_status`, `sensor_error_at` 포함)을 준다. 시험은 `tests/database/b7_household_status.test.sql`
+- [x] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (`household_status.agency_alert_count`. 비상은 처음부터 기관 단계, 무응답은 B4, 끊김은 B5)
 - [x] 로그인 뒤 `members` 행: `auth.users` 트리거(`on_auth_user_created_create_member`)가 보호자 행을 만든다 (I3 6절)
 - [x] `members.display_name`과 `update_my_profile` (30자 이내, 빈 값이면 지움)
 - [x] `member_phones`와 `update_my_phone`: 보호자 본인과 그 가구에 배정된 담당자만 읽는다 (I3 10절 1번의 (가)(나)(다))
