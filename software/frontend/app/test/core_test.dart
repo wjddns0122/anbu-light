@@ -66,6 +66,9 @@ void main() {
       Routes.activity,
       Routes.settings,
     ]) {
+      // 앞 화면의 앱을 내린 뒤 새로 띄운다 (같은 홈 화면 위에 새 앱을 바로 올리면
+      // 시험 도구의 접근성 정보 갱신이 어긋난다).
+      await tester.pumpWidget(const SizedBox());
       await pumpApp(
         tester,
         ProviderContainer(),
