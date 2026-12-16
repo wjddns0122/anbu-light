@@ -1,5 +1,10 @@
-# 백엔드 DB 시험. software/backend가 바뀐 PR과 main 반영 때 돈다.
-# 로컬에서 같은 시험: supabase test db --workdir software/backend
+# 백엔드 DB 시험과 클라우드 반영.
+# - db-test: software/backend가 바뀐 PR과 main 반영 때 돈다.
+#   로컬에서 같은 시험: supabase test db --workdir software/backend
+# - db-push: main에 병합된 마이그레이션만 클라우드 프로젝트에 반영한다 (supabase db push).
+#   main push에서 마이그레이션이 바뀌었거나 수동 실행했을 때, db-test가 통과한 뒤에만 돈다.
+#   저장소 변수 SUPABASE_DEPLOY_ENABLED가 'true'일 때만 돌고, 비밀값은 GitHub 환경 production에 둔다.
+#   준비 절차: software/backend/docs/클라우드_반영.md
 name: backend
 
 on:
@@ -12,6 +17,7 @@ on:
     paths:
       - "software/backend/**"
       - ".github/workflows/backend.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,3 +39,74 @@ jobs:
 
       - name: pgTAP 시험
         run: supabase test db --workdir software/backend
+
+  changes:
+    name: 마이그레이션 변경 확인
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      migrations: ${{ steps.filter.outputs.migrations }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            migrations:
+              - "software/backend/supabase/migrations/**"
+
+  db-push:
+    name: 클라우드 반영 (supabase db push)
+    needs: [db-test, changes]
+    # changes는 수동 실행 때 건너뛰므로 !cancelled()로 판단을 이어 간다. PR에서는 돌지 않는다.
+    if: >-
+      !cancelled()
+      && needs.db-test.result == 'success'
+      && github.ref == 'refs/heads/main'
+      && vars.SUPABASE_DEPLOY_ENABLED == 'true'
+      && (github.event_name == 'workflow_dispatch'
+          || (github.event_name == 'push' && needs.changes.outputs.migrations == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: supabase-db-push-production
+      cancel-in-progress: false
+    env:
+      # 이름은 Supabase 공식 안내(Managing Environments)의 관례를 따른다. GitHub가 로그에서 가린다.
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+    steps:
+      - name: 접속 정보 확인 (없으면 건너뜀)
+        id: secrets
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ] && [ -n "$SUPABASE_PROJECT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::production 환경의 비밀값이 모두 등록되지 않아 클라우드 반영을 건너뜁니다."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: supabase/setup-cli@v3
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          version: 3.5.0 # db-test와 같은 버전
+
+      - name: 프로젝트 연결
+        if: steps.secrets.outputs.ready == 'true'
+        run: supabase link --workdir software/backend --project-ref "$SUPABASE_PROJECT_ID"
+
+      - name: 반영 전 이력
+        if: steps.secrets.outputs.ready == 'true'
+        run: supabase migration list --workdir software/backend --remote
+
+      - name: 마이그레이션 반영
+        if: steps.secrets.outputs.ready == 'true'
+        # CLI 3.x의 db push는 기본 대상이 로컬이므로 --remote를 붙인다. seed는 넣지 않는다.
+        run: supabase db push --workdir software/backend --remote --yes
