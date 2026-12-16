@@ -127,7 +127,7 @@ declare
   record_kind text;
   last_emergency public.alerts%rowtype;
   new_alert_id uuid;
-  check_record record;
+  check_started timestamptz;
 begin
   select a.*
   into assignment
@@ -175,8 +175,10 @@ begin
     record_kind := case new.name when 'check_no_response' then 'no_response' else new.name end;
 
     if record_kind = 'no_response' then
-      select r.name, r.t_ms, r.received_at
-      into check_record
+      select case when r.name = 'check_started' then
+          coalesce(private.record_event_at(r.t_ms, r.received_at), r.received_at)
+        end
+      into check_started
       from public.records r
       where r.device_id = new.device_id
         and r.boot_id = new.boot_id
@@ -201,9 +203,7 @@ begin
       -- 0 ~ 9999-12-31T23:59:59.999Z 밖의 값은 시각으로 바꾸지 않는다. 기록 하나 때문에 묶음 전체가 실패하지 않게 한다.
       case when new.t_ms between 0 and 253402300799999 then pg_catalog.to_timestamp(new.t_ms / 1000.0) end,
       (select l.at from private.latest_device_record(new.device_id, 'motion', assignment.valid_from, assignment.valid_to) l),
-      case when check_record.name = 'check_started' then
-        coalesce(private.record_event_at(check_record.t_ms, check_record.received_at), check_record.received_at)
-      end
+      check_started
     )
     on conflict (device_id, boot_id, seq) do nothing
     returning id into new_alert_id;
