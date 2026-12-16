@@ -108,7 +108,7 @@ software/backend/
 ├── docs/README.md          이 문서 (기능 목록)
 └── supabase/
     ├── config.jsonc        로컬 스택 설정. ingest는 JWT 검사를 끄고 기기 토큰으로 인증
-    ├── functions/ingest/   수신 함수
+    ├── functions/ingest/   수신 함수. ingest.ts가 처리, index.ts가 연결
     ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
     ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
@@ -116,7 +116,7 @@ software/backend/
     └── seed.sql            로컬 시험 기기
 ```
 
-`functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`의 복사본이다. 클라우드에 올라가 있는 것은 `hardware/cloud/` 쪽이므로, 한쪽을 고치면 다른 쪽도 맞춘다. 정식으로 옮길 때는 하드웨어 담당에게 알린다.
+`functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`에서 복사해 왔다. I2 응답(2026.12.17)부터는 `software/backend` 쪽만 고친다. `hardware/cloud/`의 사본은 옛 응답(`saved`·`duplicated`·`rejected`) 그대로이고, `main`에 병합되면 CI의 클라우드 반영(`backend.yml`의 함수 배포)으로 `software/backend`의 수신 함수가 배포 기준이 된다.
 
 클라우드 데이터베이스는 손으로 바꾸지 않고, `main`에 병합된 마이그레이션만 CI가 반영한다 (12.16 결정). 준비와 이력 맞추기는 [클라우드 반영](클라우드_반영.md)에 있다.
 
@@ -142,7 +142,7 @@ software/backend/
 | 토큰 없음, 틀린 토큰, 없는 기기 | 401 |
 | 본문 없음, 64KB 초과 | 413 |
 | JSON 오류, `device_id`·`boot_id` 형식 오류, `records`가 배열이 아니거나 60개 초과 | 400 |
-| DB 오류 | 500 |
+| DB 오류, 기록을 넣은 뒤 I2 응답 계산 실패 (기기가 다시 보내면 중복으로 빠진다) | 500 |
 
 ### B1 DB 스키마
 
@@ -184,7 +184,7 @@ B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다
 | `public`의 뷰 | `create view … with (security_invoker = on)`으로 만들고 `public`의 표·뷰만 읽는다 | 이 옵션이 없거나 꺼져 있으면 뷰 소유자(`postgres`) 권한으로 실행되어 RLS를 건너뛴다. `public` 밖에는 RLS 없이 `anon`·`authenticated`가 읽을 수 있는 관계(`realtime.subscription` 등)가 있다 |
 | `public`의 구체화 뷰, 외부 표 | `authenticated`에 열지 않는다 | RLS를 켤 수 없다. 화면에 필요하면 원래 표를 읽는 `security_invoker` 뷰나 함수로 보여 준다. 닫은 구체화 뷰를 뷰로 감싸면 권한 오류가 난다 |
 | `private`의 표·뷰·시퀀스 | 되도록 두지 않고, 두더라도 `anon`·`authenticated`에 아무 권한도 주지 않는다. 읽기는 `private`의 `security definer` 함수만 한다 | `public`의 `security_invoker` 뷰나 함수로 감싸면 RLS를 건너뛴다. 권한 오류의 HINT가 `GRANT SELECT … TO authenticated`를 권해도 따르지 않는다 |
-| `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
+| `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다. 서버(수신 함수 등)만 부르는 함수는 `service_role`에만 `grant execute`하고 `b2_service_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
 | 높은 권한이 필요한 처리 | `private`에 `security definer` 함수로 만들고, 안에서 `private.member_household_ids()`로 호출자의 가구인지 확인한다. `revoke all on function … from public` 뒤 `authenticated`에만 `grant execute`하고, 앱은 `public`의 invoker 함수를 거쳐 부른다 | RLS를 건너뛰는 코드를 API 밖에 두고 호출자 확인을 함수 안에서 한다. PostgreSQL은 새 함수를 PUBLIC에 기본으로 연다 |
 | `public`·`private`의 모든 함수와 프로시저 | `set search_path = ''`만 붙이고 이름은 schema까지 적는다. `set role` 같은 다른 설정은 붙이지 않는다 (집계 함수는 제외) | 호출자가 바꾼 `search_path`로 다른 객체를 실행시키지 못하게 하고, 설정으로 역할을 바꿔 권한을 넘지 못하게 한다. 설정을 붙인 프로시저는 `COMMIT`·`ROLLBACK`을 쓸 수 없으므로(함수도 쓸 수 없다), 중간 `COMMIT` 없이 한 번의 호출 안에서 끝나게 만든다 |
 | `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다. 예외: `pg_cron`은 확장 정의가 schema를 `pg_catalog`로 고정하므로(`relocatable = false`) `with schema pg_catalog`로 설치한다. 확장이 만드는 `cron` schema에 `anon`·`authenticated`의 USAGE가 없는지 시험 1절에서 확인한다 (A1) | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
@@ -208,13 +208,16 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 - [x] 알림의 가구는 기록이 생긴 시각(발생 시각, 없으면 받은 시각)에 기기가 배정돼 있던 가구다 (`device_assignments`, I3 5절 "알림의 가구"). 그 시각에 배정이 없으면 알림을 만들지 않는다
 - [x] 새 비상 알림에 시스템 `notified_agency` 기록을, `temp_normal`로 자동으로 닫은 알림에 시스템 `closed` 기록을 남긴다 (I3 5절)
 - [x] `alerts`에 `alert_no`(짧은 번호, 전체 순번. 번호 방식은 I3 10절 22번에서 정한다), `last_motion_at`(알림을 만들 때 그 배정 구간의 마지막 움직임), `check_started_at`(무응답 알림의 확인 시작 시각)을 채운다
-- [ ] I2를 하드웨어와 확정한다 (제안서 8절의 확인 항목). 확정되면 수신 함수 응답에 `alerts`·`commands`를 넣는다
+- [x] I2 응답: 수신 함수 응답에 `alerts`·`commands`·`voice`(B8 전까지 `null`)를 넣는다. 제안서 8절은 2026.12.17에 제안대로 정했다 (기한까지 하드웨어 응답 없음, 구승민 결정). 응답은 DB 함수 `public.ingest_response`(service_role 전용, 권한 시험의 `b2_service_rpc`)가 기록을 넣은 뒤의 DB 상태로 계산한다
+- [ ] 하드웨어 문서(`openapi.yaml`, `share_ai/README.md`)와 PRD 8장 반영: 하드웨어 문서 PR (하드웨어 담당 승인 대기)
 
 알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 보호자 푸시(B6)는 단계와 상관없이 새 알림마다 보낸다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `notified_agency`, `emergency_repeated`, `temp_normal`, `closed`, `check_ok_late`이고 모두 시스템 기록(`actor = 'system'`, `member_id` 없음)이다. 이름은 I3 5절의 표를 따른다.
 
 기록의 발생 시각은 `private.record_event_at`이 정한다. `t_ms`가 [받은 시각 − 72시간, 받은 시각 + 5분] 안일 때만 쓰고 (A1 설계 4.2절), 알림의 가구와 확인 시작 시각은 발생 시각이 없으면 받은 시각으로 정한다. `alerts.occurred_at`은 지금처럼 `t_ms`가 시각 범위 안이면 그대로 넣는다. 기기의 마지막 움직임·온습도 기록은 `private.latest_device_record`가 `records (device_id, received_at)` 색인으로 찾는다. B5 기기 상태도 같은 함수를 쓴다.
 
 시험은 `tests/database/b3_alerts.test.sql`이다. 비상 합치기, `temp_normal`, `check_ok_late`의 조건(기기·부팅·가구·상태·기록 순서)과 `t_ms` 범위는 하나만 빠져도 시험이 실패하도록 미끼를 둔다.
+
+I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫힌 알림 뒤 다시 누름, 다른 부팅, 등록되지 않은 기기, 보호자가 없는 가구, 같은 묶음 다시 보냄, 온도 알림)과 `functions/tests/ingest-test.ts`(수신 함수가 응답을 I2 모양으로 전하는지)다. 함수 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/ingest-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 
 알고 있는 한계:
 
