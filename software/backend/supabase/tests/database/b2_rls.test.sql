@@ -76,7 +76,7 @@ insert into b2_tables values
   ('public.devices'), ('public.alerts'), ('public.alert_actions'),
   ('public.voice_messages'), ('public.records'), ('public.rejected_records'),
   ('public.push_tokens'), ('public.hourly_activity'), ('public.device_assignments'),
-  ('public.member_phones');
+  ('public.member_phones'), ('public.device_status'), ('public.device_offline_spans');
 
 -- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
 create temp table b2_rpc (fn regprocedure primary key);
