@@ -2,7 +2,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(65);
+select plan(66);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 A, 담당자 AB / 가구 B: 보호자 B, 담당자 AB / 가구 없음: 사용자 N
@@ -68,6 +68,11 @@ insert into b2_tables values
 
 -- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
 create temp table b2_rpc (fn regprocedure primary key);
+
+-- 서버(service_role)만 부르는 public 함수(I2 응답 등). anon·authenticated에는 열지 않는다.
+create temp table b2_service_rpc (fn regprocedure primary key);
+insert into b2_service_rpc values
+  ('public.ingest_response(text, bigint, bigint[])');
 
 -- 표·뷰·시퀀스 규칙 위반.
 -- public의 뷰는 security_invoker로 만들어야 RLS를 따른다 (없거나 꺼져 있으면 뷰 소유자 권한으로 RLS를 건너뛴다).
@@ -247,6 +252,17 @@ select is_empty(
 select is_empty(
   $$ select fn, problem from pg_temp.b2_function_violations() $$,
   'public 함수는 anon이 실행하지 못하고 authenticated에는 b2_rpc에 넣은 것만 열며 security definer가 아니고, private 함수는 PUBLIC 실행 권한이 없으며, public·private 함수는 search_path만 빈 값으로 정하고, 그 밖에 앱 함수가 없다'
+);
+
+select is_empty(
+  $$
+    select s.fn::text, r.role_name
+    from b2_service_rpc s
+    cross join unnest(array['anon', 'authenticated', 'service_role']::name[]) as r(role_name)
+    where has_function_privilege(r.role_name, s.fn::oid, 'EXECUTE') <> (r.role_name = 'service_role')
+       or s.fn::oid in (select fn::oid from b2_rpc)
+  $$,
+  'b2_service_rpc의 함수는 service_role만 실행하고 anon·authenticated는 실행하지 못한다'
 );
 
 select has_sequence('public', 'rejected_records_id_seq', 'rejected_records 번호 시퀀스가 있다');
