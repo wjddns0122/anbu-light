@@ -109,12 +109,16 @@ software/backend/
 └── supabase/
     ├── config.jsonc        로컬 스택 설정. ingest는 JWT 검사를 끄고 기기 토큰으로 인증
     ├── functions/ingest/   수신 함수
+    ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
+    ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
     └── seed.sql            로컬 시험 기기
 ```
 
 `functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`의 복사본이다. 클라우드에 올라가 있는 것은 `hardware/cloud/` 쪽이므로, 한쪽을 고치면 다른 쪽도 맞춘다. 정식으로 옮길 때는 하드웨어 담당에게 알린다.
+
+클라우드 데이터베이스는 손으로 바꾸지 않고, `main`에 병합된 마이그레이션만 CI가 반영한다 (12.16 결정). 준비와 이력 맞추기는 [클라우드 반영](클라우드_반영.md)에 있다.
 
 ## 기능 목록
 
@@ -147,7 +151,7 @@ software/backend/
 - [x] `devices`에 가구를 연결한다. 배정 전에도 기기 수신이 가능하다
 - [x] `alerts`, `alert_actions`: 알림 상태와 처리 기록. 종료 상태에는 시각과 사유가 필요하며, 사유는 AI 라벨로 쓴다
 - [x] `voice_messages`: 가족 음성 파일 경로와 가구별 버전
-- [ ] `push_tokens`: 푸시 방식이 정해진 뒤 (PRD D11)
+- [x] `push_tokens`: 보호자 앱의 FCM 등록 토큰 (B6)
 
 ### B2 접근 제어 (RLS)
 
@@ -155,10 +159,10 @@ software/backend/
 
 - [x] 보호자는 자기 가구만 본다
 - [x] 담당자는 배정된 가구만 본다 (여러 가구 배정 포함)
-- [x] 가구에 연결되지 않은 사용자는 자기 `members` 행만 본다. `members` 행이 없는 Auth 사용자와 로그인하지 않은 사용자(`anon`)는 아무것도 읽지 못한다
+- [x] 가구에 연결되지 않은 사용자는 자기 `members` 행만 본다. `members` 행이 없는 Auth 사용자(로그인하면 트리거가 행을 만들므로, 운영자가 행을 지운 경우)와 로그인하지 않은 사용자(`anon`)는 아무것도 읽지 못한다
 - [x] 앱 사용자는 표를 직접 추가·수정·삭제하지 못한다
 - [x] 기기 토큰 해시(`token_hash`)와 원본 기록(`records`, `rejected_records`와 그 번호 시퀀스)은 앱에 열지 않는다
-- [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`member_id`가 빈 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
+- [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`actor = 'system'`인 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
 - [x] 권한 시험이 B3 이후에 만들 표·뷰·시퀀스·함수의 형태를 확인한다. `public`의 뷰는 `security_invoker`와 읽는 관계, `public`의 구체화 뷰·외부 표는 `authenticated`의 읽기 권한, `private`의 표·뷰·시퀀스는 `anon`·`authenticated` 권한을 본다. `public` 함수는 실행 권한과 `security definer` 여부, `private` 함수는 PUBLIC 실행 권한, `public`·`private` 함수는 설정(`search_path`만 빈 값)을 보고, 그 밖의 schema에는 앱 객체가 없는지 본다. 규칙마다 위반 객체를 만들어 검사가 잡는지도 시험 안에서 확인한다
 
 앱에서 `devices`를 읽을 때는 `select=device_id,household_id`처럼 열 이름을 적는다. `token_hash` 열을 막아 두었기 때문에 `select=*`는 거부된다.
@@ -206,7 +210,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 - [x] `alerts`에 `alert_no`(짧은 번호, 전체 순번. 번호 방식은 I3 10절 22번에서 정한다), `last_motion_at`(알림을 만들 때 그 배정 구간의 마지막 움직임), `check_started_at`(무응답 알림의 확인 시작 시각)을 채운다
 - [ ] I2를 하드웨어와 확정한다 (제안서 8절의 확인 항목). 확정되면 수신 함수 응답에 `alerts`·`commands`를 넣는다
 
-알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 누구에게 알리고(B6) 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `notified_agency`, `emergency_repeated`, `temp_normal`, `closed`, `check_ok_late`이고 모두 시스템 기록(`actor = 'system'`, `member_id` 없음)이다. 이름은 I3 5절의 표를 따른다.
+알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 보호자 푸시(B6)는 단계와 상관없이 새 알림마다 보낸다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `notified_agency`, `emergency_repeated`, `temp_normal`, `closed`, `check_ok_late`이고 모두 시스템 기록(`actor = 'system'`, `member_id` 없음)이다. 이름은 I3 5절의 표를 따른다.
 
 기록의 발생 시각은 `private.record_event_at`이 정한다. `t_ms`가 [받은 시각 − 72시간, 받은 시각 + 5분] 안일 때만 쓰고 (A1 설계 4.2절), 알림의 가구와 확인 시작 시각은 발생 시각이 없으면 받은 시각으로 정한다. `alerts.occurred_at`은 지금처럼 `t_ms`가 시각 범위 안이면 그대로 넣는다. 기기의 마지막 움직임·온습도 기록은 `private.latest_device_record`가 `records (device_id, received_at)` 색인으로 찾는다. B5 기기 상태도 같은 함수를 쓴다.
 
@@ -245,17 +249,37 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 ### B6 푸시
 
-- [ ] 푸시 방식을 정한다 (PRD D11. Firebase 프로젝트를 만들지 않으므로 FCM은 쓰지 않는다)
-- [ ] 발송 함수를 만든다
+Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함). 설계, 앱 쪽 약속, 클라우드 설정, 확인 방법은 [B6_푸시.md](B6_푸시.md)에 있다.
+
+- [x] 푸시 방식을 정한다: FCM HTTP v1, Edge Function `push`
+- [x] 앱이 자기 토큰을 등록·해제하는 함수 `register_push_token`, `unregister_push_token`을 만든다. 표 `push_tokens`는 앱에 열지 않는다
+- [x] 새 알림마다 트리거(`alerts_request_push`)가 pg_net으로 함수를 부른다. 주소와 호출 비밀값은 Vault에서 읽고, 없으면 부르지 않는다. 실패해도 알림 생성은 실패하지 않는다
+- [x] 그 가구의 보호자 토큰마다 보내고, 무효 토큰을 지우고, 보냈으면 `notified_guardian` 처리 기록을 남긴다
+- [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
+- [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
+
+트리거 함수 `private.request_alert_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.
+
+함수 단위 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/push-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 
 ### B7 대시보드 조회 (I3)
 
-뷰와 함수는 B2 절의 권한 규칙을 따른다.
+뷰와 함수는 B2 절의 권한 규칙을 따른다. 앱·대시보드가 읽는 표·뷰·함수의 제안은 [I3_조회_제안.md](I3_조회_제안.md)에 있다.
 
+- [ ] I3 제안을 프론트(앱·대시보드)와 맞추고 팀장 승인을 받는다
 - [ ] 가구 상태·우선순위 뷰를 만든다 (`emergency` > `alert` > `offline` > `checking` > `normal`)
 - [ ] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (비상은 처음부터 기관 단계, PRD S3·S2-1)
-- [ ] 상태 변경 함수를 만든다 (`ack_alert`, `close_alert(reason)` 등)
-- [ ] 필드 이름을 `software/frontend/mock/data.json`과 맞춘다
+- [x] 로그인 뒤 `members` 행: `auth.users` 트리거(`on_auth_user_created_create_member`)가 보호자 행을 만든다 (I3 6절)
+- [x] `members.display_name`과 `update_my_profile` (30자 이내, 빈 값이면 지움)
+- [x] `member_phones`와 `update_my_phone`: 보호자 본인과 그 가구에 배정된 담당자만 읽는다 (I3 10절 1번의 (가)(나)(다))
+- [x] `alert_actions.actor`(`member`·`system`)와 `type`·`actor` 제약 (I3 5절). actor를 적지 않은 기록은 `system`이다
+- [x] `ack_alert`: 사람마다 확인 기록 하나, `state`는 `open`일 때만 바꾼다. 누가 확인하든 B4의 30분 올림이 멈춘다 (12.17 결정)
+- [x] `close_alert(reason)`: 먼저 닫은 사람 기준, 사유에 `outing` 포함. 기관 단계 `offline` 알림도 사람이 닫는다 (12.17 결정)
+- [ ] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령. I2 확정 뒤)
+- [ ] `request_visit`, `submit_visit_result`, `visit_results` (12.23)
+
+시험은 `tests/database/i3_member_alert_rpc.test.sql`이다. 함수는 B2 규칙대로 `public`의 invoker 함수가 `private`의 definer 함수를 부르고, definer 함수가 `private.member_household_ids()`로 호출자의 가구를 확인한다. 트리거 함수 `private.create_member_for_user`는 호출자 확인이 없는 B2 규칙의 예외다 (앱이 부를 수 없다). 시험 자료는 트리거가 만든 `members` 행의 역할만 바꾼다 (`on conflict do update`).
+- [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)
 
 ### B8·B9 음성과 기기 등록
 
@@ -266,7 +290,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 - [ ] B10: 기상청 특보 연동
 - [ ] B11: 통계 (월 알림 수, 확인까지 걸린 시간, 오탐 비율)
-- [ ] B12: 원본 보관 기간과 삭제 (기간은 동의서 작성 때 확정)
+- [ ] B12: 원본 보관 기간과 삭제 (기간은 동의서 작성 때 확정. 그때까지는 지우지 않는다, 2026.12.16 결정)
 
 ### AI
 
