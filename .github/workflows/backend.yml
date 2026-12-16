@@ -1,5 +1,11 @@
-# 백엔드 DB 시험. software/backend가 바뀐 PR과 main 반영 때 돈다.
-# 로컬에서 같은 시험: supabase test db --workdir software/backend
+# 백엔드 DB 시험과 클라우드 반영.
+# - db-test: software/backend가 바뀐 PR과 main 반영 때 돈다.
+#   로컬에서 같은 시험: supabase test db --workdir software/backend
+# - db-push: main에 병합된 마이그레이션과 Edge Function만 클라우드 프로젝트에 반영한다.
+#   main push에서 마이그레이션이 바뀌면 supabase db push, 함수가 바뀌면 supabase functions deploy를 한다.
+#   수동 실행하면 둘 다 한다. db-test와 function-test가 통과한 뒤에만 돈다.
+#   저장소 변수 SUPABASE_DEPLOY_ENABLED가 'true'일 때만 돌고, 비밀값은 GitHub 환경 production에 둔다.
+#   준비 절차: software/backend/docs/클라우드_반영.md
 name: backend
 
 on:
@@ -12,6 +18,7 @@ on:
     paths:
       - "software/backend/**"
       - ".github/workflows/backend.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,7 +41,8 @@ jobs:
       - name: pgTAP 시험
         run: supabase test db --workdir software/backend
 
-  # 수신 함수(ingest) 단위 시험 (DB는 흉내 낸다). 로컬: deno test software/backend/supabase/functions/tests/ingest-test.ts
+  # 함수 단위 시험 (DB·FCM은 흉내 낸다). B6 push, I2 수신(ingest)
+  # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts
   function-test:
     name: 함수 시험 (Deno)
     runs-on: ubuntu-latest
@@ -47,7 +55,95 @@ jobs:
           deno-version: v2.x # config.jsonc의 edge_runtime.deno_version과 같은 주 버전
 
       - name: 형 검사
-        run: deno check --config software/backend/supabase/functions/ingest/deno.json software/backend/supabase/functions/ingest/index.ts
+        run: |
+          deno check --config software/backend/supabase/functions/push/deno.json software/backend/supabase/functions/push/index.ts
+          deno check --config software/backend/supabase/functions/ingest/deno.json software/backend/supabase/functions/ingest/index.ts
 
       - name: 단위 시험
-        run: deno test software/backend/supabase/functions/tests/ingest-test.ts
+        run: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts
+
+  changes:
+    name: 반영할 변경 확인
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      migrations: ${{ steps.filter.outputs.migrations }}
+      functions: ${{ steps.filter.outputs.functions }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            migrations:
+              - "software/backend/supabase/migrations/**"
+            functions:
+              - "software/backend/supabase/functions/**"
+
+  db-push:
+    name: 클라우드 반영 (db push, functions deploy)
+    needs: [db-test, function-test, changes]
+    # changes는 수동 실행 때 건너뛰므로 !cancelled()로 판단을 이어 간다. PR에서는 돌지 않는다.
+    if: >-
+      !cancelled()
+      && needs.db-test.result == 'success'
+      && needs.function-test.result == 'success'
+      && github.ref == 'refs/heads/main'
+      && vars.SUPABASE_DEPLOY_ENABLED == 'true'
+      && (github.event_name == 'workflow_dispatch'
+          || (github.event_name == 'push'
+              && (needs.changes.outputs.migrations == 'true' || needs.changes.outputs.functions == 'true')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: supabase-db-push-production
+      cancel-in-progress: false
+    env:
+      # 이름은 Supabase 공식 안내(Managing Environments)의 관례를 따른다. GitHub가 로그에서 가린다.
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+      # 수동 실행이면 둘 다 반영한다.
+      DEPLOY_MIGRATIONS: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.migrations == 'true' }}
+      DEPLOY_FUNCTIONS: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.functions == 'true' }}
+    steps:
+      - name: 접속 정보 확인 (없으면 건너뜀)
+        id: secrets
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ] && [ -n "$SUPABASE_PROJECT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::production 환경의 비밀값이 모두 등록되지 않아 클라우드 반영을 건너뜁니다."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: supabase/setup-cli@v3
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          version: 3.5.0 # db-test와 같은 버전
+
+      - name: 프로젝트 연결
+        if: steps.secrets.outputs.ready == 'true'
+        run: supabase link --workdir software/backend --project-ref "$SUPABASE_PROJECT_ID"
+
+      - name: 반영 전 이력
+        if: steps.secrets.outputs.ready == 'true' && env.DEPLOY_MIGRATIONS == 'true'
+        run: supabase migration list --workdir software/backend --remote
+
+      # 함수가 새 표·트리거에 기대므로 마이그레이션을 먼저 반영한다.
+      - name: 마이그레이션 반영
+        if: steps.secrets.outputs.ready == 'true' && env.DEPLOY_MIGRATIONS == 'true'
+        # CLI 3.x의 db push는 기본 대상이 로컬이므로 --remote를 붙인다. seed는 넣지 않는다.
+        run: supabase db push --workdir software/backend --remote --yes
+
+      - name: 함수 배포
+        if: steps.secrets.outputs.ready == 'true' && env.DEPLOY_FUNCTIONS == 'true'
+        # 공식 안내(Deploying with GitHub Actions)대로 이름 없이 모든 함수를 올린다.
+        # JWT 검사 여부(verify_jwt)는 config.jsonc의 함수별 설정을 따른다.
+        run: supabase functions deploy --workdir software/backend
