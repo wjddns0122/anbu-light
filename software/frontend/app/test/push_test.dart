@@ -1,0 +1,230 @@
+// 푸시 받기(F5): 토큰 등록·해제, 알림 권한, 알림을 눌러 상세 열기
+import 'dart:async';
+
+import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
+import 'package:anbu_guardian/features/device_registration/presentation/qr_scan_screen.dart';
+import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
+import 'package:anbu_guardian/features/auth/presentation/auth_providers.dart';
+import 'package:anbu_guardian/features/push/domain/push_service.dart';
+import 'package:anbu_guardian/features/push/presentation/push_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers.dart';
+
+class FakePushMessaging implements PushMessaging {
+  FakePushMessaging({this.currentToken = 'token-1', this.initialAlertId});
+
+  String? currentToken;
+  String? initialAlertId;
+  int permissionAsked = 0;
+  final refreshes = StreamController<String>.broadcast();
+  final opened = StreamController<String>.broadcast();
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionAsked++;
+    return true;
+  }
+
+  @override
+  Future<String?> token() async => currentToken;
+
+  @override
+  Stream<String> get tokenRefreshes => refreshes.stream;
+
+  @override
+  Stream<String> get openedAlertIds => opened.stream;
+
+  @override
+  Future<String?> takeInitialAlertId() async {
+    final id = initialAlertId;
+    initialAlertId = null;
+    return id;
+  }
+}
+
+/// 서버 함수 호출을 순서대로 적는다.
+class FakeRegistry implements PushTokenRegistry {
+  FakeRegistry(this.log, {this.fail = false});
+
+  final List<String> log;
+  bool fail;
+
+  @override
+  Future<void> register(String token) async {
+    if (fail) throw Exception('offline');
+    log.add('register $token');
+  }
+
+  @override
+  Future<void> unregister(String token) async {
+    if (fail) throw Exception('offline');
+    log.add('unregister $token');
+  }
+}
+
+class LoggingAuthRepository implements AuthRepository {
+  LoggingAuthRepository(this.log, {this.signedIn = false});
+
+  final List<String> log;
+
+  @override
+  final bool signedIn;
+
+  @override
+  Stream<bool> get signedInChanges => const Stream.empty();
+
+  @override
+  Future<void> requestCode(String email) async {}
+
+  @override
+  Future<bool> verifyCode(String email, String code) async => true;
+
+  @override
+  Future<void> signOut() async => log.add('signOut');
+}
+
+ProviderContainer pushContainer({
+  required FakePushMessaging messaging,
+  required List<String> log,
+  bool signedIn = false,
+  bool failRegistry = false,
+}) => ProviderContainer(
+  overrides: [
+    authRepositoryProvider.overrideWithValue(
+      LoggingAuthRepository(log, signedIn: signedIn),
+    ),
+    pushMessagingProvider.overrideWithValue(messaging),
+    pushTokenRegistryProvider.overrideWithValue(
+      FakeRegistry(log, fail: failRegistry),
+    ),
+  ],
+);
+
+void main() {
+  test('푸시 data에서 alert_id를 꺼낸다', () {
+    expect(alertIdOf({'alert_id': 'a-1', 'kind': 'emergency'}), 'a-1');
+    expect(alertIdOf({'alert_id': ''}), isNull);
+    expect(alertIdOf({'kind': 'offline'}), isNull);
+  });
+
+  testWidgets('로그인 전에는 토큰을 등록하지 않는다', (tester) async {
+    final log = <String>[];
+    await pumpApp(
+      tester,
+      pushContainer(messaging: FakePushMessaging(), log: log),
+    );
+    expect(log, isEmpty);
+  });
+
+  testWidgets('로그인하면 토큰을 등록하고, 바뀐 토큰도 등록한다', (tester) async {
+    final log = <String>[];
+    final messaging = FakePushMessaging();
+    final container = pushContainer(messaging: messaging, log: log);
+    await pumpApp(tester, container);
+
+    container.read(authSessionProvider.notifier).signIn();
+    await tester.pumpAndSettle();
+    expect(log, ['register token-1']);
+
+    messaging.refreshes.add('token-2');
+    await tester.pumpAndSettle();
+    expect(log, ['register token-1', 'register token-2']);
+  });
+
+  testWidgets('세션이 남아 있으면 앱을 열 때 토큰을 등록한다', (tester) async {
+    final log = <String>[];
+    await pumpApp(
+      tester,
+      pushContainer(messaging: FakePushMessaging(), log: log, signedIn: true),
+    );
+    expect(log, ['register token-1']);
+  });
+
+  testWidgets('로그아웃하기 전에 토큰을 해제하고, 그 뒤에는 바뀐 토큰을 등록하지 않는다', (tester) async {
+    final log = <String>[];
+    final messaging = FakePushMessaging();
+    final container = pushContainer(
+      messaging: messaging,
+      log: log,
+      signedIn: true,
+    );
+    final router = await pumpApp(tester, container);
+
+    await container.read(authSessionProvider.notifier).signOut();
+    await tester.pumpAndSettle();
+    expect(log, ['register token-1', 'unregister token-1', 'signOut']);
+    expect(locationOf(router), Routes.login);
+
+    messaging.refreshes.add('token-2');
+    await tester.pumpAndSettle();
+    expect(log.last, 'signOut');
+  });
+
+  testWidgets('토큰 등록·해제가 실패해도 로그인·로그아웃은 된다', (tester) async {
+    final log = <String>[];
+    final container = pushContainer(
+      messaging: FakePushMessaging(),
+      log: log,
+      signedIn: true,
+      failRegistry: true,
+    );
+    final router = await pumpApp(tester, container);
+    expect(locationOf(router), Routes.home);
+
+    await container.read(authSessionProvider.notifier).signOut();
+    await tester.pumpAndSettle();
+    expect(log, ['signOut']);
+    expect(container.read(authSessionProvider), isFalse);
+  });
+
+  testWidgets('A3 "알림 허용하고 계속"은 알림 권한을 묻고 다음 화면으로 간다', (tester) async {
+    final messaging = FakePushMessaging();
+    await pumpApp(
+      tester,
+      pushContainer(messaging: messaging, log: [], signedIn: true),
+      location: Routes.notifications,
+    );
+    await tap(tester, find.text('알림 허용하고 계속'));
+    expect(messaging.permissionAsked, 1);
+    expect(find.byType(QrScanScreen), findsOneWidget);
+  });
+
+  testWidgets('알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {
+    final messaging = FakePushMessaging();
+    final router = await pumpApp(
+      tester,
+      pushContainer(messaging: messaging, log: [], signedIn: true),
+    );
+    messaging.opened.add('a-102');
+    await tester.pumpAndSettle();
+    expectAlertDetail(tester, 'a-102');
+
+    // 뒤로 가면 원래 화면(홈)
+    await tap(tester, find.byTooltip('뒤로'));
+    expect(locationOf(router), Routes.home);
+    expect(find.byType(AlertDetailScreen), findsNothing);
+  });
+
+  testWidgets('꺼진 앱을 알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {
+    final router = await pumpApp(
+      tester,
+      pushContainer(
+        messaging: FakePushMessaging(initialAlertId: 'a-102'),
+        log: [],
+        signedIn: true,
+      ),
+    );
+    expectAlertDetail(tester, 'a-102');
+    expect(locationOf(router), Routes.home); // 상세는 홈 위에 쌓인다
+  });
+}
+
+void expectAlertDetail(WidgetTester tester, String id) {
+  final screen = tester.widget<AlertDetailScreen>(
+    find.byType(AlertDetailScreen),
+  );
+  expect(screen.alertId, id);
+}

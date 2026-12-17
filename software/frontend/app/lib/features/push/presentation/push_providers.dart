@@ -1,0 +1,86 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/noop_push.dart';
+import '../domain/push_service.dart';
+
+/// Firebase 설정이 있으면 `main.dart`가 FCM 구현으로 바꾼다.
+final pushMessagingProvider = Provider<PushMessaging>(
+  (ref) => const NoopPushMessaging(),
+);
+
+/// Supabase 주소·키가 있으면 `main.dart`가 Supabase 구현으로 바꾼다.
+final pushTokenRegistryProvider = Provider<PushTokenRegistry>(
+  (ref) => const NoopPushTokenRegistry(),
+);
+
+/// 이 폰의 토큰을 서버에 등록해 둔다. 로그인 상태에 맞춰 `app.dart`가 켜고 끈다.
+/// (로그인 상태를 여기서 watch하면 로그아웃(`AuthSession.signOut`)이 이것을 부를 때 순환한다)
+final pushTokenSyncProvider = Provider<PushTokenSync>((ref) {
+  final sync = PushTokenSync(
+    ref.watch(pushMessagingProvider),
+    ref.watch(pushTokenRegistryProvider),
+  );
+  ref.onDispose(sync.stop);
+  return sync;
+});
+
+/// 등록이 실패해도(인터넷 끊김 등) 앱을 막지 않는다. 다음에 앱을 열 때 다시 등록한다.
+class PushTokenSync {
+  PushTokenSync(this._messaging, this._registry);
+
+  final PushMessaging _messaging;
+  final PushTokenRegistry _registry;
+
+  bool _active = false;
+  String? _registered;
+  StreamSubscription<String>? _refreshes;
+
+  /// 서버에 마지막으로 등록한 토큰
+  String? get registeredToken => _registered;
+
+  Future<void> start() async {
+    if (_active) return;
+    _active = true;
+    _refreshes = _messaging.tokenRefreshes.listen(_register);
+    try {
+      final token = await _messaging.token();
+      if (token != null) await _register(token);
+    } catch (e) {
+      debugPrint('푸시 토큰을 받지 못함: $e');
+    }
+  }
+
+  void stop() {
+    _active = false;
+    _refreshes?.cancel();
+    _refreshes = null;
+  }
+
+  Future<void> _register(String token) async {
+    if (!_active) return;
+    try {
+      await _registry.register(token);
+      _registered = token;
+    } catch (e) {
+      debugPrint('푸시 토큰 등록 실패: $e');
+    }
+  }
+
+  /// 로그아웃하기 전에 부른다 (서버에 로그인해 있어야 지울 수 있다).
+  /// 실패해도 로그아웃은 계속한다. 남은 토큰은 다른 계정이 이 폰에서 로그인하면
+  /// 그 계정으로 옮겨지고, 앱을 지우면 FCM이 무효로 알려 서버가 지운다.
+  Future<void> unregister() async {
+    stop();
+    final token = _registered;
+    _registered = null;
+    if (token == null) return;
+    try {
+      await _registry.unregister(token).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('푸시 토큰 해제 실패: $e');
+    }
+  }
+}
