@@ -29,7 +29,6 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     }, fireImmediately: true);
 
     // 푸시를 눌러 열면 그 알림의 상세(F4)를 연다. 화면은 서버에서 다시 읽는다.
-    // 로그인 전이면 라우터가 로그인 화면으로 보낸다.
     final messaging = ref.read(pushMessagingProvider);
     _opened = messaging.openedAlertIds.listen(_openAlert);
     messaging.takeInitialAlertId().then((id) {
@@ -38,7 +37,9 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
   }
 
   /// 라우터가 첫 화면을 잡기 전에 열면 첫 화면에 덮이므로, 잡힌 뒤에 연다.
+  /// 로그인 전이면 열지 않는다 (열면 라우터가 로그인 화면을 한 장 더 쌓는다).
   void _openAlert(String alertId) {
+    if (!ref.read(authSessionProvider)) return;
     final router = ref.read(appRouterProvider);
     final delegate = router.routerDelegate;
     void open() => router.push(Routes.alertDetail(alertId));

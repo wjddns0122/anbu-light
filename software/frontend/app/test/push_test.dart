@@ -6,6 +6,7 @@ import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.d
 import 'package:anbu_guardian/features/device_registration/presentation/qr_scan_screen.dart';
 import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
 import 'package:anbu_guardian/features/auth/presentation/auth_providers.dart';
+import 'package:anbu_guardian/features/auth/presentation/login_email_screen.dart';
 import 'package:anbu_guardian/features/push/domain/push_service.dart';
 import 'package:anbu_guardian/features/push/presentation/push_providers.dart';
 import 'package:flutter/services.dart';
@@ -244,6 +245,19 @@ void main() {
     );
     await tap(tester, find.textContaining('푸시 토큰 복사'));
     expect(find.textContaining('푸시 토큰이 없어요'), findsOneWidget);
+  });
+
+  testWidgets('로그인 전에 알림을 눌러 열면 로그인 화면 하나만 보인다', (tester) async {
+    final messaging = FakePushMessaging();
+    final router = await pumpApp(
+      tester,
+      pushContainer(messaging: messaging, log: []),
+    );
+    messaging.opened.add('a-102');
+    await tester.pumpAndSettle();
+    expect(locationOf(router), Routes.login);
+    expect(find.byType(LoginEmailScreen), findsOneWidget);
+    expect(router.canPop(), isFalse);
   });
 
   testWidgets('꺼진 앱을 알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {
