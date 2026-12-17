@@ -12,8 +12,8 @@ if (file("google-services.json").exists()) {
 
 android {
     namespace = "kr.anbulight.anbu_guardian"
-    // flutter_local_notifications 23이 37 이상을 요구한다
-    compileSdk = 37
+    // flutter_local_notifications 23이 37 이상을 요구한다 (Flutter 기본값이 더 높으면 그것)
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

@@ -22,6 +22,11 @@ class DevGalleryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedHouseholdProvider);
+    final push = ref.read(pushTokenSyncProvider);
+    // 푸시가 안 올 때 원인을 폰에서 본다 (화면을 다시 열면 갱신)
+    final pushStatus = push.registeredToken != null
+        ? '서버에 토큰 등록됨'
+        : push.lastError ?? '서버에 등록 안 됨 (로그인 전이거나 Supabase·Firebase 설정 없이 빌드)';
 
     void home(String householdId) {
       ref.read(selectedHouseholdProvider.notifier).select(householdId);
@@ -76,6 +81,7 @@ class DevGalleryScreen extends ConsumerWidget {
             padding: EdgeInsets.zero,
             child: ListTile(
               title: Text('푸시 토큰 복사 (Firebase 시험 메시지용)', style: AppText.body14),
+              subtitle: Text(pushStatus, style: AppText.caption12.muted),
               dense: true,
               onTap: () => _copyPushToken(context, ref),
             ),

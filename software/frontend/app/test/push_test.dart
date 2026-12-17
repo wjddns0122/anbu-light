@@ -237,6 +237,30 @@ void main() {
     expect(find.text('푸시 토큰을 복사했어요.'), findsOneWidget);
   });
 
+  testWidgets('개발용 화면 목록에 서버 등록 상태를 보인다', (tester) async {
+    final log = <String>[];
+    await pumpApp(
+      tester,
+      pushContainer(messaging: FakePushMessaging(), log: log, signedIn: true),
+      location: Routes.dev,
+    );
+    expect(find.text('서버에 토큰 등록됨'), findsOneWidget);
+  });
+
+  testWidgets('서버 등록이 실패하면 개발용 화면 목록에 이유를 보인다', (tester) async {
+    await pumpApp(
+      tester,
+      pushContainer(
+        messaging: FakePushMessaging(),
+        log: [],
+        signedIn: true,
+        failRegistry: true,
+      ),
+      location: Routes.dev,
+    );
+    expect(find.textContaining('서버 등록 실패: Exception: offline'), findsOneWidget);
+  });
+
   testWidgets('Firebase 설정 없이 빌드했으면 토큰이 없다고 알린다', (tester) async {
     await pumpApp(
       tester,

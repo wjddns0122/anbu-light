@@ -41,6 +41,10 @@ class PushTokenSync {
   /// 서버에 마지막으로 등록한 토큰
   String? get registeredToken => _registered;
 
+  /// 마지막 등록 실패 이유 (성공하면 비운다). 개발용 화면 목록이 보여 준다.
+  String? get lastError => _lastError;
+  String? _lastError;
+
   Future<void> start() async {
     if (_active) return;
     _active = true;
@@ -49,7 +53,8 @@ class PushTokenSync {
       final token = await _messaging.token();
       if (token != null) await _register(token);
     } catch (e) {
-      debugPrint('푸시 토큰을 받지 못함: $e');
+      _lastError = '토큰을 받지 못함: $e';
+      debugPrint('푸시 $_lastError');
     }
   }
 
@@ -64,8 +69,10 @@ class PushTokenSync {
     try {
       await _registry.register(token);
       _registered = token;
+      _lastError = null;
     } catch (e) {
-      debugPrint('푸시 토큰 등록 실패: $e');
+      _lastError = '서버 등록 실패: $e';
+      debugPrint('푸시 $_lastError');
     }
   }
 
