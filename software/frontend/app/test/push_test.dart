@@ -8,6 +8,7 @@ import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
 import 'package:anbu_guardian/features/auth/presentation/auth_providers.dart';
 import 'package:anbu_guardian/features/push/domain/push_service.dart';
 import 'package:anbu_guardian/features/push/presentation/push_providers.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -206,6 +207,43 @@ void main() {
     await tap(tester, find.byTooltip('뒤로'));
     expect(locationOf(router), Routes.home);
     expect(find.byType(AlertDetailScreen), findsNothing);
+  });
+
+  testWidgets('개발용 화면 목록에서 푸시 토큰을 복사한다 (Firebase 시험 메시지용)', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pumpApp(
+      tester,
+      pushContainer(messaging: FakePushMessaging(), log: []),
+      location: Routes.dev,
+    );
+    await tap(tester, find.textContaining('푸시 토큰 복사'));
+    expect(copied, 'token-1');
+    expect(find.text('푸시 토큰을 복사했어요.'), findsOneWidget);
+  });
+
+  testWidgets('Firebase 설정 없이 빌드했으면 토큰이 없다고 알린다', (tester) async {
+    await pumpApp(
+      tester,
+      pushContainer(messaging: FakePushMessaging(currentToken: null), log: []),
+      location: Routes.dev,
+    );
+    await tap(tester, find.textContaining('푸시 토큰 복사'));
+    expect(find.textContaining('푸시 토큰이 없어요'), findsOneWidget);
   });
 
   testWidgets('꺼진 앱을 알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {

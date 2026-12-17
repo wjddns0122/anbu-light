@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/router/routes.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import '../../core/widgets/app_actions.dart';
 import '../../core/widgets/app_card.dart';
 import '../alerts/data/mock_alert_repository.dart';
 import '../auth/presentation/auth_providers.dart';
 import '../home/data/mock_home_repository.dart';
 import '../home/presentation/home_providers.dart';
+import '../push/presentation/push_providers.dart';
 
 /// 개발용 화면 목록. 디버그 빌드에서 A1 로고를 길게 누르면 열린다.
 /// Figma 21장을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다.
@@ -67,6 +70,17 @@ class DevGalleryScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(AppSpace.s16),
         children: [
+          // 서버 없이 폰이 푸시를 받는지 본다: 토큰을 복사해 Firebase 콘솔
+          // (Messaging → 테스트 메시지 전송)에 넣는다. README "Firebase 푸시".
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              title: Text('푸시 토큰 복사 (Firebase 시험 메시지용)', style: AppText.body14),
+              dense: true,
+              onTap: () => _copyPushToken(context, ref),
+            ),
+          ),
+          const SizedBox(height: AppSpace.s16),
           Text('지금 홈 가구: $selected', style: AppText.caption12.muted),
           const SizedBox(height: AppSpace.s8),
           AppCard(
@@ -90,4 +104,20 @@ class DevGalleryScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<void> _copyPushToken(BuildContext context, WidgetRef ref) async {
+  String? token;
+  try {
+    token = await ref.read(pushMessagingProvider).token();
+  } catch (_) {
+    token = null;
+  }
+  if (!context.mounted) return;
+  if (token == null) {
+    showAppMessage(context, '푸시 토큰이 없어요. google-services.json 없이 빌드했는지 보세요.');
+    return;
+  }
+  await Clipboard.setData(ClipboardData(text: token));
+  if (context.mounted) showAppMessage(context, '푸시 토큰을 복사했어요.');
 }

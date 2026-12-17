@@ -42,6 +42,7 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 - 로그인해 있는 동안 토큰을 `register_push_token`으로 등록하고(바뀐 토큰도), 로그아웃 전에 `unregister_push_token`으로 해제한다. 등록이 실패해도 앱은 막지 않고 다음에 열 때 다시 등록한다.
 - 알림 채널 `anbu_alerts`(중요도 높음)를 앱이 만든다. 앱이 켜져 있을 때 온 푸시는 `flutter_local_notifications`로 띄운다. 알림을 누르면 `data.alert_id`의 알림 상세(F4)를 연다.
 - A3 "알림 허용하고 계속"이 Android 13 이상의 알림 권한을 묻는다.
+- 서버 없이 폰이 받는지 보기: 디버그 빌드의 화면 목록(`/dev`) → "푸시 토큰 복사" → Firebase 콘솔 → Messaging → 새 캠페인(알림) → "테스트 메시지 전송"에 토큰을 넣는다. 이 메시지에는 `alert_id`가 없어 눌러도 상세는 열리지 않는다.
 
 ## 개발 참고
 
