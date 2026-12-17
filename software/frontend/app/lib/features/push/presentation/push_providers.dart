@@ -81,10 +81,13 @@ class PushTokenSync {
   /// 그 계정으로 옮겨지고, 앱을 지우면 FCM이 무효로 알려 서버가 지운다.
   Future<void> unregister() async {
     stop();
-    final token = _registered;
+    final registered = _registered;
     _registered = null;
-    if (token == null) return;
     try {
+      // 이번 실행에서 등록하지 못했어도(오프라인으로 열었음) 예전 실행에서 등록한
+      // 같은 토큰이 서버에 남아 있을 수 있으므로 폰의 지금 토큰을 해제한다.
+      final token = registered ?? await _messaging.token();
+      if (token == null) return;
       await _registry.unregister(token).timeout(const Duration(seconds: 5));
     } catch (e) {
       debugPrint('푸시 토큰 해제 실패: $e');

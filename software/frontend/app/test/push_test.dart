@@ -165,6 +165,27 @@ void main() {
     expect(log.last, 'signOut');
   });
 
+  testWidgets('이번에 등록하지 못했어도 로그아웃 전에 폰의 토큰을 해제한다', (tester) async {
+    final log = <String>[];
+    final registry = FakeRegistry(log, fail: true);
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(
+          LoggingAuthRepository(log, signedIn: true),
+        ),
+        pushMessagingProvider.overrideWithValue(FakePushMessaging()),
+        pushTokenRegistryProvider.overrideWithValue(registry),
+      ],
+    );
+    await pumpApp(tester, container); // 오프라인으로 열어 등록 실패
+    expect(log, isEmpty);
+
+    registry.fail = false; // 다시 연결됨 (예전 실행에서 등록한 토큰이 서버에 남아 있음)
+    await container.read(authSessionProvider.notifier).signOut();
+    await tester.pumpAndSettle();
+    expect(log, ['unregister token-1', 'signOut']);
+  });
+
   testWidgets('토큰 등록·해제가 실패해도 로그인·로그아웃은 된다', (tester) async {
     final log = <String>[];
     final container = pushContainer(
