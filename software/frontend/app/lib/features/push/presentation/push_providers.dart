@@ -79,16 +79,22 @@ class PushTokenSync {
   /// 로그아웃하기 전에 부른다 (서버에 로그인해 있어야 지울 수 있다).
   /// 실패해도 로그아웃은 계속한다. 남은 토큰은 다른 계정이 이 폰에서 로그인하면
   /// 그 계정으로 옮겨지고, 앱을 지우면 FCM이 무효로 알려 서버가 지운다.
-  Future<void> unregister() async {
+  Future<void> unregister({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
     stop();
     final registered = _registered;
     _registered = null;
-    try {
+    Future<void> run() async {
       // 이번 실행에서 등록하지 못했어도(오프라인으로 열었음) 예전 실행에서 등록한
       // 같은 토큰이 서버에 남아 있을 수 있으므로 폰의 지금 토큰을 해제한다.
       final token = registered ?? await _messaging.token();
-      if (token == null) return;
-      await _registry.unregister(token).timeout(const Duration(seconds: 5));
+      if (token != null) await _registry.unregister(token);
+    }
+
+    try {
+      // 오프라인이면 토큰 묻기부터 오래 걸릴 수 있다. 로그아웃을 오래 막지 않는다.
+      await run().timeout(timeout);
     } catch (e) {
       debugPrint('푸시 토큰 해제 실패: $e');
     }

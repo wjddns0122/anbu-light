@@ -18,6 +18,9 @@ import 'helpers.dart';
 class FakePushMessaging implements PushMessaging {
   FakePushMessaging({this.currentToken = 'token-1', this.initialAlertId});
 
+  /// true면 토큰을 묻는 요청이 끝나지 않는다 (오프라인의 FCM)
+  bool tokenHangs = false;
+
   String? currentToken;
   String? initialAlertId;
   int permissionAsked = 0;
@@ -31,7 +34,8 @@ class FakePushMessaging implements PushMessaging {
   }
 
   @override
-  Future<String?> token() async => currentToken;
+  Future<String?> token() =>
+      tokenHangs ? Completer<String?>().future : Future.value(currentToken);
 
   @override
   Stream<String> get tokenRefreshes => refreshes.stream;
@@ -184,6 +188,32 @@ void main() {
     await container.read(authSessionProvider.notifier).signOut();
     await tester.pumpAndSettle();
     expect(log, ['unregister token-1', 'signOut']);
+  });
+
+  testWidgets('오프라인이라 토큰을 못 받아도 로그아웃은 5초 안에 된다', (tester) async {
+    final log = <String>[];
+    final messaging = FakePushMessaging();
+    final container = pushContainer(
+      messaging: messaging,
+      log: log,
+      signedIn: true,
+      failRegistry: true, // 이번 실행에서 등록 실패
+    );
+    await pumpApp(tester, container);
+
+    messaging.tokenHangs = true;
+    var done = false;
+    container
+        .read(authSessionProvider.notifier)
+        .signOut()
+        .then((_) => done = true);
+    await tester.pump(const Duration(seconds: 4));
+    expect(done, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(done, isTrue);
+    expect(log, ['signOut']);
+    expect(container.read(authSessionProvider), isFalse);
   });
 
   testWidgets('토큰 등록·해제가 실패해도 로그인·로그아웃은 된다', (tester) async {
