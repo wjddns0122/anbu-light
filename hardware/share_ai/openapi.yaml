@@ -61,10 +61,16 @@ components:
           items:
             $ref: "#/components/schemas/AlertClosedCommand"
         voice:
-          description: 가족 음성 (B8 이후). 그 전에는 null
+          # OpenAPI 3.0.3의 nullable은 같은 스키마의 type에만 null을 더하므로 $ref·allOf 대신 여기에 바로 정의한다.
+          type: object
           nullable: true
-          allOf:
-            - $ref: "#/components/schemas/Voice"
+          required: [version, url]
+          description: >
+            가족 음성 (B8 이후). 그 전에는 null.
+            B8 이후에는 기기가 묶음에 voice_version을 보내고, 서버는 더 새 버전이 있을 때만 넣는다
+          properties:
+            version: { type: integer }
+            url: { type: string, description: 만료 있는 내려받기 주소 }
     AlertResult:
       type: object
       required: [seq, alert_id, notified]
@@ -93,14 +99,6 @@ components:
         type: { type: string, enum: [alert_closed] }
         boot_id: { type: integer }
         seq: { type: integer }
-    Voice:
-      type: object
-      required: [version, url]
-      description: >
-        B8 이후. 기기가 묶음에 voice_version을 보내고, 서버는 더 새 버전이 있을 때만 넣는다
-      properties:
-        version: { type: integer }
-        url: { type: string, description: 만료 있는 내려받기 주소 }
     Batch:
       type: object
       required: [device_id, boot_id, fw, test_mode, dropped, records]
