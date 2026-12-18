@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../push/presentation/push_providers.dart';
 import '../data/mock_auth_repository.dart';
 import '../domain/auth_repository.dart';
 
@@ -34,7 +35,9 @@ class AuthSession extends Notifier<bool> {
   void signIn() => state = true;
 
   /// 서버 로그아웃이 실패해도 이 기기에서는 로그아웃한다.
+  /// 푸시 토큰은 로그아웃하기 전에 해제한다 (로그아웃한 폰으로 알림이 가지 않게).
   Future<void> signOut() async {
+    await ref.read(pushTokenSyncProvider).unregister();
     try {
       await ref.read(authRepositoryProvider).signOut();
     } finally {
