@@ -38,6 +38,10 @@ class PushTokenSync {
   String? _registered;
   StreamSubscription<String>? _refreshes;
 
+  /// 서버로 가는 중인 등록 요청. 해제는 이것이 끝난 뒤에 보낸다
+  /// (먼저 보내면 서버가 해제 → 등록 순으로 처리해 토큰이 남을 수 있다).
+  Future<void>? _registering;
+
   /// 서버에 마지막으로 등록한 토큰
   String? get registeredToken => _registered;
 
@@ -48,14 +52,22 @@ class PushTokenSync {
   Future<void> start() async {
     if (_active) return;
     _active = true;
-    _refreshes = _messaging.tokenRefreshes.listen(_register);
+    _lastError = null;
+    _refreshes = _messaging.tokenRefreshes.listen(
+      _register,
+      onError: (Object e) => _fail('바뀐 토큰을 받지 못함', e),
+    );
     try {
       final token = await _messaging.token();
       if (token != null) await _register(token);
     } catch (e) {
-      _lastError = '토큰을 받지 못함: $e';
-      debugPrint('푸시 $_lastError');
+      _fail('토큰을 받지 못함', e);
     }
+  }
+
+  void _fail(String what, Object e) {
+    _lastError = '$what: $e';
+    debugPrint('푸시 $_lastError');
   }
 
   void stop() {
@@ -66,13 +78,15 @@ class PushTokenSync {
 
   Future<void> _register(String token) async {
     if (!_active) return;
+    final request = _registry.register(token);
+    _registering = request.then((_) {}, onError: (_) {});
     try {
-      await _registry.register(token);
+      await request;
+      if (!_active) return; // 그사이 로그아웃함 (해제가 이 토큰을 지운다)
       _registered = token;
       _lastError = null;
     } catch (e) {
-      _lastError = '서버 등록 실패: $e';
-      debugPrint('푸시 $_lastError');
+      _fail('서버 등록 실패', e);
     }
   }
 
@@ -86,6 +100,7 @@ class PushTokenSync {
     final registered = _registered;
     _registered = null;
     Future<void> run() async {
+      await _registering;
       // 이번 실행에서 등록하지 못했어도(오프라인으로 열었음) 예전 실행에서 등록한
       // 같은 토큰이 서버에 남아 있을 수 있으므로 폰의 지금 토큰을 해제한다.
       final token = registered ?? await _messaging.token();

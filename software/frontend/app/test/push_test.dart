@@ -58,8 +58,12 @@ class FakeRegistry implements PushTokenRegistry {
   final List<String> log;
   bool fail;
 
+  /// 있으면 등록 요청이 이것이 끝날 때까지 서버에 닿지 않는다
+  Completer<void>? registerGate;
+
   @override
   Future<void> register(String token) async {
+    await registerGate?.future;
     if (fail) throw Exception('offline');
     log.add('register $token');
   }
@@ -214,6 +218,46 @@ void main() {
     expect(done, isTrue);
     expect(log, ['signOut']);
     expect(container.read(authSessionProvider), isFalse);
+  });
+
+  testWidgets('등록 요청이 가는 중에 로그아웃하면 등록이 끝난 뒤에 해제한다', (tester) async {
+    final log = <String>[];
+    final registry = FakeRegistry(log)..registerGate = Completer<void>();
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(
+          LoggingAuthRepository(log, signedIn: true),
+        ),
+        pushMessagingProvider.overrideWithValue(FakePushMessaging()),
+        pushTokenRegistryProvider.overrideWithValue(registry),
+      ],
+    );
+    await pumpApp(tester, container); // 등록 요청이 서버로 가는 중
+
+    final signOut = container.read(authSessionProvider.notifier).signOut();
+    await tester.pump();
+    expect(log, isEmpty); // 해제를 먼저 보내지 않는다
+
+    registry.registerGate!.complete();
+    await signOut;
+    await tester.pumpAndSettle();
+    expect(log, ['register token-1', 'unregister token-1', 'signOut']);
+  });
+
+  testWidgets('바뀐 토큰 알림에 오류가 와도 앱은 계속 돌고 이유를 남긴다', (tester) async {
+    final messaging = FakePushMessaging();
+    final container = pushContainer(
+      messaging: messaging,
+      log: [],
+      signedIn: true,
+    );
+    await pumpApp(tester, container);
+    messaging.refreshes.addError(Exception('fcm'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(pushTokenSyncProvider).lastError,
+      contains('바뀐 토큰을 받지 못함'),
+    );
   });
 
   testWidgets('토큰 등록·해제가 실패해도 로그인·로그아웃은 된다', (tester) async {
