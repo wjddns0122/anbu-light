@@ -1,0 +1,42 @@
+# AI 파이썬 시험. software/ai가 바뀐 PR과 main 반영 때 돈다.
+# 로컬에서 같은 시험: software/ai/.venv/bin/python -m unittest discover -s software/ai -v (software/ai/README.md "검증")
+# Actions 기록은 공개되므로 지어낸 값으로만 돌린다. 클라우드 키를 저장소 비밀값으로 넣지 않는다.
+name: ai
+
+on:
+  pull_request:
+    paths:
+      - "software/ai/**"
+      - "hardware/share_ai/sample_records.jsonl"
+      - ".github/workflows/ai.yml"
+  push:
+    branches: [main]
+    paths:
+      - "software/ai/**"
+      - "hardware/share_ai/sample_records.jsonl"
+      - ".github/workflows/ai.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 파이썬 시험 (unittest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: software/ai/.python-version
+          cache: pip
+          cache-dependency-path: software/ai/requirements.txt
+
+      - name: 패키지 설치
+        run: |
+          python -m pip install -r software/ai/requirements.txt
+          python -m pip check
+
+      - name: 시험
+        run: python -m unittest discover -s software/ai -v

@@ -2,7 +2,7 @@
 
 담당: 김용현. 디자인 기준: Figma "R2 shadcn 차트 · 전체 화면" 페이지의 A1~A8, B1~B8, C1~C5.
 
-로그인(F2)은 Supabase Auth 이메일 6자리 코드로 연결했다. 나머지 데이터는 아직 기능마다 `data/mock_*_repository.dart`가 준다 (I3 확정 뒤 바꾼다, `software/backend/docs/I3_조회_제안.md`). 푸시·카메라·녹음은 연결하지 않았다.
+로그인(F2)은 Supabase Auth 이메일 6자리 코드로 연결했다. 나머지 데이터는 아직 기능마다 `data/mock_*_repository.dart`가 준다 (I3 확정 뒤 바꾼다, `software/backend/docs/I3_조회_제안.md`). 푸시(F5)는 FCM으로 받는다. 카메라·녹음은 연결하지 않았다.
 아직 연결하지 않은 버튼은 누르면 "아직 준비 중인 기능이에요"가 뜬다 (`notReady(` 로 찾는다). 119 전화는 실제 전화 앱을 연다.
 나중에 Supabase(I3)로 바꿀 때는 `domain/*_repository.dart` 인터페이스의 새 구현을 만들고 `presentation/*_providers.dart`의 Provider만 바꾸면 된다.
 
@@ -31,6 +31,19 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 - 값 없이 띄우면 개발용 가짜 로그인(6자리면 통과)을 쓴다. 배포용(`--release`) 빌드는 값이 없으면 시작하지 않는다.
 - 로그인 코드 메일의 템플릿에 `{{ .Token }}`이 있어야 6자리 코드가 간다. 기본 메일 발송은 한도가 작아서, 시범 운영 전에 SMTP를 설정한다 (백엔드).
 
+## Firebase 푸시
+
+푸시 받기(F5)는 FCM이다. 보내는 쪽은 백엔드 B6, 약속은 `software/backend/docs/B6_푸시.md` 3절.
+
+- Firebase 콘솔에서 받은 `google-services.json`을 `android/app/`에 둔다 (`.gitignore`에 있음, 올리지 않는다). 있으면 빌드 때 Firebase가 켜진다.
+- 없으면 푸시 없이 뜬다 (개발용 빌드, Chrome, 위젯 시험). 배포용(`--release`) 빌드는 없으면 시작하지 않는다.
+- CI는 저장소 Secrets `GOOGLE_SERVICES_JSON`(파일 내용 그대로)이 있으면 그 파일로 APK를 만든다.
+- **서비스 계정 키(비공개 키 JSON)는 앱에 넣지 않는다.** 서버(Supabase secrets)에만 둔다.
+- 로그인해 있는 동안 토큰을 `register_push_token`으로 등록하고(바뀐 토큰도), 로그아웃 전에 `unregister_push_token`으로 해제한다. 등록이 실패해도 앱은 막지 않고 다음에 열 때 다시 등록한다.
+- 알림 채널 `anbu_alerts`(중요도 높음)를 앱이 만든다. 앱이 켜져 있을 때 온 푸시는 `flutter_local_notifications`로 띄운다. 로그인해 있으면 알림을 눌렀을 때 `data.alert_id`의 알림 상세(F4)를 연다.
+- A3 "알림 허용하고 계속"이 Android 13 이상의 알림 권한을 묻는다.
+- 서버 없이 폰이 받는지 보기: 디버그 빌드의 화면 목록(`/dev`) → "푸시 토큰 복사" → Firebase 콘솔 → Messaging → 새 캠페인(알림) → "테스트 메시지 전송"에 토큰을 넣는다. 이 메시지에는 `alert_id`가 없어 눌러도 상세는 열리지 않는다.
+
 ## 개발 참고
 
 - 저장소 경로에 한글이 있으면(`C:\Users\김용현\...`) `flutter analyze`의 분석 서버가 멈춘다. `subst A: <저장소 경로>`로 영문 드라이브를 만들어 그 안에서 돌린다.
@@ -48,9 +61,9 @@ lib/
   core/router/    go_router 경로, 하단 탭 틀
   features/<기능>/{domain, data, presentation}
     auth(F2) onboarding(F5) device_registration(F10) home(F3)
-    alerts(F4) activity(F8) voice(F9) settings dev
+    push(F5) alerts(F4) activity(F8) voice(F9) settings dev
 assets/icons/     Figma icon/* (lucide) SVG
-test/             로그인(F2), 화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
+test/             로그인(F2), 푸시(F5), 화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
 ```
 
 색·글자 크기·간격은 `core/theme`의 값만 쓴다.
