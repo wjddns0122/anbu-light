@@ -1,0 +1,42 @@
+.line-area-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+/* 가로 눈금 4줄 (0, 1/3, 2/3, 100%) */
+.line-area-chart-plot {
+  background-image:
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border));
+  background-repeat: no-repeat;
+  background-position:
+    0 0,
+    0 calc(100% / 3),
+    0 calc(200% / 3),
+    0 100%;
+  background-size: 100% 1px;
+}
+
+/* 양 끝 점이 차트 밖으로 반쯤 나가도 잘리지 않게 한다. */
+.line-area-chart-plot .recharts-surface {
+  overflow: visible;
+}
+
+/* 차트는 그림으로만 쓰므로 recharts가 넣는 초점 테두리를 지운다. */
+.line-area-chart-plot .recharts-wrapper,
+.line-area-chart-plot .recharts-surface,
+.line-area-chart-plot .recharts-layer {
+  outline: none;
+}
+
+.line-area-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}

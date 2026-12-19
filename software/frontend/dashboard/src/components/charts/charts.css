@@ -1,0 +1,75 @@
+/* ---------- 영역 차트 ---------- */
+
+.trend-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+/* 가로 눈금 5줄 (0, 25, 50, 75, 100%) */
+.trend-chart-plot {
+  background-image:
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border));
+  background-repeat: no-repeat;
+  background-position:
+    0 0,
+    0 25%,
+    0 50%,
+    0 75%,
+    0 100%;
+  background-size: 100% 1px;
+}
+
+.trend-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* ---------- 원형 차트 ---------- */
+
+.donut-chart {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.donut-chart-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- 시간별 막대 ---------- */
+
+.hour-bars {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.hour-bar {
+  flex: 1;
+  background: var(--chart-2);
+  border-radius: 1px 1px 0 0;
+}
+
+/* recharts가 차트에 넣는 초점 테두리를 지운다 (차트는 장식·그림으로만 쓴다). */
+.recharts-wrapper,
+.recharts-surface,
+.recharts-sector,
+.recharts-layer {
+  outline: none;
+}

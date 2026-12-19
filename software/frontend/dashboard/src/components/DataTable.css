@@ -1,0 +1,64 @@
+/*
+ * 표 모양. 열 너비는 표마다 --columns(grid-template-columns 값)로 정한다.
+ *
+ * <div class="data-table" role="table" style="--columns: 130px 1fr 90px">
+ *   <div class="data-table-head" role="row">
+ *     <span role="columnheader">상태</span> ...
+ *   </div>
+ *   <div class="data-table-row" role="row">
+ *     <span role="cell">...</span> ...
+ *   </div>
+ * </div>
+ */
+.data-table {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.data-table-head,
+.data-table-row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  column-gap: 8px;
+  align-items: center;
+  padding: 0 12px;
+}
+
+.data-table-head {
+  height: 34px;
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+
+.data-table-row {
+  position: relative;
+  height: 40px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+
+.data-table-row > *,
+.data-table-head > * {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 줄 전체를 누를 수 있게 하는 링크 (줄 안의 a에 붙인다) */
+.data-table-row-link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.data-table-row:has(.data-table-row-link):hover {
+  background: var(--zinc-50);
+}
+
+.data-table-row--danger,
+.data-table-row--danger:has(.data-table-row-link):hover {
+  background: var(--red-50);
+}

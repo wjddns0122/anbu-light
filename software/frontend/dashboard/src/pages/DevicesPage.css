@@ -1,0 +1,391 @@
+/* ---------- 머리 줄 ---------- */
+
+.devices-refresh-note .refresh-note {
+  font-size: 13px;
+}
+
+.devices-refresh-button {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.devices-refresh-button:hover {
+  background: var(--muted);
+}
+
+.devices-refresh-icon--spin {
+  animation: devices-spin 0.6s linear;
+}
+
+@keyframes devices-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devices-refresh-icon--spin {
+    animation: none;
+  }
+}
+
+/* ---------- 연결 상태 표 + 오른쪽 카드 ---------- */
+
+.devices-main-row {
+  display: flex;
+  /* 남는 높이를 채우되, 내용보다 작아지지는 않는다. */
+  flex: 1 0 auto;
+  /* 왼쪽 표 카드는 내용 높이만큼만, 오른쪽 열만 아래까지 채운다. */
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.devices-link-card {
+  flex: 1;
+}
+
+.devices-legend {
+  display: flex;
+  gap: 12px;
+}
+
+.device-table {
+  --columns: 76px 70px 96px minmax(168px, 1fr) 104px 90px 76px;
+
+  flex-shrink: 0;
+  /* 창이 좁아 열이 다 들어가지 않으면 표 안에서 옆으로 민다. */
+  overflow-x: auto;
+  border-radius: 10px;
+}
+
+.device-table .data-table-head,
+.device-table .data-table-row {
+  min-width: min-content;
+}
+
+.device-table .data-table-head {
+  height: 40px;
+}
+
+.device-table .data-table-row {
+  height: 48px;
+}
+
+.device-row--offline {
+  background: var(--zinc-50);
+}
+
+.device-cell {
+  display: flex;
+  align-items: center;
+}
+
+.device-id {
+  font-weight: var(--font-medium);
+}
+
+.device-alias {
+  font-weight: var(--font-semibold);
+}
+
+.device-signal,
+.device-firmware {
+  gap: 6px;
+}
+
+.device-signal-value {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.device-pending {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: var(--font-medium);
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-radius: 6px;
+}
+
+.device-last-seen--stale {
+  font-weight: var(--font-semibold);
+  color: var(--red-700);
+}
+
+.devices-signal-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* 작은 상태 배지 */
+.device-chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  border: 1px solid;
+  border-radius: 999px;
+}
+
+.device-chip--emergency {
+  color: var(--red-700);
+  background: var(--red-50);
+  border-color: var(--red-200);
+}
+
+.device-chip--alert {
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-color: var(--amber-200);
+}
+
+.device-chip--offline {
+  color: var(--zinc-700);
+  background: var(--zinc-100);
+  border-color: var(--zinc-300);
+}
+
+.device-chip--checking {
+  color: var(--blue-700);
+  background: var(--blue-50);
+  border-color: var(--blue-200);
+}
+
+.device-chip--normal {
+  color: var(--green-700);
+  background: var(--green-50);
+  border-color: var(--green-200);
+}
+
+/* ---------- 오른쪽: 끊긴 기기 ---------- */
+
+.devices-side {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-self: stretch;
+  gap: 16px;
+  width: 340px;
+}
+
+.devices-offline-card {
+  flex-shrink: 0;
+}
+
+.devices-offline-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.devices-offline-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+
+.devices-steps,
+.devices-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.devices-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.devices-step-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--zinc-700);
+  background: var(--zinc-200);
+  border-radius: 11px;
+}
+
+.devices-step--pending .devices-step-mark {
+  color: var(--muted-foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+
+.devices-step-after {
+  flex-shrink: 0;
+  width: 44px;
+  font-weight: var(--font-semibold);
+}
+
+.devices-step-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.devices-step--pending .devices-step-text {
+  color: var(--muted-foreground);
+}
+
+.devices-step-time {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.devices-divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  background: var(--border);
+  border: 0;
+}
+
+.devices-check-title {
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+}
+
+.devices-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.devices-bullet {
+  color: var(--zinc-400);
+}
+
+.devices-env {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  font-size: 12px;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+.devices-env-icon {
+  color: var(--chart-1);
+}
+
+.devices-env-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.devices-env-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: var(--font-medium);
+  color: var(--amber-800);
+  white-space: nowrap;
+  background: var(--amber-50);
+  border: 1px solid var(--amber-200);
+  border-radius: 999px;
+}
+
+.devices-request-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  color: var(--primary-foreground);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--primary);
+  border: 0;
+  border-radius: 10px;
+}
+
+.devices-request-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* ---------- 오른쪽: 설정·펌웨어 반영 ---------- */
+
+/*
+ * 남는 높이를 채우는 카드. 디자인 프레임(1440×900)에서는 내용이 남는 높이보다 조금 커서
+ * 아래 여백이 10px로 줄어 보인다. 그 크기에서 화면이 넘치지 않도록 아래 여백만 10px로 둔다.
+ */
+.devices-rollout-card {
+  flex: 1 0 auto;
+  padding-bottom: 10px;
+}
+
+.devices-rollout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.devices-rollout-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.devices-rollout-head strong {
+  font-weight: var(--font-semibold);
+}
+
+.devices-progress {
+  height: 6px;
+  overflow: hidden;
+  background: var(--muted);
+  border-radius: 3px;
+}
+
+.devices-progress span {
+  display: block;
+  height: 100%;
+  background: var(--chart-2);
+  border-radius: 3px;
+}
+
+.devices-rollout-note {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted-foreground);
+}

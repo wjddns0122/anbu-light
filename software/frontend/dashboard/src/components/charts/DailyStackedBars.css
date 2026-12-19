@@ -1,0 +1,47 @@
+.daily-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+/* 가로 눈금 3줄 (0, 50, 100%) 위에 날짜별 막대를 놓는다. */
+.daily-bars-plot {
+  display: flex;
+  gap: var(--day-gap, 3px);
+  align-items: stretch;
+  /* 막대는 맨 아래 눈금선(1px) 위에 1px 띄워 놓는다. */
+  padding-bottom: 2px;
+  background-image:
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border)),
+    linear-gradient(var(--border), var(--border));
+  background-repeat: no-repeat;
+  background-position:
+    0 0,
+    0 50%,
+    0 100%;
+  background-size: 100% 1px;
+}
+
+.daily-bars-day {
+  display: flex;
+  flex: 1;
+  /* 아래에서 위로 쌓는다. */
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+}
+
+.daily-bars-segment {
+  flex-shrink: 0;
+  border-radius: 3px;
+}
+
+.daily-bars-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
