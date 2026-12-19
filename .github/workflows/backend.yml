@@ -146,4 +146,5 @@ jobs:
         if: steps.secrets.outputs.ready == 'true' && env.DEPLOY_FUNCTIONS == 'true'
         # 공식 안내(Deploying with GitHub Actions)대로 이름 없이 모든 함수를 올린다.
         # JWT 검사 여부(verify_jwt)는 config.jsonc의 함수별 설정을 따른다.
-        run: supabase functions deploy --workdir software/backend
+        # CLI 3.x는 production 프로젝트에 올리기 전에 확인을 묻고, CI는 답할 수 없어 멈춘다. 그래서 --yes를 붙인다.
+        run: supabase functions deploy --workdir software/backend --yes
