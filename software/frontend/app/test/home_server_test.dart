@@ -229,7 +229,7 @@ void main() {
     expect(home.alertId, 'a1');
     expect(home.title, '[시험] 비상 버튼을 눌렀어요');
     expect(home.time, '09:59');
-    expect(home.progressText, '보호자1가 09:59에 확인 · 처리 중 · 열린 알림 2개');
+    expect(home.progressText, '보호자1이 09:59에 확인 · 처리 중 · 열린 알림 2개');
   });
 
   group('서버 요청', () {

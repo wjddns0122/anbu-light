@@ -295,7 +295,7 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
   if (a != null) {
     final ack = a.firstAcknowledged;
     if (ack != null) {
-      parts.add('${actorName(ack)}가 ${hm(ack.createdAt)}에 확인');
+      parts.add('${subj(actorName(ack))} ${hm(ack.createdAt)}에 확인');
     }
     parts.add(switch (a.state) {
       'visit_requested' => '방문 요청함',
