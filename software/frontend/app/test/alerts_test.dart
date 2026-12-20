@@ -1,4 +1,6 @@
 // F4 알림 처리: 확인함·방문 요청은 알림을 닫지 않고, 닫을 때는 DB 종료 사유를 남긴다.
+import 'dart:async';
+
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/data/mock_alert_repository.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
@@ -37,6 +39,14 @@ class _FailingCloseRepository extends MockAlertRepository {
   @override
   Future<void> close(String alertId, CloseReason reason) async =>
       throw Exception('offline');
+}
+
+/// 확인 요청이 끝나지 않고 기다리는 mock
+class _SlowAcknowledgeRepository extends _RecordingAlertRepository {
+  final ack = Completer<void>();
+
+  @override
+  Future<void> acknowledge(String alertId) => ack.future;
 }
 
 const _a102 = MockAlertRepository.noResponseId;
@@ -114,6 +124,27 @@ void main() {
 
     expect(repo.closed, [(_a102, CloseReason.falseAlarm)]);
     expect(locationOf(router), Routes.alertClosed(_a102));
+  });
+
+  testWidgets('확인 요청 중에 고른 닫기는 보내지 않고 상세에 남는다', (tester) async {
+    final slow = _SlowAcknowledgeRepository();
+    final router = await pumpApp(
+      tester,
+      ProviderContainer(
+        overrides: [alertRepositoryProvider.overrideWithValue(slow)],
+      ),
+      signedIn: true,
+      location: Routes.alertDetail(_a102),
+    );
+    await tap(tester, find.text('확인했어요'));
+    await tap(tester, find.text('외출·병원 등 답 고르고 알림 닫기'));
+    await tap(tester, find.text('잘못 울린 알림이에요'));
+    await tap(tester, find.text('이 답으로 알림 닫기'));
+
+    expect(slow.closed, isEmpty);
+    expect(locationOf(router), Routes.alertDetail(_a102));
+    slow.ack.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('C1 "답 고르고 닫기"가 알림을 닫고 B8로 간다', (tester) async {

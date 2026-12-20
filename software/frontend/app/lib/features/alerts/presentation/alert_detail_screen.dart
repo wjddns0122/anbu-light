@@ -31,11 +31,13 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   /// 처리 요청 중에는 버튼을 다시 눌러도 무시한다.
   bool _busy = false;
 
-  Future<void> _run(Future<void> Function(AlertActions a) action) async {
-    if (_busy) return;
+  /// 요청을 보냈으면 true, 다른 요청 중이라 보내지 않았으면 false.
+  Future<bool> _run(Future<void> Function(AlertActions a) action) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
       await action(ref.read(alertActionsProvider));
+      return true;
     } catch (e) {
       if (mounted) {
         showAppMessage(context, actionErrorText(e));
@@ -49,12 +51,14 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
   Future<void> _close() async {
     final reason = await showChooseAnswerSheet(context);
     if (reason == null || !mounted) return;
+    final bool sent;
     try {
-      await _run((a) => a.close(widget.alertId, reason));
+      sent = await _run((a) => a.close(widget.alertId, reason));
     } catch (_) {
       return; // 닫지 못했으면 상세에 남는다
     }
-    if (mounted) context.go(Routes.alertClosed(widget.alertId));
+    // 확인 요청 중이라 닫기를 보내지 않았으면 완료 화면으로 가지 않는다
+    if (sent && mounted) context.go(Routes.alertClosed(widget.alertId));
   }
 
   @override
