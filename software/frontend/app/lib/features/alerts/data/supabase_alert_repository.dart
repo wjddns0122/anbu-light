@@ -85,17 +85,30 @@ class SupabaseAlertRepository implements AlertRepository {
 
   @override
   Future<void> acknowledge(String alertId) =>
-      _client.rpc<void>('ack_alert', params: {'p_alert_id': alertId});
+      _call('ack_alert', {'p_alert_id': alertId});
 
   @override
   Future<void> requestVisit(String alertId) =>
-      _client.rpc<void>('request_visit', params: {'p_alert_id': alertId});
+      _call('request_visit', {'p_alert_id': alertId});
 
   @override
-  Future<void> close(String alertId, CloseReason reason) => _client.rpc<void>(
-    'close_alert',
-    params: {'p_alert_id': alertId, 'p_reason': reason.dbValue},
-  );
+  Future<void> close(String alertId, CloseReason reason) =>
+      _call('close_alert', {'p_alert_id': alertId, 'p_reason': reason.dbValue});
+
+  /// 서버가 답한 오류는 보호자가 읽을 글로 바꾼다. 서버에 닿지 못한 오류는 그대로 던진다.
+  Future<void> _call(String fn, Map<String, Object?> params) async {
+    try {
+      await _client.rpc<void>(fn, params: params);
+    } on PostgrestException catch (e) {
+      throw AlertActionException(switch (e.code) {
+        // 함수가 아직 서버에 없다 (예: request_visit은 B7에서 더한다)
+        'PGRST202' => '아직 준비 중인 기능이에요.',
+        _ when e.message == 'alert_not_found' =>
+          '이 알림을 처리할 수 없어요. 가구 연결을 확인해 주세요.',
+        _ => '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
+      });
+    }
+  }
 
   @override
   Future<ClosedAlert> fetchClosed(String alertId) async =>

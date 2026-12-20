@@ -484,6 +484,52 @@ void main() {
     });
   });
 
+  test('서버가 답한 처리 오류는 보호자가 읽을 글로 바꾼다', () async {
+    SupabaseAlertRepository failing(int status, Map<String, Object?> body) =>
+        SupabaseAlertRepository(
+          SupabaseClient(
+            'https://example.supabase.co',
+            'sb_publishable_test',
+            httpClient: MockClient(
+              (req) async => http.Response(
+                jsonEncode(body),
+                status,
+                headers: {'content-type': 'application/json'},
+                request: req,
+              ),
+            ),
+          ),
+        );
+    Future<String> messageOf(Future<void> call) async {
+      try {
+        await call;
+      } on AlertActionException catch (e) {
+        return e.message;
+      }
+      return '';
+    }
+
+    // request_visit은 아직 서버에 없다 (B7)
+    expect(
+      await messageOf(
+        failing(404, {
+          'code': 'PGRST202',
+          'message': 'Could not find the function',
+        }).requestVisit('a1'),
+      ),
+      '아직 준비 중인 기능이에요.',
+    );
+    expect(
+      await messageOf(
+        failing(400, {
+          'code': 'P0001',
+          'message': 'alert_not_found',
+        }).acknowledge('a1'),
+      ),
+      '이 알림을 처리할 수 없어요. 가구 연결을 확인해 주세요.',
+    );
+  });
+
   group('화면', () {
     testWidgets('연결 끊김 알림 상세를 보인다', (tester) async {
       final repo = _FakeRepo(
@@ -525,31 +571,54 @@ void main() {
       expect(find.textContaining('처리하지 못했어요'), findsOneWidget);
       expect(find.text('확인했어요'), findsOneWidget); // 그대로 확인 전
     });
+
+    testWidgets('서버가 답한 오류는 그 글을 보인다', (tester) async {
+      final repo = _FakeRepo(
+        presentDetail(
+          alert(kind: 'temp_low', createdAt: kstAt(20, 9, 0)),
+          now: now,
+        ),
+        failActions: true,
+        failure: const AlertActionException('아직 준비 중인 기능이에요.'),
+      );
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [alertRepositoryProvider.overrideWithValue(repo)],
+        ),
+        signedIn: true,
+        location: Routes.alertDetail('a1'),
+      );
+      await tap(tester, find.text('확인했어요'));
+      expect(find.text('아직 준비 중인 기능이에요.'), findsOneWidget);
+    });
   });
 }
 
 class _FakeRepo implements AlertRepository {
-  _FakeRepo(this.detail, {this.failActions = false});
+  _FakeRepo(this.detail, {this.failActions = false, Object? failure})
+    : failure = failure ?? Exception('offline');
 
   final AlertDetail detail;
   final bool failActions;
+  final Object failure;
 
   @override
   Future<AlertDetail> fetchDetail(String alertId) async => detail;
 
   @override
   Future<void> acknowledge(String alertId) async {
-    if (failActions) throw Exception('offline');
+    if (failActions) throw failure;
   }
 
   @override
   Future<void> requestVisit(String alertId) async {
-    if (failActions) throw Exception('offline');
+    if (failActions) throw failure;
   }
 
   @override
   Future<void> close(String alertId, CloseReason reason) async {
-    if (failActions) throw Exception('offline');
+    if (failActions) throw failure;
   }
 
   @override

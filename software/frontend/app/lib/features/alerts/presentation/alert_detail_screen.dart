@@ -10,6 +10,7 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/alert_models.dart';
+import '../domain/alert_repository.dart';
 import 'alert_providers.dart';
 import 'widgets/alert_actions.dart';
 import 'widgets/choose_answer_sheet.dart';
@@ -36,9 +37,14 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
     setState(() => _busy = true);
     try {
       await action(ref.read(alertActionsProvider));
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        showAppMessage(context, '처리하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+        showAppMessage(
+          context,
+          e is AlertActionException
+              ? e.message
+              : '처리하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+        );
       }
       rethrow;
     } finally {
