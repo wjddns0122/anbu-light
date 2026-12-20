@@ -336,19 +336,26 @@ InfoAlert _info(AlertRow a, DateTime now, DeviceNow? d, AlertState state) {
     'offline' => (
       '기기 소식이 없어요',
       '${_alias(a)} · ${a.occurredAt == null ? '' : '${hm(a.occurredAt!)} 이후 '}기기에서 소식이 오지 않아요.',
-      '기기 전원 플러그와 집 와이파이를 확인해 주세요. 다시 연결되면 알림이 저절로 닫혀요.',
+      '기기 전원 플러그와 집 와이파이를 확인해 주세요.',
     ),
     'temp_high' => (
       '실내 온도가 높아요',
       '${_alias(a)} · 실내 온도가 높은 상태가 이어지고 있어요.',
-      '어르신께 전화해 환기·냉방과 물 드시기를 권해 주세요. 온도가 돌아오면 알림이 저절로 닫혀요.',
+      '어르신께 전화해 환기·냉방과 물 드시기를 권해 주세요.',
     ),
     'temp_low' => (
       '실내 온도가 낮아요',
       '${_alias(a)} · 실내 온도가 낮은 상태가 이어지고 있어요.',
-      '어르신께 전화해 난방을 확인해 주세요. 온도가 돌아오면 알림이 저절로 닫혀요.',
+      '어르신께 전화해 난방을 확인해 주세요.',
     ),
     _ => ('알림', _alias(a), '알림 내용을 확인해 주세요.'),
+  };
+  // 서버는 아무도 처리하지 않은(open) 알림만 저절로 닫는다 (I3 5절 "다시 연결")
+  final when = a.kind == 'offline' ? '다시 연결되면' : '온도가 돌아오면';
+  final closing = switch (a.state) {
+    'closed' => '',
+    'open' => ' 아무도 확인하지 않았으면 $when 알림이 저절로 닫혀요.',
+    _ => ' 확인한 알림은 저절로 닫히지 않아요. 상황이 끝나면 "알림 닫기"로 닫아 주세요.',
   };
   return InfoAlert(
     kind: a.kind == 'offline' ? InfoKind.offline : InfoKind.temperature,
@@ -356,7 +363,7 @@ InfoAlert _info(AlertRow a, DateTime now, DeviceNow? d, AlertState state) {
     title: '${_test(a)}$title',
     time: hm(a.shownAt),
     description: description,
-    guide: guide,
+    guide: '$guide$closing',
     timeline: timeline(a, now),
     env: _env(d, now),
     state: state,

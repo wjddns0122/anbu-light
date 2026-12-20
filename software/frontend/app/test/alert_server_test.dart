@@ -264,6 +264,20 @@ void main() {
       expect(subj('하늘'), '하늘이');
     });
 
+    test('확인한 온도·끊김 알림은 저절로 닫히지 않는다고 안내한다', () {
+      final d =
+          presentDetail(
+                alert(
+                  kind: 'temp_low',
+                  state: 'acknowledged',
+                  createdAt: kstAt(20, 9, 0),
+                ),
+                now: now,
+              )
+              as InfoAlert;
+      expect(d.guide, contains('저절로 닫히지 않아요'));
+    });
+
     test('대답 없음: 30분이 지나 기관 단계면 넘어갔다고 보인다', () {
       final d =
           presentDetail(
@@ -291,6 +305,7 @@ void main() {
       expect(offline.time, '08:00');
       expect(offline.description, '중계동 B · 08:00 이후 기기에서 소식이 오지 않아요.');
       expect(offline.guide, contains('전원 플러그와 집 와이파이'));
+      expect(offline.guide, endsWith('다시 연결되면 알림이 저절로 닫혀요.'));
       expect(offline.env, isNull);
       expect(offline.timeline.last.label, '확인 대기 중');
 
