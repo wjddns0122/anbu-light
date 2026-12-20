@@ -261,6 +261,40 @@ void main() {
       expect(d.state, AlertState.acknowledged);
     });
 
+    test('대답 없음: 기관으로 넘어간 뒤 확인했거나 담당자가 확인했으면 넘어가지 않는다고 하지 않는다', () {
+      final late =
+          presentDetail(
+                alert(
+                  state: 'acknowledged',
+                  stage: 'agency',
+                  createdAt: kstAt(20, 9, 0),
+                  actions: [member('acknowledged', kstAt(20, 9, 41))],
+                ),
+                now: now,
+              )
+              as NoResponseAlert;
+      expect(late.deadlineNote, '기관 담당자도 이 알림을 보고 있어요.');
+      final staff =
+          presentDetail(
+                alert(
+                  state: 'acknowledged',
+                  createdAt: kstAt(20, 9, 30),
+                  actions: [
+                    member(
+                      'acknowledged',
+                      kstAt(20, 9, 35),
+                      name: '담당1',
+                      role: 'staff',
+                    ),
+                  ],
+                ),
+                now: now,
+              )
+              as NoResponseAlert;
+      expect(staff.deadlineTitle, '담당자 담당1이 09:35에 확인했어요');
+      expect(staff.deadlineNote, '기관 담당자도 이 알림을 보고 있어요.');
+    });
+
     test('대답 없음: 알림 뒤에 움직였으면 설명은 알림 때 값, 지금은 움직인 시각을 보인다', () {
       final d =
           presentDetail(

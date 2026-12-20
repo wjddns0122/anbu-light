@@ -285,7 +285,10 @@ NoResponseAlert _noResponse(
   final double remainingFraction;
   if (ack != null) {
     deadlineTitle = '${subj(actorName(ack))} ${hm(ack.createdAt)}에 확인했어요';
-    deadlineNote = '기관 담당자에게 넘어가지 않아요.';
+    // 이미 기관으로 넘어간 뒤의 확인이나 담당자의 확인이면 "넘어가지 않는다"가 틀린 말이다
+    deadlineNote = a.stage == 'agency' || ack.role == 'staff'
+        ? '기관 담당자도 이 알림을 보고 있어요.'
+        : '기관 담당자에게 넘어가지 않아요.';
     remainingLabel = '확인';
     remainingFraction = 0;
   } else if (a.stage == 'agency' || remaining.isNegative) {
@@ -463,11 +466,7 @@ List<TimelineEntry> timeline(AlertRow a, DateTime now, {bool seconds = false}) {
   }
   if (a.state != 'closed' && firstResponse == null) {
     entries.add(
-      TimelineEntry(
-        time: hm(now),
-        label: '확인 대기 중',
-        tone: TimelineTone.neutral,
-      ),
+      TimelineEntry(time: t(now), label: '확인 대기 중', tone: TimelineTone.neutral),
     );
   }
   return entries;
