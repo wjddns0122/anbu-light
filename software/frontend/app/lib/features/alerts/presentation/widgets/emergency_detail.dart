@@ -107,15 +107,16 @@ class EmergencyDetailView extends StatelessWidget {
             ],
           ),
         ),
-        _EnvNowCard(env: alert.env),
+        EnvNowCard(env: alert.env),
         AlertMoreActions(state: alert.state, handlers: handlers),
       ],
     );
   }
 }
 
-class _EnvNowCard extends StatelessWidget {
-  const _EnvNowCard({required this.env});
+/// 지금 집 안 (온도·습도·움직임). 비상·온도·끊김 상세가 같이 쓴다.
+class EnvNowCard extends StatelessWidget {
+  const EnvNowCard({super.key, required this.env});
 
   final EnvNow env;
 

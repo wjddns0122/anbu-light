@@ -1,0 +1,107 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../domain/alert_models.dart';
+import '../domain/alert_repository.dart';
+import 'alert_presenter.dart';
+import 'alert_rows.dart';
+import 'mock_alert_repository.dart';
+
+/// 알림(F4)을 Supabase에서 읽고 처리 함수를 부른다 (I3 5·6절).
+/// 읽기는 RLS가 자기 가구의 알림만 준다 (B2).
+class SupabaseAlertRepository implements AlertRepository {
+  SupabaseAlertRepository(this._client, {DateTime Function()? clock})
+    : _now = clock ?? DateTime.now;
+
+  final SupabaseClient _client;
+  final DateTime Function() _now;
+
+  static const _alertColumns =
+      'id, alert_no, household_id, kind, stage, state, test_mode, '
+      'occurred_at, created_at, closed_at, close_reason, '
+      'last_motion_at, check_started_at, '
+      'household:households(alias), '
+      'alert_actions(actor, type, created_at, member_id, '
+      'member:members(display_name, role))';
+
+  @override
+  Future<AlertList> fetchAlerts() async {
+    final now = _now();
+    final since = now
+        .subtract(const Duration(days: statsDays + 1))
+        .toUtc()
+        .toIso8601String();
+    // 열린 알림은 오래돼도 모두, 지난 알림은 최근 30일만
+    final rows = await _client
+        .from('alerts')
+        .select(_alertColumns)
+        .or('state.neq.closed,created_at.gte.$since')
+        .order('created_at', ascending: false);
+    return presentList([for (final r in rows) AlertRow.fromJson(r)], now);
+  }
+
+  Future<AlertRow> _alert(String alertId) async => AlertRow.fromJson(
+    await _client
+        .from('alerts')
+        .select(_alertColumns)
+        .eq('id', alertId)
+        .single(),
+  );
+
+  @override
+  Future<AlertDetail> fetchDetail(String alertId) async {
+    final now = _now();
+    final alert = await _alert(alertId);
+    final device = await _client
+        .from('device_status')
+        .select(
+          'last_seen_at, last_motion_at, temp_c, humidity, env_at, ask_times',
+        )
+        .eq('household_id', alert.householdId)
+        .order('last_seen_at', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    var hours = const <HourMotion>[];
+    if (alert.kind == 'no_response') {
+      final from = now
+          .subtract(const Duration(hours: 24))
+          .toUtc()
+          .toIso8601String();
+      final rows = await _client
+          .from('hourly_activity')
+          .select('hour, motion')
+          .eq('household_id', alert.householdId)
+          .gte('hour', from)
+          .order('hour');
+      hours = [for (final r in rows) HourMotion.fromJson(r)];
+    }
+    return presentDetail(
+      alert,
+      now: now,
+      device: device == null ? null : DeviceNow.fromJson(device),
+      hours: hours,
+    );
+  }
+
+  @override
+  Future<void> acknowledge(String alertId) =>
+      _client.rpc<void>('ack_alert', params: {'p_alert_id': alertId});
+
+  @override
+  Future<void> requestVisit(String alertId) =>
+      _client.rpc<void>('request_visit', params: {'p_alert_id': alertId});
+
+  @override
+  Future<void> close(String alertId, CloseReason reason) => _client.rpc<void>(
+    'close_alert',
+    params: {'p_alert_id': alertId, 'p_reason': reason.dbValue},
+  );
+
+  @override
+  Future<ClosedAlert> fetchClosed(String alertId) async =>
+      presentClosed(await _alert(alertId));
+
+  /// 개발용 화면 목록의 B4 미리 보기. 서버 데이터가 아니다.
+  @override
+  Future<List<PushPreview>> fetchPushPreviews() =>
+      MockAlertRepository().fetchPushPreviews();
+}

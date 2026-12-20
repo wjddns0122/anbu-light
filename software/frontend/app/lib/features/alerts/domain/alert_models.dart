@@ -160,6 +160,45 @@ class EmergencyAlert extends AlertDetail {
   final EnvNow env;
 }
 
+enum InfoKind { temperature, offline }
+
+/// 온도·연결 끊김 알림 상세 (Figma 없음, I3 11절 "온도·연결 끊김 알림의 상세 화면도 더한다")
+class InfoAlert extends AlertDetail {
+  const InfoAlert({
+    required this.kind,
+    required super.id,
+    required super.title,
+    required super.time,
+    required super.description,
+    required this.guide,
+    required this.timeline,
+    this.env,
+    super.state,
+  });
+
+  @override
+  InfoAlert withState(AlertState state) => InfoAlert(
+    kind: kind,
+    id: id,
+    title: title,
+    time: time,
+    description: description,
+    guide: guide,
+    timeline: timeline,
+    env: env,
+    state: state,
+  );
+
+  final InfoKind kind;
+
+  /// 보호자가 할 일 (예: 전원과 와이파이를 확인해 주세요)
+  final String guide;
+  final List<TimelineEntry> timeline;
+
+  /// 기기에서 마지막으로 받은 온습도. 받은 적이 없으면 null.
+  final EnvNow? env;
+}
+
 /// C1 진행 중 알림
 class OngoingAlert {
   const OngoingAlert({

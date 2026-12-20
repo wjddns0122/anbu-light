@@ -1,0 +1,178 @@
+/// 서버(I3 5절)가 주는 알림·처리 기록·기기 상태를 그대로 담는다.
+/// 화면 글자는 `alert_presenter.dart`가 만든다.
+library;
+
+/// `alerts` 한 행과 그 가구 별칭, 처리 기록
+class AlertRow {
+  const AlertRow({
+    required this.id,
+    required this.alertNo,
+    required this.householdId,
+    required this.alias,
+    required this.kind,
+    required this.stage,
+    required this.state,
+    required this.testMode,
+    required this.createdAt,
+    this.occurredAt,
+    this.closedAt,
+    this.closeReason,
+    this.lastMotionAt,
+    this.checkStartedAt,
+    this.actions = const [],
+  });
+
+  factory AlertRow.fromJson(Map<String, dynamic> j) => AlertRow(
+    id: j['id'] as String,
+    alertNo: (j['alert_no'] as num?)?.toInt(),
+    householdId: j['household_id'] as String,
+    alias: (j['household'] as Map<String, dynamic>?)?['alias'] as String?,
+    kind: j['kind'] as String,
+    stage: j['stage'] as String,
+    state: j['state'] as String,
+    testMode: j['test_mode'] as bool? ?? false,
+    createdAt: _time(j['created_at'])!,
+    occurredAt: _time(j['occurred_at']),
+    closedAt: _time(j['closed_at']),
+    closeReason: j['close_reason'] as String?,
+    lastMotionAt: _time(j['last_motion_at']),
+    checkStartedAt: _time(j['check_started_at']),
+    actions: [
+      for (final a in (j['alert_actions'] as List<dynamic>? ?? const []))
+        ActionRow.fromJson(a as Map<String, dynamic>),
+    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+  );
+
+  final String id;
+  final int? alertNo;
+  final String householdId;
+  final String? alias;
+
+  /// `emergency` · `no_response` · `temp_high` · `temp_low` · `offline`
+  final String kind;
+
+  /// `guardian` · `agency`
+  final String stage;
+
+  /// `open` · `acknowledged` · `visit_requested` · `closed`
+  final String state;
+  final bool testMode;
+  final DateTime createdAt;
+  final DateTime? occurredAt;
+  final DateTime? closedAt;
+  final String? closeReason;
+  final DateTime? lastMotionAt;
+  final DateTime? checkStartedAt;
+
+  /// 시각 순
+  final List<ActionRow> actions;
+
+  /// 화면에 보일 발생 시각 (I3 5절: `occurred_at`이 있으면 그것)
+  DateTime get shownAt => occurredAt ?? createdAt;
+
+  /// 사람이 처음 확인·방문 요청·종료한 기록 (확인까지 걸린 시간, I3 5절)
+  ActionRow? get firstHumanResponse {
+    for (final a in actions) {
+      if (a.isMember &&
+          (a.type == 'acknowledged' ||
+              a.type == 'visit_requested' ||
+              a.type == 'closed')) {
+        return a;
+      }
+    }
+    return null;
+  }
+
+  /// 사람이 처음 확인한 기록
+  ActionRow? get firstAcknowledged {
+    for (final a in actions) {
+      if (a.isMember && a.type == 'acknowledged') return a;
+    }
+    return null;
+  }
+}
+
+/// `alert_actions` 한 행과 처리한 사람
+class ActionRow {
+  const ActionRow({
+    required this.actor,
+    required this.type,
+    required this.createdAt,
+    this.memberId,
+    this.memberLoaded = false,
+    this.displayName,
+    this.role,
+  });
+
+  factory ActionRow.fromJson(Map<String, dynamic> j) {
+    final member = j['member'] as Map<String, dynamic>?;
+    return ActionRow(
+      actor: j['actor'] as String,
+      type: j['type'] as String,
+      createdAt: _time(j['created_at'])!,
+      memberId: j['member_id'] as String?,
+      memberLoaded: member != null,
+      displayName: member?['display_name'] as String?,
+      role: member?['role'] as String?,
+    );
+  }
+
+  /// `member` · `system`
+  final String actor;
+  final String type;
+  final DateTime createdAt;
+  final String? memberId;
+
+  /// 처리한 사람의 `members` 행을 읽을 수 있었는지 (I3 5절 "이전 구성원")
+  final bool memberLoaded;
+  final String? displayName;
+
+  /// `guardian` · `staff`
+  final String? role;
+
+  bool get isMember => actor == 'member';
+}
+
+/// `device_status` 한 행 (I3 4절)
+class DeviceNow {
+  const DeviceNow({
+    this.lastSeenAt,
+    this.lastMotionAt,
+    this.tempC,
+    this.humidity,
+    this.envAt,
+    this.askTimes = const [],
+  });
+
+  factory DeviceNow.fromJson(Map<String, dynamic> j) => DeviceNow(
+    lastSeenAt: _time(j['last_seen_at']),
+    lastMotionAt: _time(j['last_motion_at']),
+    tempC: (j['temp_c'] as num?)?.toDouble(),
+    humidity: (j['humidity'] as num?)?.toDouble(),
+    envAt: _time(j['env_at']),
+    askTimes: [
+      for (final t in (j['ask_times'] as List<dynamic>? ?? const [])) _time(t)!,
+    ],
+  );
+
+  final DateTime? lastSeenAt;
+  final DateTime? lastMotionAt;
+  final double? tempC;
+  final double? humidity;
+  final DateTime? envAt;
+  final List<DateTime> askTimes;
+}
+
+/// `hourly_activity`의 한 시간 칸 (A1)
+class HourMotion {
+  const HourMotion(this.hour, this.motion);
+
+  factory HourMotion.fromJson(Map<String, dynamic> j) =>
+      HourMotion(_time(j['hour'])!, (j['motion'] as num).toInt());
+
+  /// 그 시간이 시작되는 순간
+  final DateTime hour;
+  final int motion;
+}
+
+DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String);

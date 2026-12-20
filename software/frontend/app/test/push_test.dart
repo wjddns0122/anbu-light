@@ -2,6 +2,9 @@
 import 'dart:async';
 
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/features/alerts/data/mock_alert_repository.dart';
+import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
+import 'package:anbu_guardian/features/alerts/presentation/alert_providers.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/device_registration/presentation/qr_scan_screen.dart';
 import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
@@ -379,6 +382,31 @@ void main() {
     expect(router.canPop(), isFalse);
   });
 
+  testWidgets('전에 열어 본 알림도 푸시로 열면 서버에서 다시 읽는다', (tester) async {
+    final messaging = FakePushMessaging();
+    var reads = 0;
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(
+          LoggingAuthRepository([], signedIn: true),
+        ),
+        pushMessagingProvider.overrideWithValue(messaging),
+        alertRepositoryProvider.overrideWithValue(
+          _CountingAlertRepository(() => reads++),
+        ),
+      ],
+    );
+    await pumpApp(tester, container);
+    messaging.opened.add('a-102');
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+
+    await tap(tester, find.byTooltip('뒤로'));
+    messaging.opened.add('a-102');
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+  });
+
   testWidgets('꺼진 앱을 알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {
     final router = await pumpApp(
       tester,
@@ -398,4 +426,17 @@ void expectAlertDetail(WidgetTester tester, String id) {
     find.byType(AlertDetailScreen),
   );
   expect(screen.alertId, id);
+}
+
+/// 상세를 몇 번 읽었는지 센다
+class _CountingAlertRepository extends MockAlertRepository {
+  _CountingAlertRepository(this.onRead);
+
+  final void Function() onRead;
+
+  @override
+  Future<AlertDetail> fetchDetail(String alertId) {
+    onRead();
+    return super.fetchDetail(alertId);
+  }
 }
