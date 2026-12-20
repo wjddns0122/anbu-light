@@ -32,6 +32,13 @@ class _RecordingAlertRepository extends MockAlertRepository {
   }
 }
 
+/// 닫기 요청이 실패하는 mock
+class _FailingCloseRepository extends MockAlertRepository {
+  @override
+  Future<void> close(String alertId, CloseReason reason) async =>
+      throw Exception('offline');
+}
+
 const _a102 = MockAlertRepository.noResponseId;
 
 void main() {
@@ -122,6 +129,25 @@ void main() {
 
     expect(repo.closed, [(_a102, CloseReason.outing)]);
     expect(locationOf(router), Routes.alertClosed(_a102));
+  });
+
+  testWidgets('C1 "답 고르고 닫기"가 실패하면 알리고 목록에 남는다', (tester) async {
+    final router = await pumpApp(
+      tester,
+      ProviderContainer(
+        overrides: [
+          alertRepositoryProvider.overrideWithValue(_FailingCloseRepository()),
+        ],
+      ),
+      signedIn: true,
+      location: Routes.alerts,
+    );
+    await tap(tester, find.text('답 고르고 닫기'));
+    await tap(tester, find.text('외출 중이었어요'));
+    await tap(tester, find.text('이 답으로 알림 닫기'));
+
+    expect(find.textContaining('처리하지 못했어요'), findsOneWidget);
+    expect(locationOf(router), Routes.alerts);
   });
 
   testWidgets('답 고르기에는 알림을 닫지 않는 "방문 요청"이 없다', (tester) async {

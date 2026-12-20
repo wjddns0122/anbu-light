@@ -572,6 +572,32 @@ void main() {
       expect(find.text('확인했어요'), findsOneWidget); // 그대로 확인 전
     });
 
+    testWidgets('이미 닫힌 알림을 열면 처리 버튼 대신 닫혔다고 보인다', (tester) async {
+      final repo = _FakeRepo(
+        presentDetail(
+          alert(
+            kind: 'temp_low',
+            state: 'closed',
+            createdAt: kstAt(20, 9, 0),
+            closedAt: kstAt(20, 9, 20),
+            closeReason: 'normal',
+          ),
+          now: now,
+        ),
+      );
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [alertRepositoryProvider.overrideWithValue(repo)],
+        ),
+        signedIn: true,
+        location: Routes.alertDetail('a1'),
+      );
+      expect(find.text('닫힌 알림'), findsOneWidget);
+      expect(find.text('이미 닫힌 알림이에요'), findsOneWidget);
+      expect(find.text('기관 담당자에게 방문 요청'), findsNothing);
+    });
+
     testWidgets('서버가 답한 오류는 그 글을 보인다', (tester) async {
       final repo = _FakeRepo(
         presentDetail(

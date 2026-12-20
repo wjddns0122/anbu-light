@@ -17,6 +17,7 @@ import '../../../core/widgets/layout.dart';
 import '../../../core/widgets/segmented_tabs.dart';
 import '../domain/alert_models.dart';
 import 'alert_providers.dart';
+import 'widgets/alert_actions.dart';
 import 'widgets/choose_answer_sheet.dart';
 
 /// C1 알림 목록 (알림 탭 첫 화면)
@@ -174,9 +175,16 @@ class _OngoingCard extends ConsumerWidget {
                   onPressed: () async {
                     final reason = await showChooseAnswerSheet(context);
                     if (reason == null || !context.mounted) return;
-                    await ref
-                        .read(alertActionsProvider)
-                        .close(alert.id, reason);
+                    try {
+                      await ref
+                          .read(alertActionsProvider)
+                          .close(alert.id, reason);
+                    } catch (e) {
+                      if (context.mounted) {
+                        showAppMessage(context, actionErrorText(e));
+                      }
+                      return;
+                    }
                     if (context.mounted) {
                       context.go(Routes.alertClosed(alert.id));
                     }
