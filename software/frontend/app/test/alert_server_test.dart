@@ -106,17 +106,28 @@ void main() {
         ),
       ], now);
 
-      expect(list.ongoing.map((a) => a.id), ['a1', 'a2']);
-      expect(list.ongoing[0].time, '09:30');
-      expect(list.ongoing[0].statusText, '대답 없음 · 보호자2가 09:41에 확인 · 처리 중');
-      expect(list.ongoing[1].alias, '[시험] 중계동 B');
-      expect(list.ongoing[1].status, HouseholdStatus.emergency);
-      expect(list.ongoing[1].statusText, '비상 버튼 · 기관에도 알림');
+      // 비상이 먼저 (PRD 8장)
+      expect(list.ongoing.map((a) => a.id), ['a2', 'a1']);
+      expect(list.ongoing[1].time, '09:30');
+      expect(list.ongoing[1].statusText, '대답 없음 · 보호자2가 09:41에 확인 · 처리 중');
+      expect(list.ongoing[0].alias, '[시험] 중계동 B');
+      expect(list.ongoing[0].status, HouseholdStatus.emergency);
+      expect(list.ongoing[0].statusText, '비상 버튼 · 기관에도 알림');
 
       expect(list.past.map((a) => a.id), ['a3']);
       expect(list.past.single.title, '실내 온도 낮음 → 정상');
       expect(list.past.single.subtitle, '중계동 B · 12.18 · 23분 만에 닫음');
       expect(list.past.single.reason, CloseReason.normal);
+    });
+
+    test('진행 중 알림은 비상 → 무응답·온도 → 끊김, 같으면 최근 것 먼저', () {
+      final list = presentList([
+        alert(id: 'off', kind: 'offline', createdAt: kstAt(20, 9, 50)),
+        alert(id: 'new', createdAt: kstAt(20, 9, 40)),
+        alert(id: 'old', kind: 'temp_low', createdAt: kstAt(20, 8, 0)),
+        alert(id: 'sos', kind: 'emergency', createdAt: kstAt(20, 7, 0)),
+      ], now);
+      expect(list.ongoing.map((a) => a.id), ['sos', 'new', 'old', 'off']);
     });
 
     test('확인까지 걸린 시간은 사람의 첫 처리까지이고 시험 알림은 빼고 센다', () {

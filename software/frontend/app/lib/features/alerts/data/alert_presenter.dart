@@ -110,8 +110,19 @@ String _test(AlertRow a) => a.testMode ? '[시험] ' : '';
 
 /// C1 목록과 확인 시간 그래프
 AlertList presentList(List<AlertRow> rows, DateTime now) {
+  // 급한 순서(PRD 8장: 비상 → 무응답·온도 → 끊김), 같으면 최근 것 먼저
+  int rank(AlertRow a) => switch (a.kind) {
+    'emergency' => 1,
+    'offline' => 3,
+    _ => 2,
+  };
+  final open = rows.where((a) => a.state != 'closed').toList()
+    ..sort((x, y) {
+      final r = rank(x).compareTo(rank(y));
+      return r != 0 ? r : y.createdAt.compareTo(x.createdAt);
+    });
   final ongoing = [
-    for (final a in rows.where((a) => a.state != 'closed'))
+    for (final a in open)
       OngoingAlert(
         id: a.id,
         alias: '${_test(a)}${_alias(a)}',
