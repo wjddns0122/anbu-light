@@ -113,7 +113,7 @@ class _ResponseCard extends StatelessWidget {
         children: [
           CardHeader(
             title: '최근 30일',
-            subtitle: '확인까지 걸린 시간 · 예시',
+            subtitle: '보호자 확인까지 걸린 시간 · 최근 30일',
             large: true,
             trailing: Text(
               data.responseAverage,

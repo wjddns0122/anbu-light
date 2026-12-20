@@ -130,7 +130,7 @@ void main() {
       expect(list.ongoing.map((a) => a.id), ['sos', 'new', 'old', 'off']);
     });
 
-    test('확인까지 걸린 시간은 사람의 첫 처리까지이고 시험 알림은 빼고 센다', () {
+    test('확인까지 걸린 시간은 보호자의 첫 처리까지이고 시험 알림은 빼고 센다', () {
       final list = presentList([
         alert(
           createdAt: kstAt(20, 9, 30),
@@ -155,6 +155,14 @@ void main() {
           id: 'auto',
           createdAt: kstAt(20, 7, 0),
           actions: [system('closed', kstAt(20, 7, 5))],
+        ),
+        // 담당자 확인은 보호자 확인 시간에 넣지 않는다 (I3 5절)
+        alert(
+          id: 'staff',
+          createdAt: kstAt(20, 6, 0),
+          actions: [
+            member('acknowledged', kstAt(20, 6, 2), name: '담', role: 'staff'),
+          ],
         ),
       ], now);
       expect(list.responseAverage, '평균 16분');
@@ -355,6 +363,10 @@ void main() {
       expect(
         actorName(member('closed', now, name: null, role: 'staff')),
         '담당자',
+      );
+      expect(
+        actorName(member('acknowledged', now, name: '하늘', role: 'staff')),
+        '담당자 하늘',
       );
     });
 

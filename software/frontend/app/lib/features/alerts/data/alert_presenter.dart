@@ -84,8 +84,10 @@ String actorName(ActionRow a) {
   if (a.memberId == null) return '삭제된 사용자';
   if (!a.memberLoaded) return '이전 구성원';
   final name = a.displayName?.trim();
-  if (name != null && name.isNotEmpty) return name;
-  return a.role == 'staff' ? '담당자' : '보호자';
+  final named = name != null && name.isNotEmpty;
+  // 담당자의 처리는 "담당자"를 붙여 보호자와 가른다 (I3 5절 "담당자 확인")
+  if (a.role == 'staff') return named ? '담당자 $name' : '담당자';
+  return named ? name : '보호자';
 }
 
 /// 이름 뒤 주격 조사: "보호자2가", "보람이", "보호자1이"
@@ -171,7 +173,7 @@ String _ongoingText(AlertRow a) {
   return parts.join(' · ');
 }
 
-/// 최근 30일, 시험 알림을 뺀 확인까지 걸린 분 (I3 1절 7번, 5절).
+/// 최근 30일, 시험 알림을 뺀 보호자 확인까지 걸린 분 (I3 1절 7번, 5절).
 /// 그래프는 날마다 평균, 알림이 없던 날은 null.
 (String, List<double?>) _responseStats(List<AlertRow> rows, DateTime now) {
   final today = kst(now);
@@ -182,7 +184,8 @@ String _ongoingText(AlertRow a) {
   var n = 0;
   for (final a in rows) {
     if (a.testMode) continue;
-    final first = a.firstHumanResponse;
+    // 보호자 확인 시간이다. 담당자·역할을 알 수 없는 사람의 처리는 넣지 않는다 (I3 5절)
+    final first = a.firstGuardianResponse;
     if (first == null) continue;
     final k = kst(a.createdAt);
     final day = DateTime.utc(k.year, k.month, k.day);

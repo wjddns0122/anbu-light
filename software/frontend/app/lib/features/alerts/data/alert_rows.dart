@@ -83,6 +83,20 @@ class AlertRow {
     return null;
   }
 
+  /// 보호자가 처음 확인·방문 요청·종료한 기록 (보호자 확인 시간, I3 5절)
+  ActionRow? get firstGuardianResponse {
+    for (final a in actions) {
+      if (a.isMember &&
+          a.role == 'guardian' &&
+          (a.type == 'acknowledged' ||
+              a.type == 'visit_requested' ||
+              a.type == 'closed')) {
+        return a;
+      }
+    }
+    return null;
+  }
+
   /// 사람이 처음 확인한 기록
   ActionRow? get firstAcknowledged {
     for (final a in actions) {
