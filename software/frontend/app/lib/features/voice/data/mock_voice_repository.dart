@@ -7,7 +7,7 @@ class MockVoiceRepository implements VoiceRepository {
   static const _phrase = '"어머니, 괜찮으시면 버튼 눌러 주세요."';
 
   @override
-  Future<FamilyVoice> fetchVoice(String householdId) async => const FamilyVoice(
+  Future<FamilyVoice> fetchVoice(String? householdId) async => const FamilyVoice(
         recordedNote: '12.05 녹음 · 바꾸면 1시간 안에 반영',
         savedOnDevice: true,
         duration: '0:06',

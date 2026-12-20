@@ -1,0 +1,406 @@
+// 홈(F3) 서버 연결: 가구 상태 → 화면 글자, 요청 모양, 가구 없음 안내, 1분마다 다시 읽기
+import 'dart:convert';
+
+import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/features/alerts/data/alert_rows.dart';
+import 'package:anbu_guardian/features/home/data/home_presenter.dart';
+import 'package:anbu_guardian/features/home/data/home_rows.dart';
+import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
+import 'package:anbu_guardian/features/home/data/supabase_home_repository.dart';
+import 'package:anbu_guardian/features/home/domain/home_repository.dart';
+import 'package:anbu_guardian/features/home/domain/home_state.dart';
+import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'helpers.dart';
+
+/// 2026-12-20 10:00 (KST)
+final now = DateTime.utc(2026, 12, 20, 1);
+
+DateTime kstAt(int day, int hour, int minute) =>
+    DateTime.utc(2026, 12, day, hour - 9, minute);
+
+HouseholdRow household({
+  String id = 'h1',
+  String status = 'normal',
+  DateTime? statusAt,
+  String? openAlertId,
+  int openAlertCount = 0,
+  String? deviceId = 'anbu-005',
+  DateTime? lastSeenAt,
+  DateTime? lastMotionAt,
+  double? tempC = 24.04,
+  double? humidity = 40.4,
+  bool envSimulated = false,
+  DateTime? checkStartedAt,
+}) => HouseholdRow(
+  householdId: id,
+  alias: '하계동 E',
+  status: status,
+  statusRank: 5,
+  statusAt: statusAt ?? kstAt(20, 9, 59),
+  openAlertId: openAlertId,
+  openAlertCount: openAlertCount,
+  deviceId: deviceId,
+  lastSeenAt: lastSeenAt ?? kstAt(20, 9, 59),
+  lastMotionAt: lastMotionAt ?? kstAt(20, 9, 58),
+  tempC: tempC,
+  humidity: humidity,
+  envSimulated: envSimulated,
+  checkStartedAt: checkStartedAt,
+);
+
+HourRow hour(int day, int h, int motion, {int covered = 60, double? temp}) =>
+    HourRow(
+      hour: kstAt(day, h, 0),
+      motion: motion,
+      coveredMin: covered,
+      tempAvg: temp,
+      humAvg: temp == null ? null : 40,
+    );
+
+void main() {
+  group('정상(B1)', () {
+    test('마지막 움직임·소식·온습도와 오늘 시간별 움직임을 보인다', () {
+      final home =
+          presentHome(
+                household(),
+                now: now,
+                hours: [
+                  hour(19, 23, 5), // 어제: 오늘 그래프에 넣지 않는다
+                  hour(20, 0, 1, temp: 22.5),
+                  hour(20, 7, 17, temp: 23.0),
+                  hour(20, 8, 9, covered: 0), // 기록 없음
+                ],
+              )
+              as NormalHome;
+
+      expect(home.alias, '하계동 E');
+      expect(home.deviceLabel, 'anbu-005');
+      expect(home.checkedAt, '09:59 기준');
+      expect(home.quietLabel, '2분');
+      expect(home.thresholdLabel, '/ 8시간');
+      expect(home.lastMotionText, '09:58에 움직임이 있었어요');
+      expect(home.lastSeenText, '1분 전에 기기 소식이 왔어요');
+      expect(home.env.temperatureLabel, '24.0°C');
+      expect(home.env.humidityLabel, '40%');
+      expect(home.env.temperatures, [22.5, 23.0]);
+      // 0시부터 지금(10시)까지 11칸. 행이 없거나 덮인 분이 0이면 null.
+      expect(home.todayMotion, hasLength(11));
+      expect(home.todayMotion[0], 1);
+      expect(home.todayMotion[1], isNull);
+      expect(home.todayMotion[7], 17);
+      expect(home.todayMotion[8], isNull);
+      expect(home.todayAxis, ['0시', '6시', '지금']);
+      expect(home.insight, '7시에 가장 많이 움직였어요');
+    });
+
+    test('서버 갱신이 3분보다 늦으면 지연을, 시험 모드면 판정값 대신 시험 모드를 보인다', () {
+      final home =
+          presentHome(
+                household(statusAt: kstAt(20, 9, 50), envSimulated: true),
+                now: now,
+                testMode: true,
+              )
+              as NormalHome;
+      expect(home.checkedAt, '09:50 기준 · 서버 갱신 지연');
+      expect(home.thresholdLabel, '시험 모드');
+      expect(home.env.temperatureLabel, '24.0°C (시험)');
+      expect(home.insight, '오늘 받은 움직임 기록이 아직 없어요');
+    });
+  });
+
+  test('확인 중(B2)은 여쭤본 횟수와 움직임 없는 구간을 보인다', () {
+    final home =
+        presentHome(
+              household(
+                status: 'checking',
+                lastMotionAt: kstAt(20, 1, 55),
+                checkStartedAt: kstAt(20, 9, 50),
+              ),
+              now: now,
+              askTimes: [kstAt(20, 9, 55), kstAt(20, 9, 50)],
+              hours: [hour(19, 23, 6), hour(20, 1, 3)],
+            )
+            as CheckingHome;
+    expect(home.elapsedLabel, '8시간 5분');
+    expect(home.elapsedCaption, '10분째');
+    expect(home.sinceText, '01:55 이후 움직임이 없어요');
+    expect(home.attempts.map((a) => (a.title, a.result, a.current)), [
+      ('1번째 · 09:50', '대답 없음', false),
+      ('2번째 · 09:55', '지금 여쭤보는 중', true),
+      ('3번째', '기다리는 중', false),
+    ]);
+    // 최근 16시간: 19일 19시 ~ 20일 10시
+    expect(home.motion, hasLength(checkingHours));
+    expect(home.motion[4], 6); // 23시
+    expect(home.motion[6], 3); // 1시
+    expect(home.quietFrom, 7);
+    expect(home.axis, ['19시', '1시', '7시', '지금']);
+  });
+
+  group('연결 끊김(B3)', () {
+    test('끊긴 시간과 단계, 마지막 기록을 보인다', () {
+      final home =
+          presentHome(
+                household(
+                  status: 'offline',
+                  lastSeenAt: kstAt(20, 5, 35),
+                  lastMotionAt: kstAt(20, 5, 31),
+                  tempC: 13.8,
+                  humidity: 55,
+                ),
+                now: now,
+              )
+              as OfflineHome;
+      expect(home.offlineLabel, '4:25');
+      expect(home.sinceText, '05:35 이후 기기 소식이 없어요');
+      expect(home.escalation.map((s) => (s.time, s.done)), [
+        ('05:45', true),
+        ('06:35', true),
+        ('11:35 예정', false),
+      ]);
+      expect(home.lastRecord.timeLabel, '05:31 움직임');
+      expect(home.lastRecord.envText, '실내 13.8°C · 습도 55%');
+      expect(home.lastRecord.warning, '온도 낮음');
+    });
+
+    test('기기가 없으면 그렇다고 보이고 단계는 비운다', () {
+      final home =
+          presentHome(
+                const HouseholdRow(
+                  householdId: 'h1',
+                  alias: '하계동 E',
+                  status: 'offline',
+                  statusRank: 3,
+                ),
+                now: now,
+              )
+              as OfflineHome;
+      expect(home.deviceLabel, '등록된 기기 없음');
+      expect(home.sinceText, '등록된 기기가 없어요');
+      expect(home.offlineLabel, '-');
+      expect(home.escalation, isEmpty);
+      expect(home.lastRecord.envText, '온습도 기록 없음');
+    });
+  });
+
+  test('알림·비상은 대표 알림과 누가 확인했는지를 보인다', () {
+    final home =
+        presentHome(
+              household(
+                status: 'emergency',
+                openAlertId: 'a1',
+                openAlertCount: 2,
+              ),
+              now: now,
+              alert: AlertRow(
+                id: 'a1',
+                alertNo: 1,
+                householdId: 'h1',
+                alias: null,
+                kind: 'emergency',
+                stage: 'agency',
+                state: 'acknowledged',
+                testMode: true,
+                createdAt: kstAt(20, 9, 59),
+                actions: [
+                  ActionRow(
+                    actor: 'member',
+                    type: 'acknowledged',
+                    createdAt: kstAt(
+                      20,
+                      9,
+                      59,
+                    ).add(const Duration(seconds: 30)),
+                    memberId: 'm1',
+                    memberLoaded: true,
+                    displayName: '보호자1',
+                  ),
+                ],
+              ),
+            )
+            as AlertHome;
+    expect(home.emergency, isTrue);
+    expect(home.alertId, 'a1');
+    expect(home.title, '[시험] 비상 버튼을 눌렀어요');
+    expect(home.time, '09:59');
+    expect(home.progressText, '보호자1가 09:59에 확인 · 처리 중 · 열린 알림 2개');
+  });
+
+  group('서버 요청', () {
+    late List<http.Request> requests;
+    late List<Map<String, Object?>> households;
+
+    SupabaseHomeRepository repo() => SupabaseHomeRepository(
+      SupabaseClient(
+        'https://example.supabase.co',
+        'sb_publishable_test',
+        httpClient: MockClient((req) async {
+          requests.add(req);
+          final path = req.url.path;
+          final one = (req.headers['Accept'] ?? '').contains('object');
+          Object? body = const [];
+          if (path.endsWith('/household_status')) body = households;
+          if (path.endsWith('/device_status')) {
+            body = [
+              {
+                'ask_times': ['2026-12-20T00:55:00+00:00'],
+                'test_mode': false,
+              },
+            ];
+          }
+          if (path.endsWith('/alerts')) {
+            body = [
+              {
+                'id': 'a1',
+                'alert_no': 1,
+                'household_id': 'h2',
+                'kind': 'no_response',
+                'stage': 'guardian',
+                'state': 'open',
+                'test_mode': false,
+                'occurred_at': null,
+                'created_at': '2026-12-20T00:30:00+00:00',
+                'alert_actions': [],
+              },
+            ];
+          }
+          if (one && body is List) body = body.single;
+          return http.Response(
+            jsonEncode(body),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: req,
+          );
+        }),
+      ),
+      clock: () => now,
+    );
+
+    Map<String, Object?> row(String id, String status, {String? alertId}) => {
+      'household_id': id,
+      'alias': id == 'h1' ? '하계동 E' : '중계동 B',
+      'status': status,
+      'status_rank': status == 'alert' ? 2 : 5,
+      'status_at': '2026-12-20T00:59:00+00:00',
+      'open_alert_id': alertId,
+      'open_alert_count': alertId == null ? 0 : 1,
+      'device_id': 'anbu-$id',
+      'last_seen_at': '2026-12-20T00:59:00+00:00',
+      'last_motion_at': '2026-12-20T00:58:00+00:00',
+      'temp_c': 24,
+      'humidity': 40,
+      'env_at': '2026-12-20T00:59:00+00:00',
+      'env_simulated': false,
+      'check_started_at': null,
+      'ask_count': 0,
+    };
+
+    setUp(() => requests = []);
+
+    test('가구를 고르지 않았으면 가장 급한 가구를 보이고 그 알림을 읽는다', () async {
+      households = [row('h2', 'alert', alertId: 'a1'), row('h1', 'normal')];
+      final home = await repo().fetchHome(null) as AlertHome;
+      expect(home.householdId, 'h2');
+      expect(home.alertId, 'a1');
+      final q = requests.first.url.queryParameters;
+      expect(q['order'], 'status_rank.asc.nullslast,alias.asc.nullslast');
+      expect(requests[1].url.path, endsWith('/alerts'));
+      expect(requests[1].url.queryParameters['id'], 'eq.a1');
+    });
+
+    test('고른 가구가 정상이면 오늘 시간별 활동과 기기 상태를 읽는다', () async {
+      households = [row('h2', 'alert', alertId: 'a1'), row('h1', 'normal')];
+      final home = await repo().fetchHome('h1');
+      expect(home, isA<NormalHome>());
+      final paths = requests.map((r) => r.url.path.split('/').last).toList();
+      expect(paths, ['household_status', 'hourly_activity', 'device_status']);
+      final hours = requests[1].url.queryParameters;
+      expect(hours['household_id'], 'eq.h1');
+      // 오늘 0시(KST)와 16시간 전 가운데 이른 쪽부터
+      expect(hours['hour'], 'gte.2026-12-19T09:00:00.000Z');
+      final device = requests[2].url.queryParameters;
+      expect(device['device_id'], 'eq.anbu-h1');
+      expect(device['household_id'], 'eq.h1');
+    });
+
+    test('내 가구가 아닌 ID(개발용 가짜 가구)면 가장 급한 가구로 돌아간다', () async {
+      households = [row('h1', 'normal')];
+      final home = await repo().fetchHome(MockHomeRepository.offlineId);
+      expect(home.householdId, 'h1');
+    });
+
+    test('연결된 가구가 없으면 NoHouseholdException', () async {
+      households = [];
+      expect(repo().fetchHome(null), throwsA(isA<NoHouseholdException>()));
+    });
+  });
+
+  testWidgets('연결된 가구가 없으면 홈에 그렇게 안내한다', (tester) async {
+    final container = ProviderContainer(
+      overrides: [homeRepositoryProvider.overrideWithValue(_NoHousehold())],
+    );
+    await pumpApp(tester, container, signedIn: true, location: Routes.home);
+    expect(find.text('연결된 가구가 없어요.\n기기를 등록하면 여기에 보여요.'), findsOneWidget);
+  });
+
+  testWidgets('로그인해 있으면 홈을 1분마다 서버에서 다시 읽는다', (tester) async {
+    final counting = _Counting();
+    final container = ProviderContainer(
+      overrides: [homeRepositoryProvider.overrideWithValue(counting)],
+    );
+    await pumpApp(tester, container, signedIn: true, location: Routes.home);
+    final first = counting.calls;
+    expect(first, greaterThan(0));
+
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(counting.calls, first + 1);
+  });
+
+  testWidgets('다시 읽기가 실패해도 받아 둔 홈을 그대로 보인다', (tester) async {
+    final repo = _FailsLater();
+    final container = ProviderContainer(
+      overrides: [homeRepositoryProvider.overrideWithValue(repo)],
+    );
+    await pumpApp(tester, container, signedIn: true, location: Routes.home);
+    expect(find.text('10:05 기준'), findsOneWidget);
+
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(repo.calls, greaterThan(1));
+    expect(find.text('10:05 기준'), findsOneWidget);
+    expect(find.text('정보를 불러오지 못했어요.'), findsNothing);
+  });
+}
+
+class _FailsLater implements HomeRepository {
+  int calls = 0;
+
+  @override
+  Future<HomeState> fetchHome(String? householdId) async {
+    if (calls++ > 0) throw Exception('network');
+    return const MockHomeRepository().fetchHome(householdId);
+  }
+}
+
+class _NoHousehold implements HomeRepository {
+  @override
+  Future<HomeState> fetchHome(String? householdId) async =>
+      throw const NoHouseholdException();
+}
+
+class _Counting implements HomeRepository {
+  int calls = 0;
+
+  @override
+  Future<HomeState> fetchHome(String? householdId) {
+    calls++;
+    return const MockHomeRepository().fetchHome(householdId);
+  }
+}

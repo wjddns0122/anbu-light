@@ -9,18 +9,19 @@ final homeRepositoryProvider = Provider<HomeRepository>(
   (ref) => const MockHomeRepository(),
 );
 
-/// 보호자가 보고 있는 가구. 개발용 화면 목록에서 바꿀 수 있다.
-class SelectedHousehold extends Notifier<String> {
+/// 보호자가 보고 있는 가구. null이면 내 가구 가운데 가장 급한 가구다.
+/// 개발용 화면 목록에서 바꿀 수 있다.
+class SelectedHousehold extends Notifier<String?> {
   @override
-  String build() {
-    ref.watch(authSessionProvider); // 로그아웃하면 처음 가구로
-    return MockHomeRepository.normalId;
+  String? build() {
+    ref.watch(authSessionProvider); // 로그아웃하면 처음으로
+    return null;
   }
 
   void select(String householdId) => state = householdId;
 }
 
-final selectedHouseholdProvider = NotifierProvider<SelectedHousehold, String>(
+final selectedHouseholdProvider = NotifierProvider<SelectedHousehold, String?>(
   SelectedHousehold.new,
 );
 

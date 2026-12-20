@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/presentation/auth_providers.dart';
+import '../../home/presentation/home_providers.dart';
 import '../data/mock_alert_repository.dart';
 import '../domain/alert_models.dart';
 import '../domain/alert_repository.dart';
@@ -31,7 +32,7 @@ final closedAlertProvider = FutureProvider.autoDispose
     });
 
 /// 알림 처리 (PRD F4: 확인함, 방문 요청, 종료 + 사유).
-/// 처리한 뒤 목록·상세를 다시 불러오게 한다.
+/// 처리한 뒤 목록·상세·홈을 다시 불러오게 한다.
 ///
 /// 화면이 닫힌 뒤에도 쓸 수 있게 화면의 ref가 아니라 이 provider의 ref를 쓴다.
 class AlertActions {
@@ -68,6 +69,7 @@ class AlertActions {
   void _refresh(String alertId) {
     _ref.invalidate(alertListProvider);
     _ref.invalidate(alertDetailProvider(alertId));
+    _ref.invalidate(homeStateProvider);
   }
 }
 

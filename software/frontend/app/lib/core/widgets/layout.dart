@@ -95,21 +95,32 @@ class AppPage extends StatelessWidget {
 /// mock 저장소의 Future 결과를 보여 준다.
 /// 디자인에 로딩·에러 화면이 없어서 가장 단순한 형태로 둔다.
 class AsyncBody<T> extends StatelessWidget {
-  const AsyncBody({super.key, required this.value, required this.builder});
+  const AsyncBody({
+    super.key,
+    required this.value,
+    required this.builder,
+    this.errorText,
+  });
 
   final AsyncValue<T> value;
   final Widget Function(T data) builder;
 
+  /// 오류마다 보일 글. null을 돌려주면 기본 글을 보인다.
+  final String? Function(Object error)? errorText;
+
   @override
   Widget build(BuildContext context) {
+    // 다시 읽기(1분마다)가 실패해도 받아 둔 화면을 그대로 둔다.
+    // 화면의 "hh:mm 기준"이 언제 값인지 알려 준다.
     return value.when(
+      skipError: true,
       data: builder,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.s24),
           child: Text(
-            '정보를 불러오지 못했어요.',
+            errorText?.call(e) ?? '정보를 불러오지 못했어요.',
             style: AppText.body14.muted,
             textAlign: TextAlign.center,
           ),

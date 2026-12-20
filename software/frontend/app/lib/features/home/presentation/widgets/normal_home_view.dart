@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
+import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
@@ -34,10 +35,7 @@ class NormalHomeView extends StatelessWidget {
                 title: '움직임 없는 시간',
                 subtitle: '8시간이 되면 확인을 시작해요',
                 // "정상"은 언제 기준인지 같이 쓴다 (README 디자인 규칙)
-                trailing: Text(
-                  '${state.checkedAt} 기준',
-                  style: AppText.body13.medium,
-                ),
+                trailing: Text(state.checkedAt, style: AppText.body13.medium),
               ),
               StatusSummaryRow(
                 ring: [
@@ -61,22 +59,12 @@ class NormalHomeView extends StatelessWidget {
           child: Column(
             spacing: AppSpace.s10,
             children: [
-              const CardHeader(
-                title: '오늘 시간대별 움직임',
-                subtitle: '움직임 감지 횟수 · 예시',
-              ),
-              AppLineChart(
+              const CardHeader(title: '오늘 시간대별 움직임', subtitle: '시간별 감지 횟수'),
+              // 기록이 없는 시간을 0과 가르려고 막대로 그린다 (I3 7절)
+              AppBarChart(
+                values: state.todayMotion,
                 height: AppChart.h56,
-                gridLines: 4,
-                minY: 0,
-                series: [
-                  LineSeries(
-                    values: state.todayMotion,
-                    color: AppColors.chart2,
-                    fill: true,
-                    endDot: true,
-                  ),
-                ],
+                emptyColor: AppColors.muted,
               ),
               ChartAxis(labels: state.todayAxis),
               HelpLine(text: state.insight, icon: AppIcons.activity),

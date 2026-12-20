@@ -49,6 +49,7 @@ class NormalHome extends HomeState {
     required this.insight,
   });
 
+  /// "10:05 기준"
   final String checkedAt;
   final String quietLabel;
   final double quietFraction;
@@ -56,7 +57,9 @@ class NormalHome extends HomeState {
   final String lastMotionText;
   final String lastSeenText;
   final EnvTrend env;
-  final List<double> todayMotion;
+
+  /// 0시부터 지금까지 시간별 감지 횟수. 기록이 없는 시간은 null.
+  final List<double?> todayMotion;
   final List<String> todayAxis;
   final String insight;
 

@@ -1,0 +1,113 @@
+/// 서버(I3 3·4·7절)가 주는 가구 상태와 시간별 활동을 그대로 담는다.
+/// 화면 글자는 `home_presenter.dart`가 만든다.
+library;
+
+/// `household_status` 한 행 (I3 3절)
+class HouseholdRow {
+  const HouseholdRow({
+    required this.householdId,
+    required this.alias,
+    required this.status,
+    required this.statusRank,
+    this.statusAt,
+    this.openAlertId,
+    this.openAlertCount = 0,
+    this.deviceId,
+    this.lastSeenAt,
+    this.lastMotionAt,
+    this.tempC,
+    this.humidity,
+    this.envAt,
+    this.envSimulated = false,
+    this.checkStartedAt,
+    this.askCount = 0,
+  });
+
+  factory HouseholdRow.fromJson(Map<String, dynamic> j) => HouseholdRow(
+    householdId: j['household_id'] as String,
+    alias: j['alias'] as String?,
+    status: j['status'] as String,
+    statusRank: (j['status_rank'] as num?)?.toInt() ?? 5,
+    statusAt: _time(j['status_at']),
+    openAlertId: j['open_alert_id'] as String?,
+    openAlertCount: (j['open_alert_count'] as num?)?.toInt() ?? 0,
+    deviceId: j['device_id'] as String?,
+    lastSeenAt: _time(j['last_seen_at']),
+    lastMotionAt: _time(j['last_motion_at']),
+    tempC: (j['temp_c'] as num?)?.toDouble(),
+    humidity: (j['humidity'] as num?)?.toDouble(),
+    envAt: _time(j['env_at']),
+    envSimulated: j['env_simulated'] as bool? ?? false,
+    checkStartedAt: _time(j['check_started_at']),
+    askCount: (j['ask_count'] as num?)?.toInt() ?? 0,
+  );
+
+  static const columns =
+      'household_id, alias, status, status_rank, status_at, '
+      'open_alert_id, open_alert_count, device_id, last_seen_at, '
+      'last_motion_at, temp_c, humidity, env_at, env_simulated, '
+      'check_started_at, ask_count';
+
+  final String householdId;
+  final String? alias;
+
+  /// `emergency` · `alert` · `offline` · `checking` · `normal`
+  final String status;
+  final int statusRank;
+
+  /// 서버가 기기 상태를 마지막으로 계산한 시각 ("09:03 기준")
+  final DateTime? statusAt;
+  final String? openAlertId;
+  final int openAlertCount;
+  final String? deviceId;
+  final DateTime? lastSeenAt;
+  final DateTime? lastMotionAt;
+  final double? tempC;
+  final double? humidity;
+  final DateTime? envAt;
+
+  /// 흉내 온도(시험 명령)인지
+  final bool envSimulated;
+  final DateTime? checkStartedAt;
+  final int askCount;
+}
+
+/// `hourly_activity`의 한 시간 칸 (A1, I3 7절)
+class HourRow {
+  const HourRow({
+    required this.hour,
+    required this.motion,
+    required this.coveredMin,
+    this.tempAvg,
+    this.humAvg,
+  });
+
+  factory HourRow.fromJson(Map<String, dynamic> j) => HourRow(
+    hour: _time(j['hour'])!,
+    motion: (j['motion'] as num?)?.toInt() ?? 0,
+    coveredMin: (j['covered_min'] as num?)?.toInt() ?? 0,
+    tempAvg: _avg(j['temp']),
+    humAvg: _avg(j['hum']),
+  );
+
+  static const columns = 'hour, motion, covered_min, temp, hum';
+
+  /// 그 시간이 시작되는 순간 (KST 정시)
+  final DateTime hour;
+  final int motion;
+
+  /// 기록으로 덮인 분. 0이면 "기록 없음"이다 (I3 7절).
+  final int coveredMin;
+  final double? tempAvg;
+  final double? humAvg;
+
+  bool get covered => coveredMin > 0;
+}
+
+/// [최소, 평균, 최대]의 평균
+double? _avg(Object? v) {
+  if (v is! List || v.length < 2) return null;
+  return (v[1] as num?)?.toDouble();
+}
+
+DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String);

@@ -8,7 +8,11 @@ import 'core/router/routes.dart';
 import 'core/theme/app_theme.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/presentation/auth_providers.dart';
+import 'features/home/presentation/home_providers.dart';
 import 'features/push/presentation/push_providers.dart';
+
+/// 홈·알림을 서버에서 다시 읽는 간격 (I3 1절 5번)
+const refreshEvery = Duration(minutes: 1);
 
 class AnbuGuardianApp extends ConsumerStatefulWidget {
   const AnbuGuardianApp({super.key});
@@ -19,10 +23,16 @@ class AnbuGuardianApp extends ConsumerStatefulWidget {
 
 class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
   StreamSubscription<String>? _opened;
+  Timer? _tick;
+  AppLifecycleListener? _life;
 
   @override
   void initState() {
     super.initState();
+    // 1분마다, 그리고 앱으로 돌아올 때 서버에서 다시 읽는다 (I3 1절 5번)
+    _tick = Timer.periodic(refreshEvery, (_) => _refresh());
+    _life = AppLifecycleListener(onResume: _refresh);
+
     // 로그인해 있는 동안 이 폰의 푸시 토큰을 서버에 등록해 둔다.
     ref.listenManual(authSessionProvider, (_, signedIn) {
       final sync = ref.read(pushTokenSyncProvider);
@@ -37,6 +47,16 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     });
   }
 
+  void _refresh() {
+    if (!ref.read(authSessionProvider)) return;
+    // 앱이 뒤에 있는 동안은 읽지 않는다
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return;
+    ref.invalidate(homeStateProvider);
+    ref.invalidate(alertListProvider);
+    ref.invalidate(alertDetailProvider);
+  }
+
   /// 라우터가 첫 화면을 잡기 전에 열면 첫 화면에 덮이므로, 잡힌 뒤에 연다.
   /// 로그인 전이면 열지 않는다 (열면 라우터가 로그인 화면을 한 장 더 쌓는다).
   void _openAlert(String alertId) {
@@ -44,6 +64,7 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     // 전에 열어 본 알림이어도 푸시로 열 때는 서버에서 다시 읽는다 (I3 1절 5번)
     ref.invalidate(alertDetailProvider(alertId));
     ref.invalidate(alertListProvider);
+    ref.invalidate(homeStateProvider);
     final router = ref.read(appRouterProvider);
     final delegate = router.routerDelegate;
     void open() => router.push(Routes.alertDetail(alertId));
@@ -63,6 +84,8 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
   @override
   void dispose() {
     _opened?.cancel();
+    _tick?.cancel();
+    _life?.dispose();
     super.dispose();
   }
 

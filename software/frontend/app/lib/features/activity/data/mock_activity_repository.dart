@@ -6,7 +6,7 @@ class MockActivityRepository implements ActivityRepository {
   const MockActivityRepository();
 
   @override
-  Future<TodayActivity> fetchToday(String householdId) async =>
+  Future<TodayActivity> fetchToday(String? householdId) async =>
       const TodayActivity(
         motionCount: '42회',
         motionCompare: '어제 이 시간 38회',
@@ -94,7 +94,7 @@ class MockActivityRepository implements ActivityRepository {
       );
 
   @override
-  Future<WeekActivity> fetchWeek(String householdId) async =>
+  Future<WeekActivity> fetchWeek(String? householdId) async =>
       const WeekActivity(
         average: '평균 41회',
         dayLabels: ['목', '금', '토', '일', '월', '화', '오늘'],

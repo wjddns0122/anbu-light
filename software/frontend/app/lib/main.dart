@@ -10,6 +10,8 @@ import 'features/alerts/data/supabase_alert_repository.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/auth/presentation/auth_providers.dart';
+import 'features/home/data/supabase_home_repository.dart';
+import 'features/home/presentation/home_providers.dart';
 import 'features/push/data/fcm_push_messaging.dart';
 import 'features/push/data/supabase_push_token_registry.dart';
 import 'features/push/domain/push_service.dart';
@@ -41,7 +43,11 @@ Future<void> main() async {
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),
           ),
-        // 알림(F4)은 서버에서 읽는다. 홈·활동 등은 아직 가짜 데이터다.
+        // 홈(F3)·알림(F4)은 서버에서 읽는다. 활동·음성 등은 아직 가짜 데이터다.
+        if (SupabaseConfig.isSet)
+          homeRepositoryProvider.overrideWithValue(
+            SupabaseHomeRepository(Supabase.instance.client),
+          ),
         if (SupabaseConfig.isSet)
           alertRepositoryProvider.overrideWithValue(
             SupabaseAlertRepository(Supabase.instance.client),

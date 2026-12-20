@@ -65,7 +65,7 @@ class CheckingHomeView extends StatelessWidget {
             children: [
               CardHeader(
                 title: '최근 24시간 움직임',
-                subtitle: '시간별 감지 횟수 · 예시',
+                subtitle: '시간별 감지 횟수',
                 large: true,
                 trailing: PillBadge(
                   label: state.quietBadge,

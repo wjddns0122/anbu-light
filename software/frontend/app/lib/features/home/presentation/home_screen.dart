@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/layout.dart';
+import '../domain/home_repository.dart';
 import '../domain/home_state.dart';
 import 'home_providers.dart';
 import 'widgets/alert_home_view.dart';
@@ -20,6 +21,9 @@ class HomeScreen extends ConsumerWidget {
     return AppPage(
       body: AsyncBody(
         value: home,
+        errorText: (e) => e is NoHouseholdException
+            ? '연결된 가구가 없어요.\n기기를 등록하면 여기에 보여요.'
+            : null,
         builder: (state) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
