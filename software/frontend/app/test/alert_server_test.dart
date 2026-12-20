@@ -242,6 +242,28 @@ void main() {
       expect(d.state, AlertState.acknowledged);
     });
 
+    test('대답 없음: 알림 뒤에 움직였으면 설명은 알림 때 값, 지금은 움직인 시각을 보인다', () {
+      final d =
+          presentDetail(
+                alert(
+                  createdAt: kstAt(20, 9, 30),
+                  lastMotionAt: kstAt(20, 1, 30),
+                ),
+                now: now,
+                device: DeviceNow(lastMotionAt: kstAt(20, 9, 50)),
+              )
+              as NoResponseAlert;
+      expect(d.description, contains('8시간 동안 움직임이 없어'));
+      expect(d.quietNote, '알림 뒤 09:50에 움직임이 있었어요');
+    });
+
+    test('이름 뒤 조사는 받침에 맞춘다', () {
+      expect(subj('보호자2'), '보호자2가');
+      expect(subj('보호자1'), '보호자1이');
+      expect(subj('보람'), '보람이');
+      expect(subj('하늘'), '하늘이');
+    });
+
     test('대답 없음: 30분이 지나 기관 단계면 넘어갔다고 보인다', () {
       final d =
           presentDetail(
@@ -417,7 +439,7 @@ void main() {
       final q = requests.single.url.queryParameters;
       expect(q['select'], contains('household:households(alias)'));
       expect(q['select'], contains('alert_actions(actor'));
-      expect(q['or'], startsWith('(state.neq.closed,created_at.gte.'));
+      expect(q['or'], startsWith('(state.neq.closed,closed_at.gte.'));
     });
 
     test('상세는 그 가구의 기기 상태도 읽는다', () async {

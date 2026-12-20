@@ -30,11 +30,12 @@ class SupabaseAlertRepository implements AlertRepository {
         .subtract(const Duration(days: statsDays + 1))
         .toUtc()
         .toIso8601String();
-    // 열린 알림은 오래돼도 모두, 지난 알림은 최근 30일만
+    // 열린 알림은 오래돼도 모두, 지난 알림은 최근 30일 안에 닫힌 것만.
+    // 닫힌 시각은 받은 시각 뒤라 최근 30일에 받은 알림(확인 시간 통계)도 들어온다.
     final rows = await _client
         .from('alerts')
         .select(_alertColumns)
-        .or('state.neq.closed,created_at.gte.$since')
+        .or('state.neq.closed,closed_at.gte.$since')
         .order('created_at', ascending: false);
     return presentList([for (final r in rows) AlertRow.fromJson(r)], now);
   }
@@ -71,7 +72,7 @@ class SupabaseAlertRepository implements AlertRepository {
           .select('hour, motion')
           .eq('household_id', alert.householdId)
           .gte('hour', from)
-          .order('hour');
+          .order('hour', ascending: true);
       hours = [for (final r in rows) HourMotion.fromJson(r)];
     }
     return presentDetail(

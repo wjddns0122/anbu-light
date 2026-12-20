@@ -88,6 +88,22 @@ String actorName(ActionRow a) {
   return a.role == 'staff' ? '담당자' : '보호자';
 }
 
+/// 이름 뒤 주격 조사: "보호자2가", "보람이", "보호자1이"
+String subj(String name) {
+  if (name.isEmpty) return name;
+  final c = name.codeUnitAt(name.length - 1);
+  bool batchim;
+  if (c >= 0xAC00 && c <= 0xD7A3) {
+    batchim = (c - 0xAC00) % 28 != 0;
+  } else if (c >= 0x30 && c <= 0x39) {
+    // 영·일·삼·육·칠·팔은 받침이 있다
+    batchim = '013678'.contains(String.fromCharCode(c));
+  } else {
+    batchim = false;
+  }
+  return '$name${batchim ? '이' : '가'}';
+}
+
 String _alias(AlertRow a) => a.alias ?? '이름 없는 가구';
 
 String _test(AlertRow a) => a.testMode ? '[시험] ' : '';
@@ -133,7 +149,9 @@ AlertList presentList(List<AlertRow> rows, DateTime now) {
 String _ongoingText(AlertRow a) {
   final parts = <String>[kindLabel(a.kind)];
   final ack = a.firstAcknowledged;
-  if (ack != null) parts.add('${actorName(ack)}가 ${hm(ack.createdAt)}에 확인');
+  if (ack != null) {
+    parts.add('${subj(actorName(ack))} ${hm(ack.createdAt)}에 확인');
+  }
   parts.add(switch (a.state) {
     'visit_requested' => '방문 요청함',
     'acknowledged' => '처리 중',
@@ -215,7 +233,7 @@ EmergencyAlert _emergency(
     escalationTitle: '기관에도 바로 표시됐어요',
     escalationNote:
         '비상은 기다리지 않고 보호자와 기관에 같이 알려요. '
-        '${ack == null ? '아직 아무도 확인하지 않았어요.' : '${actorName(ack)}가 ${hm(ack.createdAt)}에 확인했어요.'}',
+        '${ack == null ? '아직 아무도 확인하지 않았어요.' : '${subj(actorName(ack))} ${hm(ack.createdAt)}에 확인했어요.'}',
     timeline: timeline(a, now, seconds: true),
     env:
         _env(d, now) ??
@@ -236,8 +254,13 @@ NoResponseAlert _noResponse(
   List<HourMotion> hours,
   AlertState state,
 ) {
+  // 지금 상태는 기기 값으로, 알림 설명은 알림을 만들 때의 값으로 (I3 7절)
   final lastMotion = d?.lastMotionAt ?? a.lastMotionAt;
-  final quiet = lastMotion == null ? null : a.createdAt.difference(lastMotion);
+  final atAlert = a.lastMotionAt ?? lastMotion;
+  final quiet = atAlert == null || atAlert.isAfter(a.createdAt)
+      ? null
+      : a.createdAt.difference(atAlert);
+  final movedAfter = lastMotion != null && lastMotion.isAfter(a.createdAt);
   final deadline = a.createdAt.add(guardianWindow);
   final remaining = deadline.difference(now);
   final ack = a.firstHumanResponse;
@@ -247,7 +270,7 @@ NoResponseAlert _noResponse(
   final String remainingLabel;
   final double remainingFraction;
   if (ack != null) {
-    deadlineTitle = '${actorName(ack)}가 ${hm(ack.createdAt)}에 확인했어요';
+    deadlineTitle = '${subj(actorName(ack))} ${hm(ack.createdAt)}에 확인했어요';
     deadlineNote = '기관 담당자에게 넘어가지 않아요.';
     remainingLabel = '확인';
     remainingFraction = 0;
@@ -301,6 +324,8 @@ NoResponseAlert _noResponse(
     axis: axis,
     quietNote: lastMotion == null
         ? '움직임 기록이 없어요'
+        : movedAfter
+        ? '알림 뒤 ${hm(lastMotion)}에 움직임이 있었어요'
         : '${hm(lastMotion)} 이후 ${span(now.difference(lastMotion))} 움직임 없음',
     state: state,
   );
