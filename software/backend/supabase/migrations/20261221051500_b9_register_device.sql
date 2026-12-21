@@ -235,7 +235,10 @@ begin
   end if;
 
   if p_household_id is not null then
-    if not exists (select 1 from public.households h where h.id = p_household_id) then
+    -- 옮길 가구 행을 잠근다. 서로 다른 기기를 같은 빈 가구로 옮기는 두 호출이 차례로 돌아,
+    -- 늦은 쪽이 앞 기기를 보고 household_has_device를 받는다 (devices.household_id에는 유일 제약이 없다).
+    perform 1 from public.households h where h.id = p_household_id for update;
+    if not found then
       raise exception 'household_not_found' using errcode = 'P0001';
     end if;
 
