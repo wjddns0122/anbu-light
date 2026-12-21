@@ -1,26 +1,59 @@
-# 보호자 앱 시험과 Android 빌드. software/frontend/app이 바뀐 PR과 main 반영 때 돈다.
-# 로컬에서 같은 시험: software/frontend/app에서 flutter analyze, flutter test (CONTRIBUTING.md 5절)
+# 프런트 시험: 보호자 앱(Flutter)과 기관 대시보드(React).
+# software/frontend/app이나 software/frontend/dashboard가 바뀐 PR과 main 반영 때 돈다.
+# changes job이 바뀐 폴더를 보고 그쪽 job만 돌린다 (이 파일이 바뀌면 모두 돈다).
+# 로컬에서 같은 시험 (CONTRIBUTING.md 5절):
+# - 앱: software/frontend/app에서 flutter analyze, flutter test
+# - 대시보드: software/frontend/dashboard에서 npm ci, npm run lint, npm run build
 # apk job은 Android로 실제 빌드되는지 보고, 받아서 설치해 볼 디버그 APK를 남긴다.
-# 기관 대시보드 시험은 담당이 이 파일에 job을 더한다.
 name: frontend
 
 on:
   pull_request:
     paths:
       - "software/frontend/app/**"
+      - "software/frontend/dashboard/**"
       - ".github/workflows/frontend.yml"
   push:
     branches: [main]
     paths:
       - "software/frontend/app/**"
+      - "software/frontend/dashboard/**"
       - ".github/workflows/frontend.yml"
 
 permissions:
   contents: read
 
 jobs:
+  # 앱만 바뀌면 앱 job만, 대시보드만 바뀌면 대시보드 job만 돌게 바뀐 폴더를 본다.
+  changes:
+    name: 바뀐 폴더 확인
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # PR에서는 바뀐 파일 목록을 GitHub API로 읽는다 (읽기 권한만).
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+      dashboard: ${{ steps.filter.outputs.dashboard }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            app:
+              - "software/frontend/app/**"
+              - ".github/workflows/frontend.yml"
+            dashboard:
+              - "software/frontend/dashboard/**"
+              - ".github/workflows/frontend.yml"
+
   app:
     name: 보호자 앱 (analyze, test)
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -44,6 +77,7 @@ jobs:
       - name: 시험
         run: flutter test
 
+  # app이 건너뛰어지면(앱이 바뀌지 않았으면) 이 job도 건너뛴다.
   apk:
     name: 보호자 앱 (Android 디버그 APK)
     needs: app
@@ -105,3 +139,31 @@ jobs:
           path: software/frontend/app/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 7
           if-no-files-found: error
+
+  dashboard:
+    name: 기관 대시보드 (lint, build)
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: software/frontend/dashboard
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24 # software/frontend/dashboard/README.md의 Node 조건(22.12 이상) 안의 LTS
+          cache: npm
+          cache-dependency-path: software/frontend/dashboard/package-lock.json
+
+      - name: 패키지 받기
+        run: npm ci
+
+      - name: 정적 분석
+        run: npm run lint
+
+      # 타입 검사(tsc -b)와 빌드. 서버 주소·키 없이 빌드하므로 비밀값을 쓰지 않는다 (예시 자료 모드).
+      - name: 빌드
+        run: npm run build
