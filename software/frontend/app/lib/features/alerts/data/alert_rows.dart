@@ -181,12 +181,19 @@ class DeviceNow {
 class HourMotion {
   const HourMotion(this.hour, this.motion);
 
-  factory HourMotion.fromJson(Map<String, dynamic> j) =>
-      HourMotion(_time(j['hour'])!, (j['motion'] as num).toInt());
+  /// `covered_min`이 0이면 기록이 없는 시간이라 0으로 그리지 않는다 (I3 7절)
+  factory HourMotion.fromJson(Map<String, dynamic> j) => HourMotion(
+    _time(j['hour'])!,
+    ((j['covered_min'] as num?) ?? 0) > 0
+        ? (j['motion'] as num?)?.toInt()
+        : null,
+  );
 
   /// 그 시간이 시작되는 순간
   final DateTime hour;
-  final int motion;
+
+  /// 기록이 없는 시간이면 null
+  final int? motion;
 }
 
 DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String);

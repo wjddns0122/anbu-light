@@ -377,6 +377,31 @@ void main() {
     });
   });
 
+  test('대답 없음 그래프: 기록이 없는 시간(covered_min 0)은 0이 아니라 빈칸이다', () {
+    final hours = [
+      HourMotion.fromJson({
+        'hour': kstAt(20, 8, 0).toIso8601String(),
+        'motion': 0,
+        'covered_min': 0,
+      }),
+      HourMotion.fromJson({
+        'hour': kstAt(20, 9, 0).toIso8601String(),
+        'motion': 0,
+        'covered_min': 60,
+      }),
+    ];
+    expect(hours.map((h) => h.motion), [null, 0]);
+    final d =
+        presentDetail(
+              alert(createdAt: kstAt(20, 9, 30)),
+              now: now,
+              hours: hours,
+            )
+            as NoResponseAlert;
+    expect(d.motion[21], isNull); // 8시
+    expect(d.motion[22], 0); // 9시
+  });
+
   group('처리 기록과 처리 완료(B8)', () {
     test('지운 사용자·다른 가구로 간 사람·이름 없는 담당자를 가른다', () {
       expect(

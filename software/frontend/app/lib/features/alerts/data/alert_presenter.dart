@@ -310,7 +310,7 @@ NoResponseAlert _noResponse(
   final u = now.toUtc();
   final end = DateTime.utc(u.year, u.month, u.day, u.hour);
   final start = end.subtract(const Duration(hours: 23));
-  final byHour = {for (final h in hours) h.hour.toUtc(): h.motion.toDouble()};
+  final byHour = {for (final h in hours) h.hour.toUtc(): h.motion?.toDouble()};
   final motion = [
     for (var i = 0; i < 24; i++) byHour[start.add(Duration(hours: i))],
   ];

@@ -69,7 +69,7 @@ class SupabaseAlertRepository implements AlertRepository {
           .toIso8601String();
       final rows = await _client
           .from('hourly_activity')
-          .select('hour, motion')
+          .select('hour, motion, covered_min')
           .eq('household_id', alert.householdId)
           .gte('hour', from)
           .order('hour', ascending: true);
