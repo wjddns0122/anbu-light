@@ -189,6 +189,7 @@ B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다
 | `private`의 표·뷰·시퀀스 | 되도록 두지 않고, 두더라도 `anon`·`authenticated`에 아무 권한도 주지 않는다. 읽기는 `private`의 `security definer` 함수만 한다 | `public`의 `security_invoker` 뷰나 함수로 감싸면 RLS를 건너뛴다. 권한 오류의 HINT가 `GRANT SELECT … TO authenticated`를 권해도 따르지 않는다 |
 | `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다. 서버(수신 함수 등)만 부르는 함수는 `service_role`에만 `grant execute`하고 `b2_service_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
 | 높은 권한이 필요한 처리 | `private`에 `security definer` 함수로 만들고, 안에서 `private.member_household_ids()`로 호출자의 가구인지 확인한다. `revoke all on function … from public` 뒤 `authenticated`에만 `grant execute`하고, 앱은 `public`의 invoker 함수를 거쳐 부른다 | RLS를 건너뛰는 코드를 API 밖에 두고 호출자 확인을 함수 안에서 한다. PostgreSQL은 새 함수를 PUBLIC에 기본으로 연다 |
+| 운영자 함수 (B9 기기 추가·이동 등) | `private`에 `security invoker` 함수로 만들고 `revoke all on function … from public` 뒤 `service_role`에만 `grant execute`한다. 운영자는 SQL Editor(`postgres`)에서 부른다 | API에 노출되지 않고 앱 사용자는 부를 수 없다. 부르는 역할의 표 권한으로 돌므로 `security definer`가 필요 없다 |
 | `public`·`private`의 모든 함수와 프로시저 | `set search_path = ''`만 붙이고 이름은 schema까지 적는다. `set role` 같은 다른 설정은 붙이지 않는다 (집계 함수는 제외) | 호출자가 바꾼 `search_path`로 다른 객체를 실행시키지 못하게 하고, 설정으로 역할을 바꿔 권한을 넘지 못하게 한다. 설정을 붙인 프로시저는 `COMMIT`·`ROLLBACK`을 쓸 수 없으므로(함수도 쓸 수 없다), 중간 `COMMIT` 없이 한 번의 호출 안에서 끝나게 만든다 |
 | `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다. 예외: `pg_cron`은 확장 정의가 schema를 `pg_catalog`로 고정하므로(`relocatable = false`) `with schema pg_catalog`로 설치한다. 확장이 만드는 `cron` schema에 `anon`·`authenticated`의 USAGE가 없는지 시험 1절에서 확인한다 (A1) | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
 
@@ -227,7 +228,7 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 - 비상 합치기와 `check_ok_late` 짝 찾기는 기기가 한 부팅의 기록을 `seq` 순서로 보낸다는 것(펌웨어 보장)에 기댄다.
 - 기기는 부팅하면 온도 상태를 정상에서 다시 시작한다. 부팅 뒤 온도가 정상이면 `temp_normal`이 오지 않아 이전 부팅의 온도 알림이 열린 채 남는다. 부팅 뒤 첫 판정을 기록하는 펌웨어 변경을 I2 제안서 8절에 적었다. 부팅 뒤에도 위험 온도면 온도 알림이 하나 더 생긴다.
 - 기기 큐(2,000개)가 넘치면 오래된 기록부터 버려진다. 버려진 비상·무응답 기록으로는 알림이 생기지 않는다. 사건 기록을 버리지 않는 펌웨어 변경을 I2 제안서 8절에 적었다. 수신 함수는 묶음의 `dropped`를 아직 저장하지 않는다. 기기 상태(B5·B7)에 보일지 그때 정한다.
-- 가구에 등록되지 않은 기기(B9 전)의 사건과, 배정 전에 생긴 기록으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때는 이전 가구의 열린 알림을 사람이 처리한 뒤 옮긴다 (2026.12.17 결정, I3 10절 21번). 이동 함수는 B9에서 만들고, 이전 가구에 그 기기의 열린 알림이 있으면 거절한다.
+- 가구에 등록되지 않은 기기(B9 전)의 사건과, 배정 전에 생긴 기록으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때는 이전 가구의 열린 알림을 사람이 처리한 뒤 옮긴다 (2026.12.17 결정, I3 10절 21번). 이동 함수 `private.move_device`(B9)는 이전 가구에 그 기기의 열린 알림이 있으면 거절한다.
 
 ### B4·B5 예약 작업 (1분)
 
@@ -301,8 +302,10 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
   - 기기 내려받기: 기기가 묶음에 `voice_version`을 보내고 가구에 더 큰 버전이 있으면 응답의 `voice`에 `{ version, url }`을 준다. 주소는 1시간 유효한 서명 주소다. 지금 펌웨어는 `voice_version`을 보내지 않으므로 `null`이다. `ingest_response`에 `p_voice_version`(기본값 null)을 더했다
   - 시험은 `tests/database/b8_voice.test.sql`(버킷·정책·`add_voice_message`), `i2_response.test.sql` 6절(기기 응답), `functions/tests/ingest-test.ts`(서명 주소)다
 - [ ] B8 후속: 요청(I1) `openapi.yaml`에 `voice_version`을 더하는 하드웨어 문서 PR, 펌웨어의 내려받기(H9), I3 6절 표에 `add_voice_message` 더하기, `device_status.voice_version`(기기 반영 여부, I3 8절)
-- [ ] B9: QR의 기기 ID로 기기를 가구에 등록한다
-- [ ] B9: 기기 이동 함수. 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
+- [x] B9: QR의 기기 ID로 기기를 가구에 등록한다. `register_device`가 등록 코드(해시만 저장, 한 번 쓰면 무효)를 확인하고 가구를 만들고, 보호자와 기기를 연결한다. 기기 추가(`private.add_device`)가 기기 토큰과 등록 코드를 함께 만든다 (2026.12.21 운영자 결정)
+- [x] B9: 기기 이동 함수(`private.move_device`). 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
+
+절차는 [B9 기기 등록 운영](B9_기기_등록_운영.md)에 있다 (기기 추가, 담당자 배정, 기기 이동, 잘못 등록). 시험은 `tests/database/b9_register_device.test.sql`이다. 운영자 함수는 `private`의 invoker 함수로 두고 `service_role`과 소유자 `postgres`만 실행한다 (앱에는 열지 않는다).
 
 ### P1·P2
 

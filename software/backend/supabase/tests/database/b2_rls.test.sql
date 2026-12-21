@@ -87,7 +87,8 @@ insert into b2_rpc values
   ('public.ack_alert(uuid)'), ('public.close_alert(uuid, text)'),
   ('public.request_visit(uuid)'),
   ('public.submit_visit_result(uuid, text, timestamptz, text, text, boolean)'),
-  ('public.add_voice_message(uuid, text, integer)');
+  ('public.add_voice_message(uuid, text, integer)'),
+  ('public.register_device(text, text, text)');
 
 -- 서버(service_role)만 부르는 public 함수(I2 응답 등). anon·authenticated에는 열지 않는다.
 create temp table b2_service_rpc (fn regprocedure primary key);
