@@ -132,6 +132,7 @@ software/backend/
 - [x] 형식이 틀린 기록은 `rejected_records`에 따로 넣고 200을 준다
 - [x] 모르는 `type`·`name`·필드도 원문(`data` 열)으로 저장한다
 - [x] `test_mode` 표시가 없는 묶음은 시험 기록으로 본다
+- [x] 묶음의 `dropped`(이번 부팅에서 기기가 버린 기록의 누적 수)를 새로 넣는 기록의 `records.dropped`에 저장한다. 기기별·부팅별 최신 값은 `max(dropped)`로 본다 (2026-12-21, 앱·대시보드에는 열지 않는다)
 - [x] 로컬 Supabase에서 `send_sample.py` 4항목을 통과한다
 - [ ] 실제 기기의 클라우드 전송을 확인한다 (하드웨어 H2와 함께)
 - [ ] 옛 `service_role` 키를 새 secret 키로 바꾼다
@@ -194,7 +195,7 @@ B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다
 Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되면 그 기능의 PR에서 권한 시험을 넓힌다.
 
 - Realtime: `public` 표를 `supabase_realtime` publication에 넣지 않는다. Postgres Changes는 RLS가 켜진 표라도 `DELETE` 이벤트를 모든 구독자에게 보내고 기본 키를 담는다. 지금 계획은 대시보드 1분 자동 갱신(PRD F6)과 푸시 알림이다
-- Storage(B8): 버킷은 비공개로 두고, `storage.objects` 정책은 경로의 가구 ID를 `private.member_household_ids()`로 거른다. `bucket_id`만 거르는 정책은 쓰지 않는다
+- Storage(B8): 버킷은 비공개로 두고, `storage.objects` 정책은 경로의 가구 ID를 `private.member_household_ids()`로 거른다. `bucket_id`만 거르는 정책은 쓰지 않는다. 정책 모양과 동작은 `tests/database/b8_voice.test.sql`이 확인한다
 
 ### B3 알림 생성과 I2 응답
 
@@ -210,7 +211,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 - [x] 알림의 가구는 기록이 생긴 시각(발생 시각, 없으면 받은 시각)에 기기가 배정돼 있던 가구다 (`device_assignments`, I3 5절 "알림의 가구"). 그 시각에 배정이 없으면 알림을 만들지 않는다
 - [x] 새 비상 알림에 시스템 `notified_agency` 기록을, `temp_normal`로 자동으로 닫은 알림에 시스템 `closed` 기록을 남긴다 (I3 5절)
 - [x] `alerts`에 `alert_no`(짧은 번호, 전체 순번. 번호 방식은 I3 10절 22번에서 정한다), `last_motion_at`(알림을 만들 때 그 배정 구간의 마지막 움직임), `check_started_at`(무응답 알림의 확인 시작 시각)을 채운다
-- [x] I2 응답: 수신 함수 응답에 `alerts`·`commands`·`voice`(B8 전까지 `null`)를 넣는다. 제안서 8절은 2026.12.17에 제안대로 정했다 (기한까지 하드웨어 응답 없음, 구승민 결정). 응답은 DB 함수 `public.ingest_response`(service_role 전용, 권한 시험의 `b2_service_rpc`)가 기록을 넣은 뒤의 DB 상태로 계산한다
+- [x] I2 응답: 수신 함수 응답에 `alerts`·`commands`·`voice`(B8, 기기가 `voice_version`을 보낼 때만)를 넣는다. 제안서 8절은 2026.12.17에 제안대로 정했다 (기한까지 하드웨어 응답 없음, 구승민 결정). 응답은 DB 함수 `public.ingest_response`(service_role 전용, 권한 시험의 `b2_service_rpc`)가 기록을 넣은 뒤의 DB 상태로 계산한다
 - [ ] 하드웨어 문서(`openapi.yaml`, `share_ai/README.md`)와 PRD 8장 반영: 하드웨어 문서 PR (하드웨어 담당 승인 대기)
 
 알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 보호자 푸시(B6)는 단계와 상관없이 새 알림마다 보낸다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `notified_agency`, `emergency_repeated`, `temp_normal`, `closed`, `check_ok_late`이고 모두 시스템 기록(`actor = 'system'`, `member_id` 없음)이다. 이름은 I3 5절의 표를 따른다.
@@ -281,14 +282,25 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] `ack_alert`: 사람마다 확인 기록 하나, `state`는 `open`일 때만 바꾼다. 누가 확인하든 B4의 30분 올림이 멈춘다 (12.17 결정)
 - [x] `close_alert(reason)`: 먼저 닫은 사람 기준, 사유에 `outing` 포함. 기관 단계 `offline` 알림도 사람이 닫는다 (12.17 결정)
 - [x] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령). 서버 쪽은 PR #37(I2 응답의 `commands`)로 구현했다. 기기가 명령을 받아 알림 상태를 푸는 처리는 펌웨어(노정운) 몫이다
-- [ ] `request_visit`, `submit_visit_result`, `visit_results` (12.23)
+- [x] `request_visit`, `submit_visit_result`, `visit_results` (I3 5·6절, 12.23). 시험은 `tests/database/b7_visit_results.test.sql`
+  - `visit_results`는 알림마다 한 행이고, 그 가구의 보호자와 배정된 담당자가 읽는다 (I3 10절 2번)
+  - `request_visit`: `open`·`acknowledged`이면 `visit_requested`로 바꾸고, 보호자 단계이면 기관 단계로 올리며 시스템 `notified_agency`를 남긴다. 이미 방문 요청한 알림은 그대로 돌려주고, 닫힌 알림은 `alert_already_closed`다
+  - `submit_visit_result`: 담당자만 부른다 (`not_staff`). 열린 알림은 그 사유로 닫고, 닫힌 알림은 `close_reason`을 바꾸지 않는다. 다시 넣으면 결과를 마지막 입력으로 바꾼다
+  - `notify_guardian`은 값만 저장한다. 보호자에게 가는 "방문 결과" 푸시는 B6 발송 함수를 넓힐 때 붙인다 (B6 문서 7절). 푸시 모양(I3 9절)을 정해야 한다
 
 시험은 `tests/database/i3_member_alert_rpc.test.sql`이다. 함수는 B2 규칙대로 `public`의 invoker 함수가 `private`의 definer 함수를 부르고, definer 함수가 `private.member_household_ids()`로 호출자의 가구를 확인한다. 트리거 함수 `private.create_member_for_user`는 호출자 확인이 없는 B2 규칙의 예외다 (앱이 부를 수 없다). 시험 자료는 트리거가 만든 `members` 행의 역할만 바꾼다 (`on conflict do update`).
 - [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)
 
 ### B8·B9 음성과 기기 등록
 
-- [ ] B8: 가족 음성을 저장하고, 기기가 내려받을 만료 있는 주소를 준다
+- [x] B8: 가족 음성을 저장하고, 기기가 내려받을 만료 있는 주소를 준다 (I3 제안 8절, I2 제안 5절)
+  - `voice_messages`에 `recorded_by`(올린 보호자)와 `duration_ms`(1~20000)를 더했다. B8 전에 넣은 행은 둘 다 비어 있을 수 있다
+  - 비공개 Storage 버킷 `voice`: 크기 640 KiB(16 kHz 모노 16비트 20초 = 640,044바이트) 이하, `audio/wav`·`audio/x-wav`만 받는다. 경로는 `<household_id>/<uuid>.wav`이다
+  - `storage.objects` 정책은 경로 앞의 가구 ID(`storage.foldername(name)[1]`)를 `private.member_household_ids()`로 거른다. 올리기(INSERT)는 그 가구의 보호자, 읽기(SELECT, 재생용 `createSignedUrl` 포함)는 그 가구의 보호자·담당자다. 덮어쓰기(UPDATE·`upsert`)와 지우기는 열지 않는다
+  - `add_voice_message(p_household_id, p_storage_path, p_duration_ms)`: 그 가구의 보호자만 부른다 (담당자·다른 가구 보호자는 `not_guardian`). 경로 모양과 버킷의 파일을 확인하고(`invalid_path`), 길이를 확인한 뒤(`invalid_input`) 가구의 최신 버전 + 1을 만든다. 같은 경로로 다시 부르면 새 버전 없이 그 행을 돌려준다 (앱의 재시도)
+  - 기기 내려받기: 기기가 묶음에 `voice_version`을 보내고 가구에 더 큰 버전이 있으면 응답의 `voice`에 `{ version, url }`을 준다. 주소는 1시간 유효한 서명 주소다. 지금 펌웨어는 `voice_version`을 보내지 않으므로 `null`이다. `ingest_response`에 `p_voice_version`(기본값 null)을 더했다
+  - 시험은 `tests/database/b8_voice.test.sql`(버킷·정책·`add_voice_message`), `i2_response.test.sql` 6절(기기 응답), `functions/tests/ingest-test.ts`(서명 주소)다
+- [ ] B8 후속: 요청(I1) `openapi.yaml`에 `voice_version`을 더하는 하드웨어 문서 PR, 펌웨어의 내려받기(H9), I3 6절 표에 `add_voice_message` 더하기, `device_status.voice_version`(기기 반영 여부, I3 8절)
 - [ ] B9: QR의 기기 ID로 기기를 가구에 등록한다
 - [ ] B9: 기기 이동 함수. 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
 
