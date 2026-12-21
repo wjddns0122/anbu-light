@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatHumidity, formatTemp, formatTime } from '../data/format.ts'
-import type { Alert, Household } from '../data/types.ts'
+import { alertTime } from '../data/alert-view.ts'
+import type { AlertWithActions, Guardian, HouseholdStatusRow } from '../data/db.ts'
+import {
+  formatHumidity,
+  formatPhone,
+  formatRecent,
+  formatTemp,
+  formatTime,
+} from '../data/format.ts'
 import Icon from './Icon.tsx'
 import type { IconName } from './icons.ts'
 import './EmergencyAlertDialog.css'
@@ -9,12 +16,21 @@ import './EmergencyAlertDialog.css'
 export type EmergencyResponse = 'acknowledged' | 'visit_requested'
 
 type EmergencyAlertDialogProps = {
-  alert: Alert
-  household: Household
+  alert: AlertWithActions
+  /** 그 가구의 지금 상태. 아직 읽지 못했으면 null. */
+  household: HouseholdStatusRow | null
+  /** 그 가구의 보호자와 연락처. */
+  guardians: Guardian[]
   /** 기준 시각 ("N분째" 계산용). */
   now: Date
+  /** 서버에 처리를 보내는 중. */
+  busy: boolean
+  /** 처리에 실패했으면 그 까닭. */
+  error: string | null
   /** 담당자가 "확인했어요" 또는 "방문 요청"을 눌렀을 때. */
   onRespond: (response: EmergencyResponse) => void
+  /** 처리에 실패했을 때 창을 닫는다. */
+  onDismiss: () => void
 }
 
 type Reading = {
@@ -29,44 +45,59 @@ type Reading = {
  * D8 비상 알림 도착 (PRD F6). 비상 버튼 알림이 오면 화면 위에 뜬다.
  * 담당자가 처리를 고를 때까지 닫히지 않는다 (Esc로 닫지 못한다).
  */
-function EmergencyAlertDialog({ alert, household, now, onRespond }: EmergencyAlertDialogProps) {
+function EmergencyAlertDialog({
+  alert,
+  household,
+  guardians,
+  now,
+  busy,
+  error,
+  onRespond,
+  onDismiss,
+}: EmergencyAlertDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
   const [contactShown, setContactShown] = useState(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
     if (dialog && !dialog.open) dialog.showModal()
+    // 처음 초점은 "확인했어요"에 둔다. 창이 뜨자마자 Enter를 눌러도 방문 요청이 나가지 않게 한다.
+    confirmRef.current?.focus()
     return () => dialog?.close()
   }, [])
 
-  const guardian = household.guardians[0]
+  const alias = household?.alias ?? '가구'
+  // 연락처가 있는 보호자를 먼저 안내한다.
+  const guardian = guardians.find((item) => item.phone !== null) ?? guardians[0]
+  const guardianName = guardian ? (guardian.display_name ?? '보호자') : null
   const waitedMinutes =
-    Math.floor((now.getTime() - new Date(alert.created_at).getTime()) / 60000) + 1
+    Math.max(0, Math.floor((now.getTime() - new Date(alert.created_at).getTime()) / 60000)) + 1
 
   const readings: Reading[] = [
     {
       icon: 'activity',
       color: 'var(--chart-2)',
       label: '마지막 움직임',
-      value: formatTime(household.last_motion_at),
+      value: formatRecent(household?.last_motion_at, now),
     },
     {
       icon: 'thermometer',
       color: 'var(--chart-1)',
       label: '실내 온도',
-      value: formatTemp(household.env.temp_c),
+      value: formatTemp(household?.temp_c),
     },
     {
       icon: 'droplets',
       color: 'var(--chart-3)',
       label: '습도',
-      value: formatHumidity(household.env.humidity),
+      value: formatHumidity(household?.humidity),
     },
     {
       icon: 'wifi',
       color: 'var(--green-600)',
       label: '마지막 수신',
-      value: formatTime(household.last_seen_at),
+      value: formatRecent(household?.last_seen_at, now),
     },
   ]
 
@@ -85,10 +116,12 @@ function EmergencyAlertDialog({ alert, household, now, onRespond }: EmergencyAle
             <Icon name="siren" size={20} />
           </span>
           <div className="emergency-panel-heading">
-            <h2 id="emergency-dialog-title">비상 버튼 · {household.alias}</h2>
+            <h2 id="emergency-dialog-title">
+              {alert.test_mode ? '[시험] ' : ''}비상 버튼 · {alias}
+            </h2>
             <p>
-              {formatTime(alert.created_at)} · {household.device_id} · {waitedMinutes}분째 아무도
-              확인하지 않았어요
+              {formatTime(alertTime(alert))} · {alert.device_id ?? '기기 정보 없음'} ·{' '}
+              {waitedMinutes}분째 아무도 확인하지 않았어요
             </p>
           </div>
           <span className="emergency-panel-chip">
@@ -126,7 +159,7 @@ function EmergencyAlertDialog({ alert, household, now, onRespond }: EmergencyAle
               </li>
               <li className="emergency-step">
                 <span className="emergency-step-number">2</span>
-                {guardian ? `${guardian.name}에게 전화해 상황 확인` : '보호자에게 전화해 상황 확인'}
+                {guardianName ?? '보호자'}에게 전화해 상황 확인
               </li>
               <li className="emergency-step">
                 <span className="emergency-step-number">3</span>
@@ -144,30 +177,58 @@ function EmergencyAlertDialog({ alert, household, now, onRespond }: EmergencyAle
                 onClick={() => setContactShown((shown) => !shown)}
               >
                 <Icon name="phone" size={18} />
-                {contactShown ? `${guardian.name} ${guardian.phone}` : `${guardian.name} 연락처 보기`}
+                {contactShown ? '연락처 숨기기' : `${guardianName} 연락처 보기`}
               </button>
             ) : null}
             <button
               type="button"
               className="emergency-button"
+              disabled={busy}
               onClick={() => onRespond('visit_requested')}
             >
               <Icon name="user-round" size={18} />
               방문 요청
             </button>
             <button
+              ref={confirmRef}
               type="button"
               className="emergency-button emergency-button--primary"
+              disabled={busy}
               onClick={() => onRespond('acknowledged')}
             >
               <Icon name="check" size={18} />
-              확인했어요
+              {busy ? '보내는 중…' : '확인했어요'}
             </button>
           </div>
 
+          {contactShown ? (
+            <ul className="emergency-contacts" aria-label="보호자 연락처">
+              {guardians.map((item) => (
+                <li key={item.member_id}>
+                  <strong>{item.display_name ?? '보호자'}</strong>
+                  {item.phone ? (
+                    <a href={`tel:${item.phone}`}>{formatPhone(item.phone)}</a>
+                  ) : (
+                    <span>연락처가 등록되지 않았어요</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {error ? (
+            <p className="emergency-error" role="alert">
+              <Icon name="triangle-alert" size={14} />
+              <span>{error}</span>
+              <button type="button" onClick={onDismiss}>
+                창 닫기
+              </button>
+            </p>
+          ) : null}
+
           <p className="emergency-panel-footnote">
             <Icon name="info" size={14} />
-            확인하면 알림음이 멈추고, 보호자 앱에 "담당자1 확인"이 표시돼요.
+            확인하면 이 창이 닫히고, 보호자 앱에 "담당자 확인"이 표시돼요.
           </p>
         </div>
       </div>
@@ -179,7 +240,7 @@ function EmergencyAlertDialog({ alert, household, now, onRespond }: EmergencyAle
         </span>
         <div className="emergency-toast-text">
           <strong>안부등 · 비상</strong>
-          <span>{household.alias} 비상 버튼 · 다른 탭에서도 보여요</span>
+          <span>{alias} 비상 버튼 · 다른 탭에서도 보여요</span>
         </div>
       </div>
     </dialog>

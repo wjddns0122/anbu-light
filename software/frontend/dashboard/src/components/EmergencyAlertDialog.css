@@ -237,6 +237,68 @@
   border-color: var(--zinc-700);
 }
 
+.emergency-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* 보호자 연락처 (연락처 보기를 눌렀을 때) */
+.emergency-contacts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  margin: 0;
+  font-size: 14px;
+  list-style: none;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+.emergency-contacts li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.emergency-contacts strong {
+  font-weight: var(--font-semibold);
+}
+
+.emergency-contacts a {
+  text-decoration: underline;
+}
+
+.emergency-contacts span {
+  color: var(--muted-foreground);
+}
+
+/* 처리 실패 */
+.emergency-error {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+  border-radius: 8px;
+}
+
+.emergency-error span {
+  flex: 1;
+}
+
+.emergency-error button {
+  padding: 0;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
 .emergency-panel-footnote {
   display: flex;
   align-items: center;

@@ -153,8 +153,9 @@
 
 /* ---------- 전체 기록: 표 ---------- */
 
+/* 상태 칸에는 "다시 연결됨", 확인까지 칸에는 "· 담당자"가 함께 들어가서 디자인보다 넓게 잡았다. */
 .history-table {
-  --columns: minmax(120px, 1fr) 120px 150px 130px 100px 110px 110px 24px;
+  --columns: minmax(150px, 1fr) 130px 150px 170px 120px 110px 100px 24px;
 
   border-radius: 10px;
 }
@@ -171,8 +172,21 @@
   font-weight: var(--font-semibold);
 }
 
+/* 알림 번호 (#103). 발생 시각 뒤에 흐리게 둔다. */
+.history-alert-no {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+/* 지금은 볼 수 없는 가구 (상세로 가는 링크가 없다) */
+.history-unknown {
+  color: var(--muted-foreground);
+}
+
 .history-badge-cell {
   display: flex;
+  gap: 6px;
   align-items: center;
 }
 

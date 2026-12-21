@@ -1,0 +1,37 @@
+.load-gate {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  padding: 24px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.load-gate--error {
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+}
+
+.load-gate-retry {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  color: var(--foreground);
+  cursor: pointer;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.load-gate-retry:hover {
+  background: var(--zinc-50);
+}

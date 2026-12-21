@@ -42,9 +42,13 @@ export const ALERT_STATES: readonly AlertState[] = [
   'closed',
 ]
 
+/**
+ * 상태값만 알 때 쓰는 이름. `acknowledged`는 누가 확인했는지 상태값만으로는 알 수 없어 "확인됨"이라고 쓴다.
+ * 알림 하나를 보일 때는 `alertStateLabel(alert)`(보호자 확인 · 담당자 확인)을 쓴다 (I3 5절).
+ */
 export const ALERT_STATE_LABEL: Record<AlertState, string> = {
   open: '진행 중',
-  acknowledged: '보호자 확인',
+  acknowledged: '확인됨',
   visit_requested: '방문 요청',
   closed: '종료',
 }

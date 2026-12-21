@@ -1,6 +1,11 @@
+import { useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import EmergencyWatcher from '../components/EmergencyWatcher.tsx'
 import Icon from '../components/Icon.tsx'
 import type { IconName } from '../components/icons.ts'
+import { isMockMode } from '../data/api.ts'
+import { useAuth, useStaff } from '../data/auth-context.ts'
+import { describeError } from '../data/errors.ts'
 import './AppShell.css'
 
 type NavItem = {
@@ -40,6 +45,10 @@ const NAV_ITEMS: NavItem[] = [
 /** 로그인 뒤 모든 화면의 틀: 왼쪽 사이드바 + 오른쪽 본문. */
 function AppShell() {
   const { pathname } = useLocation()
+  const { signOut } = useAuth()
+  const staff = useStaff()
+  // 로그아웃이 실패하면 세션이 남는다. 로그아웃된 줄 알고 자리를 뜨지 않게 알린다.
+  const [logoutProblem, setLogoutProblem] = useState<string | null>(null)
 
   return (
     <div className="app-shell">
@@ -90,15 +99,41 @@ function AppShell() {
             <Icon name="user-round" size={16} />
           </span>
           <div className="sidebar-user-text">
-            <strong>담당자 1</strong>
+            <strong>{staff.display_name ?? '담당자'}</strong>
             <span>시범 운영 · 노원구</span>
           </div>
+          <button
+            type="button"
+            className="sidebar-logout"
+            aria-label="로그아웃"
+            title="로그아웃"
+            onClick={() => {
+              setLogoutProblem(null)
+              signOut().catch((error: unknown) => setLogoutProblem(describeError(error)))
+            }}
+          >
+            <Icon name="log-out" size={16} />
+          </button>
         </div>
+        {logoutProblem ? (
+          <p className="sidebar-logout-problem" role="alert">
+            {logoutProblem} 아직 로그인된 상태예요.
+          </p>
+        ) : null}
       </aside>
 
       <div className="app-main">
+        {isMockMode ? (
+          <p className="mock-banner" role="note">
+            <Icon name="info" size={14} />
+            서버에 연결하지 않았어요. 지어낸 예시 자료를 보여 주고 있고, 바꾼 내용은 저장되지 않아요.
+          </p>
+        ) : null}
         <Outlet />
       </div>
+
+      {/* 비상 알림은 어느 화면을 보고 있어도 위에 뜬다 (D8). */}
+      <EmergencyWatcher />
     </div>
   )
 }

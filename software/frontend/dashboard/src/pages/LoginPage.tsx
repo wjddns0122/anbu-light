@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 import Icon from '../components/Icon.tsx'
 import type { IconName } from '../components/icons.ts'
+import { isMockMode } from '../data/api.ts'
+import { useAuth } from '../data/auth-context.ts'
+import { describeError } from '../data/errors.ts'
 import './LoginPage.css'
 
 type ExampleRow = {
@@ -42,24 +45,65 @@ const EXAMPLE_ROWS: ExampleRow[] = [
 ]
 
 /**
- * D1 로그인 (PRD F2). 담당자 계정은 기관 관리자가 만들고, 이메일로 받은 6자리 코드로 들어온다.
- * 서버가 붙기 전이라 코드를 실제로 보내지 않고, 6자리 숫자면 통과시킨다.
+ * D1 로그인 (PRD F2). 담당자 계정은 운영자가 만들고, 이메일로 받은 6자리 코드로 들어온다.
+ * 코드가 맞아도 담당자 계정이 아니면 들여보내지 않는다 (I3 6절).
  */
 function LoginPage() {
-  const navigate = useNavigate()
+  const { state, notice, sendCode, verifyCode } = useAuth()
   const [step, setStep] = useState<'email' | 'code'>('email')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [resent, setResent] = useState(false)
+
+  if (state.status === 'staff') return <Navigate to="/" replace />
+
+  async function requestCode() {
+    setBusy(true)
+    setError(null)
+    try {
+      await sendCode(email.trim())
+      setStep('code')
+      return true
+    } catch (problem) {
+      setError(describeError(problem))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setStep('code')
+    setResent(false)
+    void requestCode()
   }
 
-  function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    navigate('/')
+    setBusy(true)
+    setError(null)
+    try {
+      // 성공하면 로그인 상태가 바뀌어 위의 Navigate가 가구 목록으로 보낸다.
+      await verifyCode(email.trim(), code)
+    } catch (problem) {
+      setError(describeError(problem))
+      setCode('')
+    } finally {
+      setBusy(false)
+    }
   }
+
+  function backToEmail() {
+    setStep('email')
+    setCode('')
+    setError(null)
+    setResent(false)
+  }
+
+  // 방금 한 일의 오류가 먼저, 없으면 들어오지 못한 까닭(담당자 계정이 아님 등).
+  const problem = error ?? notice
 
   return (
     <div className="login-page">
@@ -119,6 +163,20 @@ function LoginPage() {
         <div className="login-form-box">
           <h1 className="login-title">담당자 로그인</h1>
 
+          {isMockMode ? (
+            <p className="login-mock" role="note">
+              <Icon name="info" size={14} />
+              예시 화면이에요. 서버에 연결하지 않아 메일을 보내지 않으니, 아무 이메일과 6자리
+              숫자로 들어갈 수 있어요.
+            </p>
+          ) : null}
+          {problem ? (
+            <p className="login-error" role="alert">
+              <Icon name="triangle-alert" size={14} />
+              {problem}
+            </p>
+          ) : null}
+
           {step === 'email' ? (
             <form className="login-form" onSubmit={handleEmailSubmit}>
               <p className="login-description">
@@ -141,14 +199,17 @@ function LoginPage() {
                   autoFocus
                 />
               </div>
-              <button type="submit" className="login-submit">
-                코드 받기
+              <button type="submit" className="login-submit" disabled={busy}>
+                {busy ? '보내는 중…' : '코드 받기'}
               </button>
             </form>
           ) : (
-            // 코드 입력 단계는 Figma에 없어 같은 양식 모양으로 임시 구성했다.
-            <form className="login-form" onSubmit={handleCodeSubmit}>
-              <p className="login-description">{email}(으)로 보낸 6자리 코드를 입력해 주세요.</p>
+            // 코드 입력 단계는 Figma에 없어 같은 양식 모양으로 구성했다.
+            <form className="login-form" onSubmit={(event) => void handleCodeSubmit(event)}>
+              <p className="login-description">
+                {email.trim()}(으)로 보낸 6자리 코드를 입력해 주세요.
+                {resent ? ' 코드를 다시 보냈어요.' : ''}
+              </p>
               <label className="login-label" htmlFor="login-code">
                 6자리 코드
               </label>
@@ -169,12 +230,22 @@ function LoginPage() {
                   autoFocus
                 />
               </div>
-              <button type="submit" className="login-submit">
-                로그인
+              <button type="submit" className="login-submit" disabled={busy}>
+                {busy ? '확인하는 중…' : '로그인'}
               </button>
-              <button type="button" className="login-back" onClick={() => setStep('email')}>
-                이메일 다시 입력
-              </button>
+              <div className="login-links">
+                <button
+                  type="button"
+                  className="login-back"
+                  disabled={busy}
+                  onClick={() => void requestCode().then(setResent)}
+                >
+                  코드 다시 받기
+                </button>
+                <button type="button" className="login-back" disabled={busy} onClick={backToEmail}>
+                  이메일 다시 입력
+                </button>
+              </div>
             </form>
           )}
 
@@ -182,7 +253,7 @@ function LoginPage() {
             <span>처음이신가요?</span>
           </div>
           <p className="login-help">
-            계정은 기관 관리자가 만들어요. 담당 가구는 관리자가 나눠 줘요.
+            계정은 운영자가 만들어요. 담당 가구도 운영자가 나눠 줘요.
           </p>
 
           <p className="login-notice login-notice--emergency" role="note">

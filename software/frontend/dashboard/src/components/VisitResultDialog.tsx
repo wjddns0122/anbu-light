@@ -1,35 +1,44 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ALERT_KIND_LABEL, CLOSE_REASON_LABEL } from '../data/alert-labels.ts'
-import { formatHourMinute } from '../data/format.ts'
-import { now } from '../data/mock.ts'
+import { alertTime, firstResponse } from '../data/alert-view.ts'
+import type {
+  AlertWithActions,
+  Guardian,
+  HouseholdStatusRow,
+  MetWith,
+  VisitResultInput,
+} from '../data/db.ts'
+import { formatAlertNo } from '../data/format.ts'
+import {
+  MEMO_MAX_LENGTH,
+  MET_WITH_OPTIONS,
+  checkVisitedAt,
+  formatKstMinute,
+  formatWhen,
+} from '../data/household-detail-view.ts'
 import { STATUS_ICON, STATUS_LABEL } from '../data/status.ts'
-import type { Alert, CloseReason, Household } from '../data/types.ts'
+import type { CloseReason } from '../data/types.ts'
 import Icon from './Icon.tsx'
 import type { IconName } from './icons.ts'
 import SegmentedControl from './SegmentedControl.tsx'
 import './VisitResultDialog.css'
 
-/** 방문해서 만난 사람. */
-export type MetWith = 'self' | 'family' | 'neighbor' | 'none'
-
-/** 대화상자에서 저장하는 방문 결과. reason이 알림의 종료 사유로 남는다. */
-export type VisitResult = {
-  reason: CloseReason
-  /** "2026-12-30 10:20" (KST). */
-  visitedAt: string
-  metWith: MetWith
-  memo: string
-  notifyGuardian: boolean
-}
-
 type VisitResultDialogProps = {
   open: boolean
-  household: Household
-  /** 방문 결과로 닫을 알림. */
-  alert: Alert
+  household: HouseholdStatusRow
+  /** 방문 결과를 남길 알림. 열려 있으면 고른 결과로 닫힌다. */
+  alert: AlertWithActions
+  /** 그 가구의 보호자 (결과 알림을 받을 사람). */
+  guardians: Guardian[]
+  /** 기준 시각 (방문 시각의 처음 값과 범위 확인에 쓴다). */
+  now: Date
+  /** 서버에 저장하는 중. */
+  saving: boolean
+  /** 저장에 실패했으면 그 까닭. */
+  error: string | null
   /** 취소·닫기(X, Esc)로 닫혔을 때. */
   onClose: () => void
-  onSave: (result: VisitResult) => void
+  onSave: (input: VisitResultInput) => void
 }
 
 type ReasonOption = {
@@ -50,27 +59,23 @@ const REASON_OPTIONS: ReasonOption[] = [
   { value: 'false_alarm', description: '감지 오류 의심', icon: 'triangle-alert', tone: 'amber' },
 ]
 
-const MET_WITH_OPTIONS = [
-  { value: 'self', label: '본인' },
-  { value: 'family', label: '가족' },
-  { value: 'neighbor', label: '이웃' },
-  { value: 'none', label: '못 만남' },
-] as const
-
 const VISITED_AT_PATTERN = '\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}'
-
-// sv-SE 표기가 "2026-12-30 10:20" 꼴이라 그대로 쓴다. 시각은 한국 시간.
-const visitedAtFormat = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Seoul',
-  dateStyle: 'short',
-  timeStyle: 'short',
-})
 
 /**
  * D4 방문 결과 입력 (PRD F6). 고른 결과가 알림의 종료 사유가 된다.
- * 서버가 아직 없어 저장하면 값을 부모에게 넘기기만 한다.
+ * 저장은 부모가 서버 함수(`submit_visit_result`, I3 6절)로 하고, 끝나면 부모가 닫는다.
  */
-function VisitResultDialog({ open, household, alert, onClose, onSave }: VisitResultDialogProps) {
+function VisitResultDialog({
+  open,
+  household,
+  alert,
+  guardians,
+  now,
+  saving,
+  error,
+  onClose,
+  onSave,
+}: VisitResultDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -89,6 +94,10 @@ function VisitResultDialog({ open, household, alert, onClose, onSave }: VisitRes
           titleId={titleId}
           household={household}
           alert={alert}
+          guardians={guardians}
+          now={now}
+          saving={saving}
+          error={error}
           onCancel={onClose}
           onSave={onSave}
         />
@@ -97,40 +106,54 @@ function VisitResultDialog({ open, household, alert, onClose, onSave }: VisitRes
   )
 }
 
-type VisitResultFormProps = {
+type VisitResultFormProps = Omit<VisitResultDialogProps, 'open' | 'onClose'> & {
   titleId: string
-  household: Household
-  alert: Alert
   onCancel: () => void
-  onSave: (result: VisitResult) => void
 }
 
-function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitResultFormProps) {
+function VisitResultForm({
+  titleId,
+  household,
+  alert,
+  guardians,
+  now,
+  saving,
+  error,
+  onCancel,
+  onSave,
+}: VisitResultFormProps) {
   const [reason, setReason] = useState<CloseReason | null>(null)
   const [reasonMissing, setReasonMissing] = useState(false)
-  const [visitedAt, setVisitedAt] = useState(() => visitedAtFormat.format(now))
+  const [visitedAt, setVisitedAt] = useState(() => formatKstMinute(now))
+  const [visitedAtProblem, setVisitedAtProblem] = useState<string | null>(null)
   const [metWith, setMetWith] = useState<MetWith>('self')
   const [memo, setMemo] = useState('')
   const [notifyGuardian, setNotifyGuardian] = useState(true)
 
   const firstReasonRef = useRef<HTMLInputElement>(null)
+  const visitedAtRef = useRef<HTMLInputElement>(null)
   const reasonLabelId = useId()
   const reasonErrorId = useId()
   const visitedAtId = useId()
+  const visitedAtErrorId = useId()
   const metWithLabelId = useId()
   const memoId = useId()
   const memoHintId = useId()
 
-  const guardian = household.guardians[0]
-  const acknowledged = alert.actions.find((action) => action.type === 'acknowledged')
+  const alreadyClosed = alert.state === 'closed'
+  const response = firstResponse(alert)
   const summary = [
     household.alias,
-    `${alert.id} ${ALERT_KIND_LABEL[alert.kind]}`,
-    `${formatHourMinute(alert.created_at)} 발생`,
-    acknowledged ? `${acknowledged.by} ${formatHourMinute(acknowledged.at)} 확인` : null,
+    `${alert.test_mode ? '[시험] ' : ''}${formatAlertNo(alert.alert_no)} ${ALERT_KIND_LABEL[alert.kind]}`,
+    `${formatWhen(alertTime(alert), now)} 발생`,
+    response ? `${response.name} ${formatWhen(response.at, now)} 확인` : null,
   ]
     .filter(Boolean)
     .join(' · ')
+
+  // 보호자가 한 명이면 이름을, 여러 명이면 "보호자"라고 쓴다.
+  const notifyTarget =
+    guardians.length === 1 ? (guardians[0].display_name ?? '보호자') : '보호자'
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -139,12 +162,21 @@ function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitR
       firstReasonRef.current?.focus()
       return
     }
+    // 창을 연 뒤 시간이 흘렀을 수 있어서 누른 순간을 기준으로 다시 본다.
+    const checked = checkVisitedAt(visitedAt, alert.created_at, new Date())
+    if ('problem' in checked) {
+      setVisitedAtProblem(checked.problem)
+      visitedAtRef.current?.focus()
+      return
+    }
     onSave({
+      alertId: alert.id,
       reason,
-      visitedAt,
+      // 오프셋(Z)을 붙인 ISO 8601로 보낸다 (I3 1절 2번).
+      visitedAt: checked.at.toISOString(),
       metWith,
       memo: memo.trim(),
-      notifyGuardian: guardian ? notifyGuardian : false,
+      notifyGuardian: guardians.length > 0 ? notifyGuardian : false,
     })
   }
 
@@ -163,14 +195,28 @@ function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitR
           </div>
           <p className="visit-dialog-summary">{summary}</p>
         </div>
-        <button type="button" className="visit-dialog-close" aria-label="닫기" onClick={onCancel}>
+        <button
+          type="button"
+          className="visit-dialog-close"
+          aria-label="닫기"
+          disabled={saving}
+          onClick={onCancel}
+        >
           <Icon name="x" size={18} />
         </button>
       </div>
 
       <div className="visit-field visit-field--wide">
         <p id={reasonLabelId} className="visit-label">
-          결과 <span className="visit-label-note">· 고른 결과가 종료 사유로 남아요</span>
+          결과{' '}
+          <span className="visit-label-note">
+            {/* 이미 닫힌 알림은 종료 사유가 바뀌지 않고, 방문 결과만 따로 남는다 (I3 6절). */}
+            {alreadyClosed
+              ? `· 알림은 이미 종료됐어요${
+                  alert.close_reason ? ` (종료 사유: ${CLOSE_REASON_LABEL[alert.close_reason]})` : ''
+                }. 방문 결과는 따로 남아요`
+              : '· 고른 결과가 종료 사유로 남아요'}
+          </span>
         </p>
         <div
           className="visit-reasons"
@@ -218,6 +264,7 @@ function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitR
           <div className="visit-input">
             <Icon name="clock" size={18} />
             <input
+              ref={visitedAtRef}
               id={visitedAtId}
               type="text"
               inputMode="numeric"
@@ -226,10 +273,20 @@ function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitR
               pattern={VISITED_AT_PATTERN}
               title="2026-12-30 10:20 처럼 적어 주세요"
               placeholder="2026-12-30 10:20"
+              aria-invalid={visitedAtProblem !== null}
+              aria-describedby={visitedAtProblem ? visitedAtErrorId : undefined}
               value={visitedAt}
-              onChange={(event) => setVisitedAt(event.target.value)}
+              onChange={(event) => {
+                setVisitedAt(event.target.value)
+                setVisitedAtProblem(null)
+              }}
             />
           </div>
+          {visitedAtProblem ? (
+            <p id={visitedAtErrorId} className="visit-error" role="alert">
+              {visitedAtProblem}
+            </p>
+          ) : null}
         </div>
         <div className="visit-field">
           <p id={metWithLabelId} className="visit-label">
@@ -251,19 +308,22 @@ function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitR
         <textarea
           id={memoId}
           className="visit-memo"
-          maxLength={500}
+          maxLength={MEMO_MAX_LENGTH}
           aria-describedby={memoHintId}
-          placeholder="예: 현관에서 만나 이야기 나눔. 감기 기운이 있어 내일 다시 전화하기로 함."
+          placeholder="예: 현관에서 만나 이야기 나눔. 내일 다시 전화하기로 함."
           value={memo}
           onChange={(event) => setMemo(event.target.value)}
         />
-        {/* 개인정보를 남기지 않도록 입력칸 바로 아래에서 알린다. */}
-        <p id={memoHintId} className="visit-hint">
-          실명·주소·연락처는 쓰지 마세요.
+        {/* 개인정보를 남기지 않도록 입력칸 바로 아래에서 알린다 (I3 10절 2번: 보호자도 이 메모를 읽는다). */}
+        <p id={memoHintId} className="visit-hint visit-hint--row">
+          <span>실명·주소·연락처·건강 정보는 쓰지 마세요.</span>
+          <span>
+            {memo.length}/{MEMO_MAX_LENGTH}
+          </span>
         </p>
       </div>
 
-      {guardian ? (
+      {guardians.length > 0 ? (
         <label className="visit-check">
           <input
             className="visually-hidden"
@@ -274,8 +334,15 @@ function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitR
           <span className="visit-check-box">
             <Icon name="check" size={12} />
           </span>
-          {guardian.name}에게 결과 알림 보내기
+          {notifyTarget}에게 결과 알림 보내기
         </label>
+      ) : null}
+
+      {error ? (
+        <p className="visit-save-error" role="alert">
+          <Icon name="triangle-alert" size={14} />
+          {error}
+        </p>
       ) : null}
 
       <hr className="visit-divider" />
@@ -286,12 +353,17 @@ function VisitResultForm({ titleId, household, alert, onCancel, onSave }: VisitR
           위급하면 119 먼저
         </p>
         <div className="visit-dialog-spacer" />
-        <button type="button" className="visit-button visit-button--outline" onClick={onCancel}>
+        <button
+          type="button"
+          className="visit-button visit-button--outline"
+          disabled={saving}
+          onClick={onCancel}
+        >
           취소
         </button>
-        <button type="submit" className="visit-button visit-button--primary">
+        <button type="submit" className="visit-button visit-button--primary" disabled={saving}>
           <Icon name="check" size={16} />
-          저장하고 알림 닫기
+          {saving ? '저장하는 중…' : alreadyClosed ? '결과 저장' : '저장하고 알림 닫기'}
         </button>
       </div>
     </form>

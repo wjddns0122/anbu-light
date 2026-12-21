@@ -1,11 +1,12 @@
 // 기기 관리 화면에서 쓰는 기준. 판정은 서버가 하고, 화면은 안내·표시에만 쓴다.
+import { OFFLINE_AFTER_MINUTES } from './thresholds.ts'
 
 /**
  * 연결 끊김 단계 (PRD 5장 S5, 9장 D5).
  * 마지막 수신 뒤 10분 → "연결 끊김" 표시, 1시간 → 보호자 알림, 6시간 → 기관 목록.
  */
 export const OFFLINE_STEP_MINUTES = {
-  mark: 10,
+  mark: OFFLINE_AFTER_MINUTES,
   guardian: 60,
   agency: 360,
 } as const
@@ -13,19 +14,11 @@ export const OFFLINE_STEP_MINUTES = {
 /** 움직임이 없을 때 확인을 시작하는 기준 시간 (PRD 5장 S2, 6.2 A2: 처음 14일은 8시간 고정). */
 export const NO_MOTION_HOURS = 8
 
-/** 와이파이 신호 칸 수 (1~4). */
-export type SignalLevel = 1 | 2 | 3 | 4
-
-/**
- * 신호 세기(dBm)를 칸 수로 바꾼다.
- * 예시 기준이다. 기기가 보내는 값을 실측한 뒤 정한다.
- */
-export function wifiSignalLevel(rssiDbm: number): SignalLevel {
-  if (rssiDbm >= -65) return 4
-  if (rssiDbm >= -70) return 3
-  if (rssiDbm >= -75) return 2
-  return 1
-}
+/** 시범 운영 안내 (PRD 9장 D6·D8). 서버가 주는 값이 아니라 고정 안내 글이다. */
+export const PILOT = {
+  startedMonth: '2026-12',
+  area: '노원구',
+} as const
 
 const MINUTE_MS = 60 * 1000
 

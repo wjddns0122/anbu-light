@@ -13,10 +13,26 @@
   background: var(--green-500);
 }
 
-.uptime-cell--late {
+/* 일부 끊김: 그 시간의 일부만 끊겼다. */
+.uptime-cell--partial {
   background: var(--amber-500);
 }
 
 .uptime-cell--down {
   background: var(--zinc-300);
+}
+
+/* 설치 전 / 기기 없음: 채우지 않고 테두리만 둔다 (끊김과 다르다). */
+.uptime-cell--none {
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--zinc-300);
+}
+
+/* 시험 모드에서 생긴 끊김: 색 위에 빗금을 얹는다. */
+.uptime-cell--test {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(255 255 255 / 75%) 0 2px,
+    transparent 2px 5px
+  );
 }

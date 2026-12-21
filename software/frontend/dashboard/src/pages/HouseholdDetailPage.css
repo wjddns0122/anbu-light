@@ -16,8 +16,11 @@
 }
 
 .detail-meta {
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
   color: var(--muted-foreground);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -64,6 +67,14 @@
   width: 100%;
 }
 
+/* 알림 처리 단추처럼 작은 자리에 쓰는 크기 */
+.detail-button--small {
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
 .detail-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
@@ -71,6 +82,43 @@
 
 .detail-back-link {
   text-decoration: underline;
+}
+
+/* 보호자 연락처 ("보호자에게 전화"를 눌렀을 때) */
+.detail-contacts {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+.detail-contacts ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.detail-contacts li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.detail-contacts strong {
+  font-weight: var(--font-semibold);
+}
+
+.detail-contacts a {
+  text-decoration: underline;
+}
+
+.detail-contacts span,
+.detail-contacts p {
+  color: var(--muted-foreground);
 }
 
 /* ---------- 카드 줄 ---------- */
@@ -140,6 +188,14 @@
   color: var(--red-600);
 }
 
+/* 흉내 온도(시험 명령)로 만든 값이라는 표시 */
+.env-card-test {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--muted-foreground);
+}
+
 .env-chart {
   width: 100%;
   height: 60px;
@@ -193,26 +249,43 @@
   background-size: 100% 1px;
 }
 
-.motion-chart-bar {
+/* 한 시간 칸. 막대가 없어도 칸 전체에서 설명(툴팁)이 뜬다. */
+.motion-chart-slot {
   position: relative;
+  display: flex;
   flex: 1;
+  align-items: flex-end;
   min-width: 0;
+  height: 100%;
+}
+
+.motion-chart-bar {
+  width: 100%;
   background: var(--chart-2);
   border-radius: 4px 4px 0 0;
 }
 
 /*
- * 움직임(기록) 없는 구간의 바탕. --quiet-from 번째 칸부터 끝까지 칠한다.
+ * 구간 바탕. --from 번째 칸부터 --to 번째 칸 앞까지 칠한다.
  * 막대 사이 간격(6px)의 절반만큼 양옆으로 넓힌다.
  */
-.motion-chart-quiet {
+.motion-chart-shade {
   position: absolute;
   top: 0;
-  right: -3px;
   bottom: 0;
-  left: calc((100% + 6px) / var(--slots) * var(--quiet-from) - 3px);
-  background: var(--amber-100);
+  left: calc((100% + 6px) / var(--slots) * var(--from) - 3px);
+  width: calc((100% + 6px) / var(--slots) * (var(--to) - var(--from)));
   border-radius: 6px;
+}
+
+/* 움직임 없는 구간 */
+.motion-chart-shade--quiet {
+  background: var(--amber-100);
+}
+
+/* 기록이 없는 시간 (연결 끊김일 수 있다). 0과 다르게 회색으로 칠한다. */
+.motion-chart-shade--none {
+  background: var(--zinc-100);
 }
 
 .motion-note {
@@ -297,6 +370,86 @@
   color: var(--muted-foreground);
 }
 
+/* 열린 알림 하나 (여러 건이면 아래로 이어 놓는다) */
+.alert-block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.alert-block + .alert-block {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.alert-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.alert-block-no {
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--muted-foreground);
+}
+
+.alert-block-hint {
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-radius: 6px;
+}
+
+/* 알림 처리 단추 줄: 확인, 방문 요청, 종료 사유 + 종료 */
+.alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.alert-close {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: center;
+  min-width: 200px;
+}
+
+.alert-close-select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 8px;
+}
+
+.alert-close-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.alert-block-error {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+  border-radius: 6px;
+}
+
 .progress-saved {
   font-size: 12px;
   color: var(--green-700);
@@ -308,4 +461,52 @@
   margin: 0;
   background: var(--border);
   border: 0;
+}
+
+/* ---------- 방문 결과 (결과 입력 대기, 최근 결과) ---------- */
+
+.detail-visits {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.detail-visit {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.detail-visit + .detail-visit {
+  border-top: 1px solid var(--border);
+}
+
+.detail-visit-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.detail-visit--result strong {
+  font-weight: var(--font-semibold);
+}
+
+.detail-visit--result span {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.detail-visit-memo {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
 }

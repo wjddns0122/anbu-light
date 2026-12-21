@@ -8,8 +8,15 @@ export const TEMP_HIGH_C = 33
 
 export type TempLevel = 'low' | 'high' | 'ok'
 
-export function tempLevel(tempC: number): TempLevel {
+export function tempLevel(tempC: number | null | undefined): TempLevel {
+  if (tempC === null || tempC === undefined) return 'ok'
   if (tempC <= TEMP_LOW_C) return 'low'
   if (tempC >= TEMP_HIGH_C) return 'high'
   return 'ok'
 }
+
+/** 가구 상태에서 "연결 끊김"으로 보는 시간 (PRD 9장 D5: 마지막 수신 뒤 10분). */
+export const OFFLINE_AFTER_MINUTES = 10
+
+/** 서버가 가구 상태를 이보다 오래 다시 계산하지 않았으면 "서버 갱신 지연"을 보인다 (I3 3절). */
+export const SERVER_DELAY_MINUTES = 3
