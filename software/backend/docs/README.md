@@ -281,7 +281,11 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] `ack_alert`: 사람마다 확인 기록 하나, `state`는 `open`일 때만 바꾼다. 누가 확인하든 B4의 30분 올림이 멈춘다 (12.17 결정)
 - [x] `close_alert(reason)`: 먼저 닫은 사람 기준, 사유에 `outing` 포함. 기관 단계 `offline` 알림도 사람이 닫는다 (12.17 결정)
 - [x] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령). 서버 쪽은 PR #37(I2 응답의 `commands`)로 구현했다. 기기가 명령을 받아 알림 상태를 푸는 처리는 펌웨어(노정운) 몫이다
-- [ ] `request_visit`, `submit_visit_result`, `visit_results` (12.23)
+- [x] `request_visit`, `submit_visit_result`, `visit_results` (I3 5·6절, 12.23). 시험은 `tests/database/b7_visit_results.test.sql`
+  - `visit_results`는 알림마다 한 행이고, 그 가구의 보호자와 배정된 담당자가 읽는다 (I3 10절 2번)
+  - `request_visit`: `open`·`acknowledged`이면 `visit_requested`로 바꾸고, 보호자 단계이면 기관 단계로 올리며 시스템 `notified_agency`를 남긴다. 이미 방문 요청한 알림은 그대로 돌려주고, 닫힌 알림은 `alert_already_closed`다
+  - `submit_visit_result`: 담당자만 부른다 (`not_staff`). 열린 알림은 그 사유로 닫고, 닫힌 알림은 `close_reason`을 바꾸지 않는다. 다시 넣으면 결과를 마지막 입력으로 바꾼다
+  - `notify_guardian`은 값만 저장한다. 보호자에게 가는 "방문 결과" 푸시는 B6 발송 함수를 넓힐 때 붙인다 (B6 문서 7절). 푸시 모양(I3 9절)을 정해야 한다
 
 시험은 `tests/database/i3_member_alert_rpc.test.sql`이다. 함수는 B2 규칙대로 `public`의 invoker 함수가 `private`의 definer 함수를 부르고, definer 함수가 `private.member_household_ids()`로 호출자의 가구를 확인한다. 트리거 함수 `private.create_member_for_user`는 호출자 확인이 없는 B2 규칙의 예외다 (앱이 부를 수 없다). 시험 자료는 트리거가 만든 `members` 행의 역할만 바꾼다 (`on conflict do update`).
 - [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)
