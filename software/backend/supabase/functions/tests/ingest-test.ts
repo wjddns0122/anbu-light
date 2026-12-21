@@ -18,16 +18,18 @@ type Call =
 // 기록 열쇠를 기억해 다시 온 기록은 넣지 않는다 (records의 on conflict do nothing과 같다).
 function fakeDeps(opts: { response?: DeviceResponse; responseError?: boolean; tokenHash?: string | null } = {}) {
   const calls: Call[] = [];
+  const rows: RecordRow[] = [];
   const stored = new Set<string>();
   const deps: IngestDeps = {
     async loadTokenHash(deviceId) {
       calls.push(["loadTokenHash", deviceId]);
       return opts.tokenHash === undefined ? await sha256(TOKEN) : opts.tokenHash;
     },
-    saveRecords(rows: RecordRow[]) {
-      calls.push(["saveRecords", rows.map((r) => r.seq)]);
+    saveRecords(given: RecordRow[]) {
+      calls.push(["saveRecords", given.map((r) => r.seq)]);
+      rows.push(...given);
       let saved = 0;
-      for (const r of rows) {
+      for (const r of given) {
         const key = `${r.device_id}/${r.boot_id}/${r.seq}`;
         if (!stored.has(key)) {
           stored.add(key);
@@ -46,7 +48,7 @@ function fakeDeps(opts: { response?: DeviceResponse; responseError?: boolean; to
       return Promise.resolve(opts.response ?? { alerts: [], commands: [] });
     },
   };
-  return { deps, calls };
+  return { deps, calls, rows };
 }
 
 const post = (body: unknown, token = TOKEN) =>
@@ -182,5 +184,15 @@ Deno.test("인증·형식 오류는 기존 응답 그대로이고 기록을 넣�
     const res = await handle(req, given ?? deps);
     assertEquals(res.status, status);
     assertEquals(calls.filter((c) => c[0] !== "loadTokenHash"), []);
+  }
+});
+
+Deno.test("묶음의 dropped를 새로 넣는 기록마다 저장하고, 0 이상의 정수가 아니면 null로 둔다", async () => {
+  const cases: [unknown, number | null][] = [[3, 3], [0, 0], [undefined, null], [-1, null], [1.5, null], ["3", null]];
+  for (const [dropped, stored] of cases) {
+    const { deps, rows } = fakeDeps();
+    const res = await handle(post({ ...batch([MOTION_9, EMERGENCY_10]), dropped }), deps);
+    assertEquals(res.status, 200);
+    assertEquals(rows.map((r) => r.dropped), [stored, stored]);
   }
 });
