@@ -175,7 +175,7 @@ flowchart LR
 | 약속 | 내용 | 상태 | 바꾸려면 |
 |---|---|---|---|
 | **I1** 기기 → 서버 | [openapi.yaml](../hardware/share_ai/openapi.yaml), 원본 기록 `records[]` | **확정·동작** | 하드웨어 + 백엔드 합의 |
-| **I2** 서버 → 기기 응답 | 알림 생성 성공 여부, 알림 종료 명령, 가족 음성 버전·내려받기 주소 | 12.10까지 정함 | 하드웨어 + 백엔드 |
+| **I2** 서버 → 기기 응답 | 알림 생성 성공 여부, 알림 종료 명령, 가족 음성 버전·내려받기 주소 | **제안대로 진행** (12.17, 기한까지 하드웨어 응답 없음). 서버 반영, 펌웨어 대기 | 하드웨어 + 백엔드 |
 | **I3** 서버 ↔ 앱·대시보드 | 표·뷰 + RLS를 `supabase_flutter`·`supabase-js`로 조회, 상태 변경은 DB 함수(RPC) | 12.10까지 정함 | 백엔드 + 프론트 |
 
 **공통 용어 (앱·대시보드·서버·기기에서 같은 이름을 쓴다)**
@@ -188,14 +188,18 @@ flowchart LR
 | `checking` | 기기가 본인 확인 중 | 4 |
 | `normal` | 정상 (최근 수신 있음) | 5 |
 
-I2 응답 안 (백엔드가 확정):
+I2 응답 (제안대로 진행, 2026.12.17. 규칙은 [I2 응답 제안](../software/backend/docs/I2_응답_제안.md), 모양은 [openapi.yaml](../hardware/share_ai/openapi.yaml)):
 
 ```json
 { "saved": 3, "duplicated": 0, "rejected": 0,
-  "alerts": [{ "seq": 41, "alert_id": "a-123", "notified": true }],
-  "commands": [{ "type": "alert_closed", "alert_id": "a-123" }],
-  "voice": { "version": 2, "url": "https://...(만료 있는 주소)" } }
+  "alerts": [{ "seq": 41, "alert_id": "8b3e0c2a-…", "notified": true }],
+  "commands": [{ "type": "alert_closed", "boot_id": 7, "seq": 41 }],
+  "voice": null }
 ```
+
+- `notified`: 서버가 알림을 만들었고 그 가구에 보호자가 1명 이상 있으면 `true` (푸시 성공은 넣지 않음).
+- `alert_closed`: 기기는 알림 ID를 모르므로 `alert_id` 대신 기록의 `boot_id`·`seq`를 담는다. 보호자·담당자가 알림을 닫으면 기기의 비상 상태가 풀린다.
+- `voice`: B8 전까지 `null`. 그 뒤 `{ "version": 2, "url": "…(만료 있는 주소)" }`를 기기가 보낸 `voice_version`보다 새 버전이 있을 때만 준다.
 
 ## 9. 결정 사항 (팀장, 2026-12-01)
 
