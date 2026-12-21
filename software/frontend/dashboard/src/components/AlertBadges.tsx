@@ -18,12 +18,21 @@ export function AlertKindBadge({ kind }: { kind: AlertKind }) {
   )
 }
 
+type AlertStateBadgeProps = {
+  state: AlertState
+  /**
+   * 배지에 쓸 이름. `acknowledged`는 누가 확인했는지에 따라 달라서(보호자 확인 · 담당자 확인)
+   * `alertStateLabel(alert)`의 값을 넘긴다. 없으면 상태의 기본 이름.
+   */
+  label?: string
+}
+
 /** 알림 처리 상태 배지 (진행 중, 보호자 확인, 방문 요청, 종료). 테두리만 있는 모양. */
-export function AlertStateBadge({ state }: { state: AlertState }) {
+export function AlertStateBadge({ state, label }: AlertStateBadgeProps) {
   return (
     <span className={`alert-state-badge alert-state-badge--${state}`}>
       <Icon name={ALERT_STATE_ICON[state]} size={12} />
-      {ALERT_STATE_LABEL[state]}
+      {label ?? ALERT_STATE_LABEL[state]}
     </span>
   )
 }

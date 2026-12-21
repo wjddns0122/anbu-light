@@ -66,6 +66,13 @@
   border-radius: 1px 1px 0 0;
 }
 
+/* 기록이 없는 시간: 0(빈 칸)과 다르게 회색 점으로 둔다. */
+.hour-bar--none {
+  height: 2px;
+  background: var(--zinc-300);
+  border-radius: 1px;
+}
+
 /* recharts가 차트에 넣는 초점 테두리를 지운다 (차트는 장식·그림으로만 쓴다). */
 .recharts-wrapper,
 .recharts-surface,

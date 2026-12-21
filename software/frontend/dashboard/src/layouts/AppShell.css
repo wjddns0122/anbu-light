@@ -127,6 +127,54 @@
   font-weight: var(--font-medium);
 }
 
+.sidebar-user-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-user-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-logout {
+  display: flex;
+  padding: 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+
+.sidebar-logout:hover {
+  color: var(--foreground);
+  background: var(--sidebar-accent);
+}
+
+/* ---------- 로그인 확인 중, 예시 자료 안내 ---------- */
+
+.auth-checking {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+.mock-banner {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 24px;
+  font-size: 12px;
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-bottom: 1px solid var(--amber-200);
+}
+
 /* ---------- 본문 ---------- */
 
 .app-main {
@@ -176,6 +224,11 @@
   font-size: 12px;
   color: var(--muted-foreground);
   white-space: nowrap;
+}
+
+.refresh-note-warning {
+  font-weight: var(--font-medium);
+  color: var(--amber-800);
 }
 
 .page-content {

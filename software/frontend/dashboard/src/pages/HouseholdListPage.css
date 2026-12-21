@@ -47,7 +47,20 @@
 /* ---------- 가구 표 ---------- */
 
 .household-table {
-  --columns: 130px 190px 120px minmax(300px, 1fr) 90px 70px 110px 20px;
+  --columns: 130px minmax(190px, 1fr) 120px 240px 100px 70px 110px 20px;
+}
+
+.household-empty {
+  padding: 24px 0;
+  font-size: 14px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+/* 흉내 온도(시험 명령)로 만든 값이라는 표시 */
+.env-simulated {
+  font-size: 11px;
+  color: var(--muted-foreground);
 }
 
 .household-name {
@@ -58,6 +71,11 @@
 
 .household-alias {
   font-weight: var(--font-semibold);
+}
+
+/* 표 한 줄은 높이가 정해져 있어 표시를 한 줄로 둔다. */
+.household-name .note-tags {
+  flex-wrap: nowrap;
 }
 
 .household-device {

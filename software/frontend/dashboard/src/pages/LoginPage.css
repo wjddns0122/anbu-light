@@ -280,16 +280,62 @@
   background: var(--zinc-700);
 }
 
-.login-back {
-  align-self: center;
-  padding: 0;
+.login-submit:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.login-links {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
   margin-top: 12px;
+}
+
+/* 로그인하지 못한 까닭, 예시 화면 안내 */
+.login-error,
+.login-mock {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  margin-top: 16px;
+  font-size: 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.login-error .icon,
+.login-mock .icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.login-error {
+  color: var(--red-700);
+  background: var(--red-50);
+  border-color: var(--red-200);
+}
+
+.login-mock {
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-color: var(--amber-200);
+}
+
+.login-back {
+  padding: 0;
   font-size: 13px;
   color: var(--muted-foreground);
   text-decoration: underline;
   cursor: pointer;
   background: transparent;
   border: 0;
+}
+
+.login-back:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .login-divider {
