@@ -4,7 +4,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(25);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 S, 기기 i2-dev-a / 가구 C: 담당자 S만, 기기 i2-dev-c / 가구에 등록되지 않은 기기 i2-dev-none
@@ -69,9 +69,9 @@ as $$ select jsonb_build_object('seq', seq, 'alert_id', alert_id, 'notified', no
 
 -- 1. 권한
 select ok(
-  has_function_privilege('service_role', 'public.ingest_response(text, bigint, bigint[])', 'EXECUTE')
-    and not has_function_privilege('authenticated', 'public.ingest_response(text, bigint, bigint[])', 'EXECUTE')
-    and not has_function_privilege('anon', 'public.ingest_response(text, bigint, bigint[])', 'EXECUTE'),
+  has_function_privilege('service_role', 'public.ingest_response(text, bigint, bigint[], integer)', 'EXECUTE')
+    and not has_function_privilege('authenticated', 'public.ingest_response(text, bigint, bigint[], integer)', 'EXECUTE')
+    and not has_function_privilege('anon', 'public.ingest_response(text, bigint, bigint[], integer)', 'EXECUTE'),
   'ingest_response는 service_role만 실행한다'
 );
 
@@ -86,7 +86,8 @@ select is(
   public.ingest_response('i2-dev-a', 1, array[9, 10]::bigint[]),
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(10, pg_temp.i2_alert('i2-dev-a', 1, 10), true)),
-    'commands', '[]'::jsonb
+    'commands', '[]'::jsonb,
+    'voice', 'null'::jsonb
   ),
   '새 비상 기록: 그 기록의 알림 ID와 notified true를 주고, 열린 알림이라 명령은 없다'
 );
@@ -98,7 +99,8 @@ select is(
   public.ingest_response('i2-dev-a', 1, array[11, 12]::bigint[]),
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(12, pg_temp.i2_alert('i2-dev-a', 1, 10), true)),
-    'commands', '[]'::jsonb
+    'commands', '[]'::jsonb,
+    'voice', 'null'::jsonb
   ),
   '비상 합치기: 다시 누른 비상은 합쳐진 알림(10)의 ID와 notified true를 받는다'
 );
@@ -111,7 +113,8 @@ select is(
   public.ingest_response('i2-dev-a', 1, array[9, 10]::bigint[]),
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(10, pg_temp.i2_alert('i2-dev-a', 1, 10), true)),
-    'commands', '[]'::jsonb
+    'commands', '[]'::jsonb,
+    'voice', 'null'::jsonb
   ),
   '같은 묶음을 다시 보내면 같은 alert_id를 다시 준다'
 );
@@ -126,7 +129,8 @@ select is(
   public.ingest_response('i2-dev-a', 1, '{}'::bigint[]),
   jsonb_build_object(
     'alerts', '[]'::jsonb,
-    'commands', jsonb_build_array(jsonb_build_object('type', 'alert_closed', 'boot_id', 1, 'seq', 12))
+    'commands', jsonb_build_array(jsonb_build_object('type', 'alert_closed', 'boot_id', 1, 'seq', 12)),
+    'voice', 'null'::jsonb
   ),
   '알림이 닫히면 지금 부팅의 가장 나중 비상 기록(12)의 seq로 alert_closed 명령을 준다 (빈 묶음에도)'
 );
@@ -134,7 +138,7 @@ select is(
 select pg_temp.i2_record('i2-dev-a', 2, 1, 'env');
 select is(
   public.ingest_response('i2-dev-a', 2, array[1]::bigint[]),
-  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb),
+  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb, 'voice', 'null'::jsonb),
   '부팅이 다르면 이전 부팅의 닫힌 알림으로 명령을 주지 않는다'
 );
 
@@ -144,7 +148,8 @@ select is(
   public.ingest_response('i2-dev-a', 1, array[15]::bigint[]),
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(15, pg_temp.i2_alert('i2-dev-a', 1, 15), true)),
-    'commands', '[]'::jsonb
+    'commands', '[]'::jsonb,
+    'voice', 'null'::jsonb
   ),
   '닫힌 알림 뒤에 다시 누르면 새 알림 ID를 주고 명령은 멈춘다'
 );
@@ -162,7 +167,7 @@ select is(
 select pg_temp.i2_record('i2-dev-a', 1, 16, 'alert_closed');
 select is(
   public.ingest_response('i2-dev-a', 1, array[16]::bigint[]),
-  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb),
+  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb, 'voice', 'null'::jsonb),
   '기기의 alert_closed 기록이 가장 나중 기록이면 명령을 주지 않는다'
 );
 
@@ -175,7 +180,8 @@ select is(
   public.ingest_response('i2-dev-a', 1, array[20]::bigint[]),
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(20, pg_temp.i2_alert('i2-dev-a', 1, 20), true)),
-    'commands', jsonb_build_array(jsonb_build_object('type', 'alert_closed', 'boot_id', 1, 'seq', 20))
+    'commands', jsonb_build_array(jsonb_build_object('type', 'alert_closed', 'boot_id', 1, 'seq', 20)),
+    'voice', 'null'::jsonb
   ),
   '닫힌 무응답 알림: 응답에 그 알림과 alert_closed 명령(20)이 함께 온다'
 );
@@ -196,7 +202,8 @@ select is(
   public.ingest_response('i2-dev-a', 3, array[1]::bigint[]),
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(1, pg_temp.i2_alert('i2-dev-a', 3, 1), true)),
-    'commands', '[]'::jsonb
+    'commands', '[]'::jsonb,
+    'voice', 'null'::jsonb
   ),
   '온도 알림: alert_id와 notified를 주고, 닫혀도 명령은 주지 않는다'
 );
@@ -209,7 +216,8 @@ select is(
   public.ingest_response('i2-dev-none', 1, array[1, 2]::bigint[]),
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(1, null, false), pg_temp.i2_item(2, null, false)),
-    'commands', '[]'::jsonb
+    'commands', '[]'::jsonb,
+    'voice', 'null'::jsonb
   ),
   '가구에 등록되지 않은 기기: alert_id null, notified false, 명령 없음'
 );
@@ -223,7 +231,8 @@ select is(
       pg_temp.i2_item(1, pg_temp.i2_alert('i2-dev-c', 1, 1), false),
       pg_temp.i2_item(2, pg_temp.i2_alert('i2-dev-c', 1, 1), false)
     ),
-    'commands', '[]'::jsonb
+    'commands', '[]'::jsonb,
+    'voice', 'null'::jsonb
   ),
   '보호자가 없는 가구(담당자만): 알림은 있지만 notified false (합쳐진 비상도 같다)'
 );
@@ -233,6 +242,57 @@ select is(
   public.ingest_response('i2-dev-a', 1, array[1, 2]::bigint[]) -> 'alerts',
   '[]'::jsonb,
   '다른 기기의 같은 seq는 alerts에 들어가지 않는다'
+);
+
+
+
+-- 6. 가족 음성 (B8, I2 5절). 기기가 보낸 voice_version보다 그 가구에 큰 버전이 있을 때만 가장 큰 버전을 준다.
+-- 가구 A에 버전 1·2를 둔다. 가구 C에는 음성이 없다. 경로는 add_voice_message가 확인하므로 여기서는 행만 넣는다.
+reset role;
+insert into public.voice_messages (household_id, version, storage_path, recorded_by, duration_ms) values
+  ('10000000-0000-0000-0000-0000000012aa', 1, '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a1.wav', '00000000-0000-0000-0000-0000000012a1', 5000),
+  ('10000000-0000-0000-0000-0000000012aa', 2, '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a2.wav', '00000000-0000-0000-0000-0000000012a1', 8000);
+set local role service_role;
+
+select is(
+  public.ingest_response('i2-dev-a', 1, '{}'::bigint[]) -> 'voice',
+  'null'::jsonb,
+  'voice_version을 보내지 않으면(지금 펌웨어) 새 음성이 있어도 voice는 null'
+);
+select is(
+  public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 0) -> 'voice',
+  jsonb_build_object('version', 2, 'path', '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a2.wav'),
+  '버전 0(펌웨어 내장 음성): 가장 큰 버전 2와 그 경로를 준다'
+);
+select is(
+  public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 1) -> 'voice',
+  jsonb_build_object('version', 2, 'path', '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a2.wav'),
+  '버전 1을 가진 기기: 버전 2를 준다 (중간 버전을 건너뛰고 가장 큰 버전)'
+);
+select is(
+  public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 2) -> 'voice',
+  'null'::jsonb,
+  '버전이 같으면 null'
+);
+select is(
+  public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 3) -> 'voice',
+  'null'::jsonb,
+  '기기 버전이 더 크면 null'
+);
+select is(
+  public.ingest_response('i2-dev-c', 1, '{}'::bigint[], 0) -> 'voice',
+  'null'::jsonb,
+  '음성이 없는 가구의 기기는 null (다른 가구 A의 음성을 주지 않는다)'
+);
+select is(
+  public.ingest_response('i2-dev-none', 1, '{}'::bigint[], 0) -> 'voice',
+  'null'::jsonb,
+  '가구에 등록되지 않은 기기는 null'
+);
+select is(
+  public.ingest_response('i2-dev-a', 1, array[9, 10]::bigint[], 0) - 'voice',
+  public.ingest_response('i2-dev-a', 1, array[9, 10]::bigint[]) - 'voice',
+  'voice_version은 alerts·commands에 영향을 주지 않는다'
 );
 
 reset role;
