@@ -5,6 +5,7 @@ info:
   description: >
     ESP32 기기가 원본 기록을 보내는 API. 설명은 README.md.
     성공은 정확히 200. 중복 제거 열쇠는 (device_id, boot_id, seq).
+    목록에 없는 응답 코드는 429·408과 그 밖의 5xx는 500처럼, 403은 401처럼, 그 밖의 4xx는 400처럼 다룬다.
 servers:
   - url: http://127.0.0.1:8787
     description: 로컬 참고 수신기
@@ -32,9 +33,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IngestResponse"
-        "400": { description: 형식 오류. 기기는 같은 묶음을 다시 보낸다. }
-        "401": { description: 토큰 오류 }
-        "413": { description: 본문이 비었거나 64KB 초과 }
+        "400":
+          description: >
+            형식 오류 (JSON 아님, device_id·boot_id 형식, records가 배열이 아니거나 60개 초과).
+            다시 보내도 같은 결과이므로 기기는 그 묶음의 기록을 버리고 dropped에 더한 뒤 다음 묶음으로 넘어간다
+            (software/backend/docs/I2_응답_제안.md 8절 8번)
+        "401":
+          description: >
+            토큰 오류 (토큰 없음, 없는 기기, 틀린 토큰을 구별하지 않음). 사람이 고칠 설정 오류다.
+            기기는 대기열을 그대로 두고 5분마다 다시 확인하며 고장을 표시한다
+        "404": { description: POST가 아님. 401과 같이 다룬다 }
+        "413": { description: 본문이 비었거나 64KB 초과. 400과 같이 다룬다 }
+        "500":
+          description: >
+            DB 오류. 기록은 이미 들어갔을 수 있으나 다시 보내면 중복으로 빠진다.
+            기기는 같은 묶음을 다시 보낸다. 간격은 10초에서 시작해 실패할 때마다 두 배, 최대 1분.
+            시간 초과·연결 실패도 같다
 components:
   securitySchemes:
     deviceToken:
@@ -107,7 +121,12 @@ components:
         boot_id: { type: integer, minimum: 0, maximum: 2147483647 }
         fw: { type: string }
         test_mode: { type: boolean }
-        dropped: { type: integer, minimum: 0 }
+        dropped:
+          type: integer
+          minimum: 0
+          description: >
+            이번 부팅에서 기기가 버린 기록의 누적 수. 대기열이 넘쳐 버린 것과
+            400·413 응답으로 버린 것을 함께 센다
         records:
           type: array
           minItems: 1
