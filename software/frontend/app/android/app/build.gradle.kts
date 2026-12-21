@@ -4,14 +4,23 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// FCM 푸시(F5)의 Firebase 설정. 저장소에 올리지 않으므로(.gitignore) 있을 때만 쓴다.
+// 없으면 앱은 푸시 없이 뜬다 (배포용 빌드는 시작하지 않는다, lib/main.dart).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "kr.anbulight.anbu_guardian"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23이 37 이상을 요구한다 (Flutter 기본값이 더 높으면 그것)
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications가 요구한다
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -46,4 +55,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

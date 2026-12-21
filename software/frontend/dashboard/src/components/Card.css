@@ -1,0 +1,63 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* Figma에서 테두리가 크기에 더해지므로 여백은 디자인 값 그대로 쓴다. */
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-header-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: var(--font-semibold);
+}
+
+.card-description {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.legend-item--wide {
+  width: 100%;
+}
+
+.legend-swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend-label {
+  color: var(--muted-foreground);
+}
+
+.legend-value {
+  margin-left: auto;
+  font-weight: var(--font-medium);
+  color: var(--foreground);
+}

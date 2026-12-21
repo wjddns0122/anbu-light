@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,10 @@ import 'app.dart';
 import 'core/config/supabase_config.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/auth/presentation/auth_providers.dart';
+import 'features/push/data/fcm_push_messaging.dart';
+import 'features/push/data/supabase_push_token_registry.dart';
+import 'features/push/domain/push_service.dart';
+import 'features/push/presentation/push_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,6 +29,8 @@ Future<void> main() async {
     );
   }
 
+  final push = await _startPush();
+
   runApp(
     ProviderScope(
       overrides: [
@@ -32,8 +39,33 @@ Future<void> main() async {
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),
           ),
+        if (SupabaseConfig.isSet)
+          pushTokenRegistryProvider.overrideWithValue(
+            SupabasePushTokenRegistry(Supabase.instance.client),
+          ),
+        // Firebase 설정이 없으면(개발용) 푸시 없이 띄운다.
+        if (push != null) pushMessagingProvider.overrideWithValue(push),
       ],
       child: const AnbuGuardianApp(),
     ),
   );
+}
+
+/// 푸시(F5). Firebase 설정은 빌드할 때 `android/app/google-services.json`으로 들어간다
+/// (README "Firebase 푸시"). 그 파일 없이 빌드했거나 Chrome이면 null.
+Future<PushMessaging?> _startPush() async {
+  if (kIsWeb) return null;
+  try {
+    await Firebase.initializeApp();
+  } catch (e) {
+    // 배포용 빌드가 푸시 없이 나가지 않게 한다.
+    if (kReleaseMode) {
+      throw StateError(
+        'google-services.json 없이 배포용으로 빌드했어요. README의 "Firebase 푸시"를 보세요. ($e)',
+      );
+    }
+    debugPrint('Firebase 설정 없음: 푸시 없이 띄움');
+    return null;
+  }
+  return FcmPushMessaging.start();
 }

@@ -46,6 +46,8 @@ DEVICE_TOKEN=local-test-token python3 hardware/share_ai/send_sample.py http://12
 
 `local-test-token`은 로컬 시험용 값이다. `seed.sql`이 이 값의 해시를 시험 기기 `sample-000`으로 넣는다. 실제 기기 토큰은 이 방식으로 넣지 않는다.
 
+`seed.sql`은 로컬 화면 확인용 지어낸 자료(가구 5개: 정상, 비상, 확인 중 끊김, 시험 모드 확인 중, 기기 없음)도 넣는다 (2026.12.17 결정). 로그인은 `guardian1@example.com`·`guardian2@example.com`·`staff1@example.com`으로 하고, 이메일 코드는 로컬 Mailpit(`http://127.0.0.1:54324`)에서 본다. 시각은 seed를 넣은 순간 기준이라 예약 작업이 돌면 상태가 바뀐다. 처음 모양이 필요하면 `supabase db reset`을 다시 한다.
+
 ### Homebrew·Docker Desktop을 쓸 수 없을 때 (Intel Mac)
 
 Homebrew 공식 설치 스크립트는 Intel Mac에서 `Homebrew on macOS is only supported on Apple Silicon processors!`를 내고 멈춘다 (12.03 확인). 관리자 권한이 없으면 Docker Desktop도 설치할 수 없다. 이때는 각 배포처의 공식 파일을 받아 `~/.local`에 설치한다. 관리자 권한은 필요 없다. 받은 파일은 배포처가 함께 올린 체크섬으로 확인하고, 체크섬이 `OK`일 때만 설치한다. 아래 버전은 2026-12-03 macOS 13 Intel Mac에서 확인했다.
@@ -108,13 +110,17 @@ software/backend/
 ├── docs/README.md          이 문서 (기능 목록)
 └── supabase/
     ├── config.jsonc        로컬 스택 설정. ingest는 JWT 검사를 끄고 기기 토큰으로 인증
-    ├── functions/ingest/   수신 함수
+    ├── functions/ingest/   수신 함수. ingest.ts가 처리, index.ts가 연결
+    ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
+    ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
-    └── seed.sql            로컬 시험 기기
+    └── seed.sql            로컬 시험 기기와 화면 확인용 지어낸 자료
 ```
 
-`functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`의 복사본이다. 클라우드에 올라가 있는 것은 `hardware/cloud/` 쪽이므로, 한쪽을 고치면 다른 쪽도 맞춘다. 정식으로 옮길 때는 하드웨어 담당에게 알린다.
+`functions/ingest/index.ts`와 첫 마이그레이션은 `hardware/cloud/`에서 복사해 왔다. I2 응답(2026.12.17)부터는 `software/backend` 쪽만 고친다. `hardware/cloud/`의 사본은 옛 응답(`saved`·`duplicated`·`rejected`) 그대로이고, `main`에 병합되면 CI의 클라우드 반영(`backend.yml`의 함수 배포)으로 `software/backend`의 수신 함수가 배포 기준이 된다.
+
+클라우드 데이터베이스는 손으로 바꾸지 않고, `main`에 병합된 마이그레이션만 CI가 반영한다 (12.16 결정). 준비와 이력 맞추기는 [클라우드 반영](클라우드_반영.md)에 있다.
 
 ## 기능 목록
 
@@ -138,7 +144,7 @@ software/backend/
 | 토큰 없음, 틀린 토큰, 없는 기기 | 401 |
 | 본문 없음, 64KB 초과 | 413 |
 | JSON 오류, `device_id`·`boot_id` 형식 오류, `records`가 배열이 아니거나 60개 초과 | 400 |
-| DB 오류 | 500 |
+| DB 오류, 기록을 넣은 뒤 I2 응답 계산 실패 (기기가 다시 보내면 중복으로 빠진다) | 500 |
 
 ### B1 DB 스키마
 
@@ -147,7 +153,7 @@ software/backend/
 - [x] `devices`에 가구를 연결한다. 배정 전에도 기기 수신이 가능하다
 - [x] `alerts`, `alert_actions`: 알림 상태와 처리 기록. 종료 상태에는 시각과 사유가 필요하며, 사유는 AI 라벨로 쓴다
 - [x] `voice_messages`: 가족 음성 파일 경로와 가구별 버전
-- [ ] `push_tokens`: 푸시 방식이 정해진 뒤 (PRD D11)
+- [x] `push_tokens`: 보호자 앱의 FCM 등록 토큰 (B6)
 
 ### B2 접근 제어 (RLS)
 
@@ -155,15 +161,15 @@ software/backend/
 
 - [x] 보호자는 자기 가구만 본다
 - [x] 담당자는 배정된 가구만 본다 (여러 가구 배정 포함)
-- [x] 가구에 연결되지 않은 사용자는 자기 `members` 행만 본다. `members` 행이 없는 Auth 사용자와 로그인하지 않은 사용자(`anon`)는 아무것도 읽지 못한다
+- [x] 가구에 연결되지 않은 사용자는 자기 `members` 행만 본다. `members` 행이 없는 Auth 사용자(로그인하면 트리거가 행을 만들므로, 운영자가 행을 지운 경우)와 로그인하지 않은 사용자(`anon`)는 아무것도 읽지 못한다
 - [x] 앱 사용자는 표를 직접 추가·수정·삭제하지 못한다
 - [x] 기기 토큰 해시(`token_hash`)와 원본 기록(`records`, `rejected_records`와 그 번호 시퀀스)은 앱에 열지 않는다
-- [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`member_id`가 빈 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
+- [x] 다른 가구 데이터가 보이지 않는지 pgTAP으로 시험한다. 표별 권한, 시스템 처리 이력(`actor = 'system'`인 행), 수신 함수(`service_role`)의 쓰기도 함께 확인한다
 - [x] 권한 시험이 B3 이후에 만들 표·뷰·시퀀스·함수의 형태를 확인한다. `public`의 뷰는 `security_invoker`와 읽는 관계, `public`의 구체화 뷰·외부 표는 `authenticated`의 읽기 권한, `private`의 표·뷰·시퀀스는 `anon`·`authenticated` 권한을 본다. `public` 함수는 실행 권한과 `security definer` 여부, `private` 함수는 PUBLIC 실행 권한, `public`·`private` 함수는 설정(`search_path`만 빈 값)을 보고, 그 밖의 schema에는 앱 객체가 없는지 본다. 규칙마다 위반 객체를 만들어 검사가 잡는지도 시험 안에서 확인한다
 
 앱에서 `devices`를 읽을 때는 `select=device_id,household_id`처럼 열 이름을 적는다. `token_hash` 열을 막아 두었기 때문에 `select=*`는 거부된다.
 
-정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록을 화면에 보여 줄 방식은 A1·B7에서 정한다.
+정책은 `private.member_household_ids()` 하나로 사용자가 연결된 가구를 찾는다. 이 함수는 API에 노출되지 않는 `private` schema에 있다. 원본 기록은 앱에 열지 않는다. 화면에는 A1 집계 표 `hourly_activity`와 배정 이력 `device_assignments`(열 권한으로 `household_id`·`valid_from`·`valid_to`만)를 같은 정책 모양으로 보여 준다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 7절). 지금 상태의 마지막 움직임 시각과 마지막 수신 시각은 이 표가 아니라 B5의 `device_status`가 맡는다 (I3 제안 4절, A1 설계 12절 9번).
 
 Supabase는 `public` schema에 새로 만든 표·뷰·시퀀스·함수를 `anon`·`authenticated`에 기본으로 연다. 새로 만들 때는 B0·B1처럼 권한을 먼저 회수하고, identity 열이 있으면 시퀀스 권한도 회수한다. B0에서 빠졌던 `rejected_records_id_seq`는 B2에서 닫았다. 표와 뷰는 `tests/database/b2_rls.test.sql`의 권한 시험 대상(`b2_tables`)에도 넣는다. 넣지 않으면 시험이 실패한다.
 
@@ -180,10 +186,10 @@ B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다
 | `public`의 뷰 | `create view … with (security_invoker = on)`으로 만들고 `public`의 표·뷰만 읽는다 | 이 옵션이 없거나 꺼져 있으면 뷰 소유자(`postgres`) 권한으로 실행되어 RLS를 건너뛴다. `public` 밖에는 RLS 없이 `anon`·`authenticated`가 읽을 수 있는 관계(`realtime.subscription` 등)가 있다 |
 | `public`의 구체화 뷰, 외부 표 | `authenticated`에 열지 않는다 | RLS를 켤 수 없다. 화면에 필요하면 원래 표를 읽는 `security_invoker` 뷰나 함수로 보여 준다. 닫은 구체화 뷰를 뷰로 감싸면 권한 오류가 난다 |
 | `private`의 표·뷰·시퀀스 | 되도록 두지 않고, 두더라도 `anon`·`authenticated`에 아무 권한도 주지 않는다. 읽기는 `private`의 `security definer` 함수만 한다 | `public`의 `security_invoker` 뷰나 함수로 감싸면 RLS를 건너뛴다. 권한 오류의 HINT가 `GRANT SELECT … TO authenticated`를 권해도 따르지 않는다 |
-| `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
+| `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다. 서버(수신 함수 등)만 부르는 함수는 `service_role`에만 `grant execute`하고 `b2_service_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
 | 높은 권한이 필요한 처리 | `private`에 `security definer` 함수로 만들고, 안에서 `private.member_household_ids()`로 호출자의 가구인지 확인한다. `revoke all on function … from public` 뒤 `authenticated`에만 `grant execute`하고, 앱은 `public`의 invoker 함수를 거쳐 부른다 | RLS를 건너뛰는 코드를 API 밖에 두고 호출자 확인을 함수 안에서 한다. PostgreSQL은 새 함수를 PUBLIC에 기본으로 연다 |
 | `public`·`private`의 모든 함수와 프로시저 | `set search_path = ''`만 붙이고 이름은 schema까지 적는다. `set role` 같은 다른 설정은 붙이지 않는다 (집계 함수는 제외) | 호출자가 바꾼 `search_path`로 다른 객체를 실행시키지 못하게 하고, 설정으로 역할을 바꿔 권한을 넘지 못하게 한다. 설정을 붙인 프로시저는 `COMMIT`·`ROLLBACK`을 쓸 수 없으므로(함수도 쓸 수 없다), 중간 `COMMIT` 없이 한 번의 호출 안에서 끝나게 만든다 |
-| `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다 | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
+| `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다. 예외: `pg_cron`은 확장 정의가 schema를 `pg_catalog`로 고정하므로(`relocatable = false`) `with schema pg_catalog`로 설치한다. 확장이 만드는 `cron` schema에 `anon`·`authenticated`의 USAGE가 없는지 시험 1절에서 확인한다 (A1) | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
 
 Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되면 그 기능의 PR에서 권한 시험을 넓힌다.
 
@@ -201,48 +207,96 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 - [x] 늦게 도착한 비상도 알림을 만든다. 발생 시각(`occurred_at`, 기기의 `t_ms`)과 받은 시각(`created_at`)을 함께 저장한다
 - [x] `test_mode` 기기의 알림에는 시험 표시를 붙인다
 - [x] 다시 보낸 기록으로 알림이 두 번 생기지 않는다. 알림에 만든 기록의 열쇠(`device_id`, `boot_id`, `seq`)를 남긴다
-- [ ] I2를 하드웨어와 확정한다 (제안서 8절의 확인 항목). 확정되면 수신 함수 응답에 `alerts`·`commands`를 넣는다
+- [x] 알림의 가구는 기록이 생긴 시각(발생 시각, 없으면 받은 시각)에 기기가 배정돼 있던 가구다 (`device_assignments`, I3 5절 "알림의 가구"). 그 시각에 배정이 없으면 알림을 만들지 않는다
+- [x] 새 비상 알림에 시스템 `notified_agency` 기록을, `temp_normal`로 자동으로 닫은 알림에 시스템 `closed` 기록을 남긴다 (I3 5절)
+- [x] `alerts`에 `alert_no`(짧은 번호, 전체 순번. 번호 방식은 I3 10절 22번에서 정한다), `last_motion_at`(알림을 만들 때 그 배정 구간의 마지막 움직임), `check_started_at`(무응답 알림의 확인 시작 시각)을 채운다
+- [x] I2 응답: 수신 함수 응답에 `alerts`·`commands`·`voice`(B8 전까지 `null`)를 넣는다. 제안서 8절은 2026.12.17에 제안대로 정했다 (기한까지 하드웨어 응답 없음, 구승민 결정). 응답은 DB 함수 `public.ingest_response`(service_role 전용, 권한 시험의 `b2_service_rpc`)가 기록을 넣은 뒤의 DB 상태로 계산한다
+- [ ] 하드웨어 문서(`openapi.yaml`, `share_ai/README.md`)와 PRD 8장 반영: 하드웨어 문서 PR (하드웨어 담당 승인 대기)
 
-알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 누구에게 알리고(B6) 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `emergency_repeated`, `temp_normal`, `check_ok_late`이고 `member_id`가 비어 있다. 처리 기록 이름을 앱·대시보드(mock의 `acknowledged`, `closed` 등)와 맞추는 일은 I3에서 한다.
+알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 보호자 푸시(B6)는 단계와 상관없이 새 알림마다 보낸다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `notified_agency`, `emergency_repeated`, `temp_normal`, `closed`, `check_ok_late`이고 모두 시스템 기록(`actor = 'system'`, `member_id` 없음)이다. 이름은 I3 5절의 표를 따른다.
+
+기록의 발생 시각은 `private.record_event_at`이 정한다. `t_ms`가 [받은 시각 − 72시간, 받은 시각 + 5분] 안일 때만 쓰고 (A1 설계 4.2절), 알림의 가구와 확인 시작 시각은 발생 시각이 없으면 받은 시각으로 정한다. `alerts.occurred_at`은 지금처럼 `t_ms`가 시각 범위 안이면 그대로 넣는다. 기기의 마지막 움직임·온습도 기록은 `private.latest_device_record`가 `records (device_id, received_at)` 색인으로 찾는다. B5 기기 상태도 같은 함수를 쓴다.
 
 시험은 `tests/database/b3_alerts.test.sql`이다. 비상 합치기, `temp_normal`, `check_ok_late`의 조건(기기·부팅·가구·상태·기록 순서)과 `t_ms` 범위는 하나만 빠져도 시험이 실패하도록 미끼를 둔다.
+
+I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫힌 알림 뒤 다시 누름, 다른 부팅, 등록되지 않은 기기, 보호자가 없는 가구, 같은 묶음 다시 보냄, 온도 알림)과 `functions/tests/ingest-test.ts`(수신 함수가 응답을 I2 모양으로 전하는지)다. 함수 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/ingest-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 
 알고 있는 한계:
 
 - 비상 합치기와 `check_ok_late` 짝 찾기는 기기가 한 부팅의 기록을 `seq` 순서로 보낸다는 것(펌웨어 보장)에 기댄다.
 - 기기는 부팅하면 온도 상태를 정상에서 다시 시작한다. 부팅 뒤 온도가 정상이면 `temp_normal`이 오지 않아 이전 부팅의 온도 알림이 열린 채 남는다. 부팅 뒤 첫 판정을 기록하는 펌웨어 변경을 I2 제안서 8절에 적었다. 부팅 뒤에도 위험 온도면 온도 알림이 하나 더 생긴다.
 - 기기 큐(2,000개)가 넘치면 오래된 기록부터 버려진다. 버려진 비상·무응답 기록으로는 알림이 생기지 않는다. 사건 기록을 버리지 않는 펌웨어 변경을 I2 제안서 8절에 적었다. 수신 함수는 묶음의 `dropped`를 아직 저장하지 않는다. 기기 상태(B5·B7)에 보일지 그때 정한다.
-- 가구에 등록되지 않은 기기(B9 전)의 사건으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때 이전 가구의 열린 알림을 어떻게 할지는 B9에서 정한다.
+- 가구에 등록되지 않은 기기(B9 전)의 사건과, 배정 전에 생긴 기록으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때는 이전 가구의 열린 알림을 사람이 처리한 뒤 옮긴다 (2026.12.17 결정, I3 10절 21번). 이동 함수는 B9에서 만들고, 이전 가구에 그 기기의 열린 알림이 있으면 거절한다.
 
 ### B4·B5 예약 작업 (1분)
 
-- [ ] 보호자가 30분 동안 확인하지 않으면 기관 단계로 올린다
-- [ ] 수신이 끊기면 10분 뒤 `offline`으로 표시하고, 1시간 뒤 보호자, 6시간 뒤 기관에 알린다 (PRD D5)
+예약 작업은 Supabase Cron(`pg_cron`)으로 만든다. 확장과 실행 기록 정리 작업(`cron-delete-run-details`, 7일 보관)은 A1 마이그레이션(`20261205061200_a1_hourly_activity.sql`)이 만들었으므로 같은 것을 쓴다. 명령에는 키·토큰을 넣지 않는다 (실행 기록에 남는다, [A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8절).
+
+| 작업 | 주기 | 함수 |
+|---|---|---|
+| `b4-escalate-no-response` | 1분 | `private.escalate_no_response_alerts()` |
+| `b5-refresh-device-status` | 1분 | `private.refresh_device_status()` |
+
+- [x] B4: 보호자 단계 무응답 알림을 30분 동안 아무도 확인하지 않으면 기관 단계로 올리고 시스템 `notified_agency`를 남긴다 (PRD S2-1). 보호자든 담당자든 확인(`acknowledged`)하면 멈춘다 (2026.12.17 결정, I3 10절 17번). 온도는 올리지 않는다 (I3 10절 13번). 시험 모드 알림도 같은 경로다
+- [x] B5: 기기마다 지금 상태를 `device_status`에 계산한다 (I3 4절). 마지막 수신, 마지막 움직임, 온습도, 센서 오류(`sensor_error_at`, 2026.12.17 결정), 확인 중, 펌웨어, 시험 모드, 지금 배정 가구(`household_id`, 읽기 정책), A1 작업의 마지막 성공 시각(`activity_at`, `cron.job_run_details`에서 옮겨 적는다)
+- [x] B5: 끊긴 지 10분부터 끊긴 구간을 `device_offline_spans`에 기록한다 (2026.12.17 결정, I3 10절 24번). 대시보드 D7 연결 띠가 읽는다
+- [x] B5: 끊긴 지 1시간이면 보호자 단계, 6시간이면 기관 단계 `offline` 알림 (PRD D5). 확인 도중 끊겨도 이 규칙만 따른다 (I3 5절). `occurred_at`은 끊기기 전 마지막 수신이고, 확인 중에 끊겼으면 그 확인의 시작 시각을 `check_started_at`에 남긴다 (확인 중 끊김, 2026.12.17 결정)
+- [x] B5: 다시 연결되면 `reconnected` 기록을 남기고, 보호자 단계의 `open` 알림만 사유 `device_issue`로 닫고 시스템 `closed`를 남긴다. 기관 단계까지 간 알림과 사람이 처리 중인 알림은 사람이 닫는다 (2026.12.17 결정)
+
+예약 작업이 실패하면 화면은 "서버 갱신 지연"만 보인다 (`household_status.status_at`, I3 3절). 원인은 운영자가 `cron.job_run_details`에서 본다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8.2절). 두 작업은 따로 돌아서 한쪽이 실패해도 다른 쪽은 멈추지 않는다.
+
+시험은 `tests/database/b5_device_status.test.sql`(I3 4절 끊김 기록의 시험 기준 1~5 포함)과 `b4_escalation.test.sql`이다. 시각은 `now()` 기준으로 기록의 받은 시각을 앞으로 당겨 만든다.
+
+알고 있는 한계:
+
+- 마지막 움직임·온습도는 조건에 맞는 기록 가운데 가장 늦게 받은 기록부터 72시간 5분 안에 받은 기록만 본다. 발생 시각 범위(받은 시각 − 72시간 ~ + 5분) 밖의 기록은 쓰지 않으므로 결과는 같다.
+- 끊긴 채 기기를 옮기면 새 가구의 끊김은 배정 시작부터 센다. 그래서 새 가구의 `offline` 알림은 배정 1시간 뒤에 따로 생긴다. 옮기기 전에 이전 가구의 열린 알림은 사람이 처리한다 (I3 10절 21번).
 
 ### B6 푸시
 
-- [ ] 푸시 방식을 정한다 (PRD D11. Firebase 프로젝트를 만들지 않으므로 FCM은 쓰지 않는다)
-- [ ] 발송 함수를 만든다
+Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함). 설계, 클라우드 설정, 확인 방법은 [B6_푸시.md](B6_푸시.md)에 있다. 앱 쪽 약속은 [I3 제안](I3_조회_제안.md) 9절에 있다.
+
+- [x] 푸시 방식을 정한다: FCM HTTP v1, Edge Function `push`
+- [x] 앱이 자기 토큰을 등록·해제하는 함수 `register_push_token`, `unregister_push_token`을 만든다. 표 `push_tokens`는 앱에 열지 않는다
+- [x] 새 알림마다 트리거(`alerts_request_push`)가 pg_net으로 함수를 부른다. 주소와 호출 비밀값은 Vault에서 읽고, 없으면 부르지 않는다. 실패해도 알림 생성은 실패하지 않는다
+- [x] 그 가구의 보호자 토큰마다 보내고, 무효 토큰을 지우고, 보냈으면 `notified_guardian` 처리 기록을 남긴다
+- [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
+- [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
+
+트리거 함수 `private.request_alert_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.
+
+함수 단위 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/push-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 
 ### B7 대시보드 조회 (I3)
 
-뷰와 함수는 B2 절의 권한 규칙을 따른다.
+뷰와 함수는 B2 절의 권한 규칙을 따른다. 앱·대시보드가 읽는 표·뷰·함수의 제안은 [I3_조회_제안.md](I3_조회_제안.md)에 있다.
 
-- [ ] 가구 상태·우선순위 뷰를 만든다 (`emergency` > `alert` > `offline` > `checking` > `normal`)
-- [ ] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (비상은 처음부터 기관 단계, PRD S3·S2-1)
-- [ ] 상태 변경 함수를 만든다 (`ack_alert`, `close_alert(reason)` 등)
-- [ ] 필드 이름을 `software/frontend/mock/data.json`과 맞춘다
+- [x] I3 제안을 확정한다 (PR #28, 2026-12-17 병합. 승인 요건은 12.16 회의 합의로 갈음). 12.17 보완은 PR #36이다
+- [x] 가구 상태 뷰 `household_status`를 만든다 (I3 3절, `security_invoker`). 상태 규칙 `emergency` > `alert` > `offline` > `checking` > `normal`과 `status_rank`, 대표 알림, `agency_alert_count`, 담당자 수 `staff_count`(I3 10절 19번), 기기 열(`device_status`, `sensor_error_at` 포함)을 준다. 시험은 `tests/database/b7_household_status.test.sql`
+- [x] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (`household_status.agency_alert_count`. 비상은 처음부터 기관 단계, 무응답은 B4, 끊김은 B5)
+- [x] 로그인 뒤 `members` 행: `auth.users` 트리거(`on_auth_user_created_create_member`)가 보호자 행을 만든다 (I3 6절)
+- [x] `members.display_name`과 `update_my_profile` (30자 이내, 빈 값이면 지움)
+- [x] `member_phones`와 `update_my_phone`: 보호자 본인과 그 가구에 배정된 담당자만 읽는다 (I3 10절 1번의 (가)(나)(다))
+- [x] `alert_actions.actor`(`member`·`system`)와 `type`·`actor` 제약 (I3 5절). actor를 적지 않은 기록은 `system`이다
+- [x] `ack_alert`: 사람마다 확인 기록 하나, `state`는 `open`일 때만 바꾼다. 누가 확인하든 B4의 30분 올림이 멈춘다 (12.17 결정)
+- [x] `close_alert(reason)`: 먼저 닫은 사람 기준, 사유에 `outing` 포함. 기관 단계 `offline` 알림도 사람이 닫는다 (12.17 결정)
+- [ ] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령. I2 확정 뒤)
+- [ ] `request_visit`, `submit_visit_result`, `visit_results` (12.23)
+
+시험은 `tests/database/i3_member_alert_rpc.test.sql`이다. 함수는 B2 규칙대로 `public`의 invoker 함수가 `private`의 definer 함수를 부르고, definer 함수가 `private.member_household_ids()`로 호출자의 가구를 확인한다. 트리거 함수 `private.create_member_for_user`는 호출자 확인이 없는 B2 규칙의 예외다 (앱이 부를 수 없다). 시험 자료는 트리거가 만든 `members` 행의 역할만 바꾼다 (`on conflict do update`).
+- [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)
 
 ### B8·B9 음성과 기기 등록
 
 - [ ] B8: 가족 음성을 저장하고, 기기가 내려받을 만료 있는 주소를 준다
 - [ ] B9: QR의 기기 ID로 기기를 가구에 등록한다
+- [ ] B9: 기기 이동 함수. 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
 
 ### P1·P2
 
 - [ ] B10: 기상청 특보 연동
 - [ ] B11: 통계 (월 알림 수, 확인까지 걸린 시간, 오탐 비율)
-- [ ] B12: 원본 보관 기간과 삭제 (기간은 동의서 작성 때 확정)
+- [ ] B12: 원본 보관 기간과 삭제 (기간은 동의서 작성 때 확정. 그때까지는 지우지 않는다, 2026.12.16 결정)
 
 ### AI
 

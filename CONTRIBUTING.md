@@ -65,6 +65,7 @@ feat(backend): B2 접근 제어(RLS)와 DB 시험 추가
 |---|---|---|
 | 백엔드 DB | 로컬 Supabase를 켠 뒤 `supabase test db --workdir software/backend` (준비는 [백엔드 기능 목록](software/backend/docs/README.md)의 개발 환경) | `backend.yml` |
 | 기기 → 서버 수신 (I1) | 로컬 Supabase를 켠 뒤 `DEVICE_TOKEN=local-test-token python3 hardware/share_ai/send_sample.py http://127.0.0.1:54321/functions/v1/ingest` (같은 문서) | 없음 |
+| AI 분석 (파이썬) | 가상 환경(`software/ai/.venv`)을 켠 뒤 `python -m unittest discover -s software/ai -v` (준비는 [AI 역할 안내](software/ai/README.md)의 개발 환경) | `ai.yml` |
 | 보호자 앱 | `software/frontend/app/`에서 `flutter analyze`, `flutter test` | 담당이 추가 |
 | 기관 대시보드 | `software/frontend/dashboard/`에서 `npm ci`, `npm run lint`, `npm run build` | 담당이 추가 |
 | 펌웨어 | `arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app hardware/firmware/anbu_light` (`secrets.h`·`voice.h` 준비는 [hardware/README.md](hardware/README.md), 파티션은 [hardware/데이터_약속.md](hardware/데이터_약속.md)) | 담당이 추가 |

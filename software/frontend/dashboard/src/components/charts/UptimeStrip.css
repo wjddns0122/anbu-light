@@ -1,0 +1,22 @@
+.uptime-strip {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.uptime-cell {
+  flex: 1;
+  border-radius: 2px;
+}
+
+.uptime-cell--up {
+  background: var(--green-500);
+}
+
+.uptime-cell--late {
+  background: var(--amber-500);
+}
+
+.uptime-cell--down {
+  background: var(--zinc-300);
+}

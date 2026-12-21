@@ -1,0 +1,43 @@
+.bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.bar-list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.bar-list-label {
+  flex-shrink: 0;
+  width: 80px;
+}
+
+.bar-list-track {
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+  overflow: hidden;
+  background: var(--muted);
+  border-radius: 4px;
+}
+
+.bar-list-fill {
+  display: block;
+  height: 100%;
+  background: var(--chart-2);
+  border-radius: 4px;
+}
+
+.bar-list-value {
+  flex-shrink: 0;
+  /* 두 자리 값까지 막대 길이가 흔들리지 않게 칸을 잡아 둔다. */
+  width: 26px;
+  font-weight: var(--font-medium);
+}

@@ -1,0 +1,53 @@
+/* ---------- 알림 종류 배지 ---------- */
+
+.alert-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+
+.alert-kind-badge--emergency {
+  color: var(--red-700);
+  background: var(--red-50);
+  border-color: var(--red-200);
+}
+
+.alert-kind-badge--no_response,
+.alert-kind-badge--temp_high,
+.alert-kind-badge--temp_low {
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border-color: var(--amber-200);
+}
+
+.alert-kind-badge--offline {
+  color: var(--zinc-700);
+  background: var(--zinc-100);
+  border-color: var(--zinc-300);
+}
+
+/* ---------- 알림 상태 배지 ---------- */
+
+.alert-state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--foreground);
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* 아직 아무도 확인하지 않은 알림은 붉은 글자로 눈에 띄게 한다. */
+.alert-state-badge--open {
+  color: var(--red-700);
+}

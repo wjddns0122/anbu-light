@@ -18,7 +18,7 @@
 | 3 | 개인 기준값: 처음 14일은 8시간, 이후 최근 14일 낮 최장 무동작 + 여유, 4~12시간으로 제한. 시간대별·평일/주말별 기준(Wilhelm & Wahl 2024, 참고자료)도 비교. 시범 운영 14일 데이터가 필요 | 1.14 | A2 |
 | 4 | 활동 감소 → 대시보드 "상담 권장" | P2 | A3 |
 
-- 기한은 PRD 10장을 따른다. 시범 운영은 12.30에 시작하고 보호자·담당자 역할은 1.11까지다(PRD 6.4). A2에 필요한 14일 데이터는 1.13 이후에 모이고, A4(1.11)는 그보다 먼저 끝난다. 어느 데이터로 무엇을 할지는 시범 운영 전에 정한다.
+- 기한은 PRD 10장을 따른다. 시범 운영은 12.30에 시작하고 보호자·담당자 역할은 1.11까지다(PRD 6.4). A2에 필요한 14일 데이터는 1.13 이후에 모이고, A4(1.11)는 그보다 먼저 끝난다. A2는 시범 운영 자료가 쌓이기 전에는 지어낸 시험 자료로 계산 코드와 시험만 준비하고, 운영은 고정 8시간으로 한다 (2026-12-16 결정, [기능 목록](docs/README.md) A2). A4에 어느 데이터를 쓸지는 시범 운영 전에 정한다.
 - 구현 단위의 목록은 [docs/README.md](docs/README.md)에 있다.
 
 ## 코드 위치
@@ -30,7 +30,7 @@
 | 기기의 판정값 (무동작 8시간 등) | 펌웨어 (`hardware/`, 노정운) | 펌웨어 상수다. 바꾸려면 하드웨어 담당과 정한다. 서버에서 내려보내려면 I2에 넣는다 (하드웨어·백엔드 승인) |
 
 - 가지는 `ai/번호-주제`(예: `ai/a1-hourly-activity`), 커밋 범위는 `ai`다 ([CONTRIBUTING.md](../../CONTRIBUTING.md) 2·3절). DB 쪽 AI 작업도 `ai/` 가지에서 `software/backend/supabase/`를 고친다.
-- A1은 DB의 요약 표 `hourly_activity`로 만들고, 예약 작업(Supabase Cron)이 1분마다 원본에서 다시 계산한다. 화면에 보여 주려면 DB 객체여야 하기 때문이다. 상세 설계와 시험 통과 기준은 [docs/A1_시간대별_집계_설계.md](docs/A1_시간대별_집계_설계.md)에 있다. 출력 모양의 초안은 [frontend/mock/data.json](../frontend/mock/data.json)의 `hourly_activity_example`이고, 필드 이름은 I3(12.10, 백엔드 + 프론트 합의)에서 정한다.
+- A1은 DB의 요약 표 `hourly_activity`로 만들고, 예약 작업(Supabase Cron)이 1분마다 원본에서 다시 계산한다. 화면에 보여 주려면 DB 객체여야 하기 때문이다. 상세 설계와 시험 통과 기준은 [docs/A1_시간대별_집계_설계.md](docs/A1_시간대별_집계_설계.md)에 있다. 열 이름과 화면 표시 규칙은 I3 회의에서 설계 3절·5.3절대로 합의했고, PR #28(I3 제안) 병합으로 확정된다. 출력 모양의 예시는 [frontend/mock/data.json](../frontend/mock/data.json)의 `hourly_activity_example`이며, 설계 12절 8번의 열을 더하도록 프론트에 요청했다.
 
 ## 데이터와 개인정보
 
@@ -45,7 +45,7 @@
 - 실제 기록을 Claude 같은 AI 도구의 채팅에 붙여 넣거나 읽히지 않는다. [.claude/settings.json](../../.claude/settings.json)이 Claude의 파일 읽기 도구로 `data/`·`out/`과 노트북을 읽는 것을 막지만, 셸 명령(`cat`, 파이썬 출력 등)으로 읽는 것은 막지 못한다.
 - 로컬 DB의 `seed.sql`에도 실제 기록을 넣지 않는다 (`seed.sql`은 저장소에 올라간다).
 - 실제 기록으로 만든 그래프·표는 동의 범위 안에서만 쓴다. 보관 기간은 B12(동의서)에서 정한다. 정해지기 전에는 분석이 끝나면 내보낸 파일을 지운다.
-- 라벨이 없다. 알림 종료 사유(정상, 외출, 병원, 119 이송, 기기 문제, 오작동)를 라벨로 쓴다 (B1 `alerts.close_reason`). 시험 알림(`alerts.test_mode`)은 라벨에서 뺀다. `temp_normal`로 자동으로 닫힌 온도 알림의 `normal`은 사람이 정한 사유가 아니므로 나눠 센다.
+- 라벨이 없다. 알림 종료 사유(정상, 외출, 병원, 119 이송, 기기 문제, 오작동)를 라벨로 쓴다 (B1 `alerts.close_reason`). 시험 알림(`alerts.test_mode`)은 라벨에서 뺀다. `temp_normal`로 자동으로 닫힌 온도 알림의 `normal`은 사람이 정한 사유가 아니므로 나눠 센다. 서버가 자동으로 닫을 때 남기는 시스템 "종료" 처리 기록으로 가른다 ([기능 목록](docs/README.md) A4).
 - 데이터가 비면 "움직임 없음"이 아니라 끊김일 수 있다. 기기가 살아 있었는지는 5분 칸 단위로 먼저 본다. 실제 모드 기록(`env`·`motion`·`sht31_error`)이 없는 칸과, 같은 부팅의 `seq` 빈 번호로 기록이 빠졌을 수 있는 칸(유실 칸)은 끊김으로 보고 무동작으로 세지 않는다 ([A1 설계](docs/A1_시간대별_집계_설계.md) 5절). [share_ai/README.md](../../hardware/share_ai/README.md) 6장(`env`·`sht31_error`로 확인)과 다른 점은 A1 설계 10절에 적었다.
 
 ## 개발 환경
@@ -95,10 +95,15 @@ Python 3.14.10. uv가 내려받은 파일을 스스로 확인한 뒤 `~/.local/s
 
 검증은 저장소의 시험 파일과 각 도구의 표준 명령으로만 한다 ([CONTRIBUTING.md](../../CONTRIBUTING.md) 5절). 외부 내용(패키지 배포처, 클라우드 데이터 등)을 확인하는 스크립트나 검증만을 위한 별도 파이썬 코드는 저장소 안에도 밖에도 만들지 않는다. 패키지는 `pip index versions`, `pip check` 같은 pip 명령으로, 무시 규칙은 `git check-ignore -v --no-index`로 확인한다.
 
-아직 분석 코드와 시험이 없다. 첫 분석 코드를 올리는 PR에서 다음을 함께 한다.
+시험은 표준 라이브러리 `unittest`로 쓴다. 따로 설치할 시험 도구가 없다. 저장소 루트에서 다음을 실행한다.
 
-- 시험 파일과 실행 명령을 정하고, [CONTRIBUTING.md](../../CONTRIBUTING.md) 5절 표에 적는다 (공용 규칙 변경).
-- CI `.github/workflows/ai.yml`을 만든다. Actions 기록은 공개되므로, CI 시험은 지어낸 값으로만 돌리고 클라우드 키를 저장소 비밀값으로 넣지 않는다.
+```bash
+software/ai/.venv/bin/python -m unittest discover -s software/ai -v
+```
+
+- 가상 환경을 켰으면 `python -m unittest discover -s software/ai -v`로 써도 같다. [CONTRIBUTING.md](../../CONTRIBUTING.md) 5절 검증 표와 CI가 이 모양으로 쓴다.
+- 시험 파일은 `software/ai/test_*.py`다. 시험 입력은 시험 코드 안에서 [synthetic_records.py](synthetic_records.py)로 지어내거나 [sample_records.jsonl](../../hardware/share_ai/sample_records.jsonl)을 읽는다. 시험 자료 파일은 올리지 않는다.
+- CI는 [.github/workflows/ai.yml](../../.github/workflows/ai.yml)이다. `software/ai/`나 `sample_records.jsonl`이 바뀐 PR과 `main` 반영 때 같은 명령을 돌린다. Actions 기록은 공개되므로 CI 시험은 지어낸 값으로만 돌리고, 클라우드 키를 저장소 비밀값으로 넣지 않는다.
 
 ## 참고
 

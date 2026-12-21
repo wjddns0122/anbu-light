@@ -1,0 +1,16 @@
+.emergency-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+  border-radius: 8px;
+}
+
+.emergency-notice strong {
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}

@@ -1,0 +1,83 @@
+/* ---------- 안내 두 칸 (119 + 예시) ---------- */
+
+.stats-notices {
+  display: flex;
+  gap: 12px;
+}
+
+.stats-notices > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.stats-example-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border: 1px solid var(--amber-200);
+  border-radius: 8px;
+}
+
+/* ---------- 차트 카드 줄 ---------- */
+
+.stats-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.stats-row-card {
+  flex: 1;
+}
+
+.stats-side-card {
+  flex-shrink: 0;
+  width: 300px;
+}
+
+/* 알림 종류: 고리 + 범례 */
+.stats-kind-body {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.stats-kind-legend {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stats-ring-total {
+  font-size: 20px;
+  font-weight: var(--font-medium);
+}
+
+.stats-ring-unit {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+/* 30분 안에 확인한 비율 */
+.stats-gauge {
+  display: flex;
+  justify-content: center;
+}
+
+.stats-ring-percent {
+  font-size: 24px;
+  font-weight: var(--font-medium);
+}
+
+/* 끝난 단계 아래 설명 */
+.stats-note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}

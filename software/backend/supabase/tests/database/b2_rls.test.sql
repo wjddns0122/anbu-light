@@ -2,11 +2,11 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(65);
+select plan(81);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 A, 담당자 AB / 가구 B: 보호자 B, 담당자 AB / 가구 없음: 사용자 N
--- members 행이 없는 Auth 사용자: 사용자 X
+-- members 행이 없는 Auth 사용자: 사용자 X (auth.users 트리거가 만든 행을 지운 경우)
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'guardian-a@example.com'),
   ('00000000-0000-0000-0000-0000000000b1', 'guardian-b@example.com'),
@@ -15,12 +15,16 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000d1', 'no-household@example.com'),
   ('00000000-0000-0000-0000-0000000000e1', 'no-member-row@example.com');
 
+-- auth.users 트리거가 보호자 행을 만들므로, 역할만 맞춘다 (운영자가 Studio에서 staff로 바꾸는 것과 같다).
 insert into public.members (id, role) values
   ('00000000-0000-0000-0000-0000000000a1', 'guardian'),
   ('00000000-0000-0000-0000-0000000000b1', 'guardian'),
   ('00000000-0000-0000-0000-0000000000c1', 'staff'),
   ('00000000-0000-0000-0000-0000000000c2', 'staff'),
-  ('00000000-0000-0000-0000-0000000000d1', 'guardian');
+  ('00000000-0000-0000-0000-0000000000d1', 'guardian')
+on conflict (id) do update set role = excluded.role;
+-- 사용자 X: 트리거가 만든 행을 운영자가 지운 경우
+delete from public.members where id = '00000000-0000-0000-0000-0000000000e1';
 
 insert into public.households (id, alias) values
   ('10000000-0000-0000-0000-00000000000a', '시험 가구 A'),
@@ -42,16 +46,22 @@ insert into public.alerts (id, household_id, kind, stage) values
   ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'no_response', 'guardian'),
   ('20000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 'emergency', 'agency');
 
--- member_id가 빈 행은 예약 작업 같은 시스템이 남긴 처리 이력이다.
-insert into public.alert_actions (id, alert_id, member_id, type) values
-  ('30000000-0000-0000-0000-0000000000a1', '20000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'ack'),
-  ('30000000-0000-0000-0000-0000000000a0', '20000000-0000-0000-0000-00000000000a', null, 'escalate'),
-  ('30000000-0000-0000-0000-0000000000b1', '20000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b1', 'ack'),
-  ('30000000-0000-0000-0000-0000000000b0', '20000000-0000-0000-0000-00000000000b', null, 'escalate');
+-- actor가 system인 행은 예약 작업 같은 시스템이 남긴 처리 이력이다 (member_id는 비어 있다).
+insert into public.alert_actions (id, alert_id, actor, member_id, type) values
+  ('30000000-0000-0000-0000-0000000000a1', '20000000-0000-0000-0000-00000000000a', 'member', '00000000-0000-0000-0000-0000000000a1', 'acknowledged'),
+  ('30000000-0000-0000-0000-0000000000a0', '20000000-0000-0000-0000-00000000000a', 'system', null, 'notified_agency'),
+  ('30000000-0000-0000-0000-0000000000b1', '20000000-0000-0000-0000-00000000000b', 'member', '00000000-0000-0000-0000-0000000000b1', 'acknowledged'),
+  ('30000000-0000-0000-0000-0000000000b0', '20000000-0000-0000-0000-00000000000b', 'system', null, 'notified_agency');
 
 insert into public.voice_messages (household_id, version, storage_path) values
   ('10000000-0000-0000-0000-00000000000a', 1, 'rls-test/a/1.wav'),
   ('10000000-0000-0000-0000-00000000000b', 1, 'rls-test/b/1.wav');
+
+-- 시간대별 집계(A1)는 예약 작업이 만든다. 권한 시험에는 가구마다 한 행씩 넣는다.
+-- 배정 이력(device_assignments)은 위에서 기기를 넣을 때 트리거가 가구 A·B에 하나씩 만들었다.
+insert into public.hourly_activity (household_id, hour, motion, covered_min, test_n, alive_slots, lost_slots) values
+  ('10000000-0000-0000-0000-00000000000a', '2026-11-20 09:00:00+09', 1, 60, 0, 4095, 0),
+  ('10000000-0000-0000-0000-00000000000b', '2026-11-20 09:00:00+09', 0, 60, 0, 4095, 0);
 
 -- 원본 기록은 행이 있어도 앱 사용자에게 권한 오류가 나야 한다.
 insert into public.records (device_id, boot_id, seq, type, test_mode, data) values
@@ -64,10 +74,22 @@ create temp table b2_tables (tbl regclass primary key);
 insert into b2_tables values
   ('public.households'), ('public.members'), ('public.household_members'),
   ('public.devices'), ('public.alerts'), ('public.alert_actions'),
-  ('public.voice_messages'), ('public.records'), ('public.rejected_records');
+  ('public.voice_messages'), ('public.records'), ('public.rejected_records'),
+  ('public.push_tokens'), ('public.hourly_activity'), ('public.device_assignments'),
+  ('public.member_phones'), ('public.device_status'), ('public.device_offline_spans'),
+  ('public.household_status');
 
 -- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
 create temp table b2_rpc (fn regprocedure primary key);
+insert into b2_rpc values
+  ('public.register_push_token(text, text)'), ('public.unregister_push_token(text)'),
+  ('public.update_my_profile(text)'), ('public.update_my_phone(text)'),
+  ('public.ack_alert(uuid)'), ('public.close_alert(uuid, text)');
+
+-- 서버(service_role)만 부르는 public 함수(I2 응답 등). anon·authenticated에는 열지 않는다.
+create temp table b2_service_rpc (fn regprocedure primary key);
+insert into b2_service_rpc values
+  ('public.ingest_response(text, bigint, bigint[])');
 
 -- 표·뷰·시퀀스 규칙 위반.
 -- public의 뷰는 security_invoker로 만들어야 RLS를 따른다 (없거나 꺼져 있으면 뷰 소유자 권한으로 RLS를 건너뛴다).
@@ -249,6 +271,17 @@ select is_empty(
   'public 함수는 anon이 실행하지 못하고 authenticated에는 b2_rpc에 넣은 것만 열며 security definer가 아니고, private 함수는 PUBLIC 실행 권한이 없으며, public·private 함수는 search_path만 빈 값으로 정하고, 그 밖에 앱 함수가 없다'
 );
 
+select is_empty(
+  $$
+    select s.fn::text, r.role_name
+    from b2_service_rpc s
+    cross join unnest(array['anon', 'authenticated', 'service_role']::name[]) as r(role_name)
+    where has_function_privilege(r.role_name, s.fn::oid, 'EXECUTE') <> (r.role_name = 'service_role')
+       or s.fn::oid in (select fn::oid from b2_rpc)
+  $$,
+  'b2_service_rpc의 함수는 service_role만 실행하고 anon·authenticated는 실행하지 못한다'
+);
+
 select has_sequence('public', 'rejected_records_id_seq', 'rejected_records 번호 시퀀스가 있다');
 
 select is_empty(
@@ -281,6 +314,26 @@ select set_eq(
   $$,
   array['device_id', 'household_id', 'created_at'],
   'authenticated가 읽을 수 있는 devices 열은 device_id, household_id, created_at뿐이다'
+);
+
+select set_eq(
+  $$
+    select a.attname::text
+    from pg_attribute a
+    where a.attrelid = 'public.device_assignments'::regclass
+      and a.attnum > 0
+      and not a.attisdropped
+      and has_column_privilege('authenticated', 'public.device_assignments', a.attnum, 'SELECT')
+  $$,
+  array['household_id', 'valid_from', 'valid_to'],
+  'authenticated가 읽을 수 있는 device_assignments 열은 household_id, valid_from, valid_to뿐이다'
+);
+
+-- pg_cron은 확장 정의대로 pg_catalog에 설치하고, 확장이 만든 cron schema(예약 작업 등록, 실행 기록)는 앱 역할에 열지 않는다.
+select ok(
+  not has_schema_privilege('anon', 'cron', 'USAGE')
+  and not has_schema_privilege('authenticated', 'cron', 'USAGE'),
+  'anon·authenticated는 cron schema를 쓰지 못한다'
 );
 
 select ok(
@@ -353,6 +406,8 @@ set local request.jwt.claims to '{"role": "anon"}';
 select throws_ok($$ select id from public.households $$, '42501', null, 'anon: households를 읽지 못한다');
 select throws_ok($$ select device_id from public.devices $$, '42501', null, 'anon: devices를 읽지 못한다');
 select throws_ok($$ select seq from public.records $$, '42501', null, 'anon: records를 읽지 못한다');
+select throws_ok($$ select hour from public.hourly_activity $$, '42501', null, 'anon: hourly_activity를 읽지 못한다');
+select throws_ok($$ select valid_from from public.device_assignments $$, '42501', null, 'anon: device_assignments를 읽지 못한다');
 select throws_ok(
   $$ select last_value from public.rejected_records_id_seq $$,
   '42501', null,
@@ -407,8 +462,23 @@ select set_eq(
   $$ values ('10000000-0000-0000-0000-00000000000a'::uuid, 1) $$,
   '보호자 A: voice_messages는 가구 A만'
 );
+select set_eq(
+  $$ select household_id, hour from public.hourly_activity $$,
+  $$ values ('10000000-0000-0000-0000-00000000000a'::uuid, '2026-11-20 09:00:00+09'::timestamptz) $$,
+  '보호자 A: hourly_activity는 가구 A만'
+);
+select set_eq(
+  $$ select household_id from public.device_assignments $$,
+  array['10000000-0000-0000-0000-00000000000a']::uuid[],
+  '보호자 A: device_assignments는 가구 A만'
+);
 
 select throws_ok($$ select token_hash from public.devices $$, '42501', null, '보호자 A: token_hash 열은 읽지 못한다');
+select throws_ok(
+  $$ select * from public.device_assignments $$,
+  '42501', null,
+  '보호자 A: device_assignments를 select *로 읽으면 거부된다 (device_id·id 열은 열지 않음)'
+);
 select throws_ok($$ select * from public.devices $$, '42501', null, '보호자 A: devices를 select *로 읽으면 거부된다');
 select throws_ok($$ select seq from public.records $$, '42501', null, '보호자 A: records를 읽지 못한다');
 select throws_ok($$ select id from public.rejected_records $$, '42501', null, '보호자 A: rejected_records를 읽지 못한다');
@@ -471,6 +541,16 @@ select set_eq(
   $$ values ('10000000-0000-0000-0000-00000000000b'::uuid, 1) $$,
   '보호자 B: voice_messages는 가구 B만'
 );
+select set_eq(
+  $$ select household_id, hour from public.hourly_activity $$,
+  $$ values ('10000000-0000-0000-0000-00000000000b'::uuid, '2026-11-20 09:00:00+09'::timestamptz) $$,
+  '보호자 B: hourly_activity는 가구 B만'
+);
+select set_eq(
+  $$ select household_id from public.device_assignments $$,
+  array['10000000-0000-0000-0000-00000000000b']::uuid[],
+  '보호자 B: device_assignments는 가구 B만'
+);
 
 -- 담당자 A (가구 A만 배정)
 set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000000c1", "role": "authenticated"}';
@@ -513,6 +593,16 @@ select set_eq(
   $$ select household_id, version from public.voice_messages $$,
   $$ values ('10000000-0000-0000-0000-00000000000a'::uuid, 1) $$,
   '담당자 A: voice_messages는 가구 A만'
+);
+select set_eq(
+  $$ select household_id, hour from public.hourly_activity $$,
+  $$ values ('10000000-0000-0000-0000-00000000000a'::uuid, '2026-11-20 09:00:00+09'::timestamptz) $$,
+  '담당자 A: hourly_activity는 가구 A만'
+);
+select set_eq(
+  $$ select household_id from public.device_assignments $$,
+  array['10000000-0000-0000-0000-00000000000a']::uuid[],
+  '담당자 A: device_assignments는 가구 A만'
 );
 
 -- 담당자 AB (가구 A·B 배정)
@@ -562,6 +652,18 @@ select set_eq(
     ('10000000-0000-0000-0000-00000000000b', 1) $$,
   '담당자 AB: voice_messages는 가구 A·B'
 );
+select set_eq(
+  $$ select household_id, hour from public.hourly_activity $$,
+  $$ values
+    ('10000000-0000-0000-0000-00000000000a'::uuid, '2026-11-20 09:00:00+09'::timestamptz),
+    ('10000000-0000-0000-0000-00000000000b', '2026-11-20 09:00:00+09') $$,
+  '담당자 AB: hourly_activity는 가구 A·B'
+);
+select set_eq(
+  $$ select household_id from public.device_assignments $$,
+  array['10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000b']::uuid[],
+  '담당자 AB: device_assignments는 가구 A·B (미배정 기기 제외)'
+);
 
 -- 가구 없음: 사용자 N (members 행은 있다)
 set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000000d1", "role": "authenticated"}';
@@ -577,8 +679,10 @@ select is_empty($$ select device_id from public.devices $$, '가구 없는 사�
 select is_empty($$ select id from public.alerts $$, '가구 없는 사용자: alerts 0행');
 select is_empty($$ select id from public.alert_actions $$, '가구 없는 사용자: alert_actions 0행');
 select is_empty($$ select household_id from public.voice_messages $$, '가구 없는 사용자: voice_messages 0행');
+select is_empty($$ select hour from public.hourly_activity $$, '가구 없는 사용자: hourly_activity 0행');
+select is_empty($$ select valid_from from public.device_assignments $$, '가구 없는 사용자: device_assignments 0행');
 
--- members 행이 없는 Auth 사용자: 사용자 X
+-- members 행이 없는 Auth 사용자: 사용자 X (트리거가 만든 행을 운영자가 지운 경우)
 set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000000e1", "role": "authenticated"}';
 
 select is_empty(
@@ -590,8 +694,11 @@ select is_empty(
     union all select 'alerts', id::text from public.alerts
     union all select 'alert_actions', id::text from public.alert_actions
     union all select 'voice_messages', storage_path from public.voice_messages
+    union all select 'hourly_activity', household_id::text from public.hourly_activity
+    union all select 'device_assignments', household_id::text from public.device_assignments
+    union all select 'member_phones', member_id::text from public.member_phones
   $$,
-  'members 행이 없는 Auth 사용자: 7개 표 모두 0행'
+  'members 행이 없는 Auth 사용자: 10개 표 모두 0행'
 );
 
 reset role;

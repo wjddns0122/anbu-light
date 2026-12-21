@@ -13,10 +13,12 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/layout.dart';
+import '../../push/presentation/push_providers.dart';
 import '../domain/notification_setup_models.dart';
 import 'onboarding_providers.dart';
 
-/// A3 알림 권한 (F5). 실제 권한 요청은 이번 범위가 아니라 화면만.
+/// A3 알림 권한 (F5). "알림 허용하고 계속"이 Android 13 이상의 알림 권한을 묻는다.
+/// 거절해도 다음 화면으로 간다 (설정에서 다시 켤 수 있다).
 class NotificationPermissionScreen extends ConsumerWidget {
   const NotificationPermissionScreen({super.key});
 
@@ -24,6 +26,14 @@ class NotificationPermissionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(notificationSetupProvider);
     void next() => context.push(Routes.registerQr);
+    Future<void> allowAndNext() async {
+      try {
+        await ref.read(pushMessagingProvider).requestPermission();
+      } catch (_) {
+        // 권한을 묻지 못해도 등록은 계속한다
+      }
+      if (context.mounted) next();
+    }
 
     return AppPage(
       bannerSide: AppSpace.s20,
@@ -99,7 +109,7 @@ class NotificationPermissionScreen extends ConsumerWidget {
               ),
             ),
             const Spacer(),
-            AppButton(label: '알림 허용하고 계속', onPressed: next),
+            AppButton(label: '알림 허용하고 계속', onPressed: allowAndNext),
             TextAction(label: '나중에 할게요', onPressed: next),
           ],
         ),

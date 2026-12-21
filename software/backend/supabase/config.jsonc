@@ -501,6 +501,13 @@
       "verify_jwt": false,
       "import_map": "./functions/ingest/deno.json",
       "entrypoint": "./functions/ingest/index.ts"
+    },
+    // B6 보호자 푸시. DB 트리거가 PUSH_WEBHOOK_SECRET으로 부르므로 JWT 검사를 끈다.
+    "push": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/push/deno.json",
+      "entrypoint": "./functions/push/index.ts"
     }
   }
 }
