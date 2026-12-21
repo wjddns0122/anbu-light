@@ -80,11 +80,11 @@ components:
           nullable: true
           required: [version, url]
           description: >
-            가족 음성 (B8 이후). 그 전에는 null.
-            B8 이후에는 기기가 묶음에 voice_version을 보내고, 서버는 더 새 버전이 있을 때만 넣는다
+            가족 음성 (B8). 기기의 지금 가구에 묶음의 voice_version보다 큰 버전이 있을 때만
+            가장 큰 버전을 준다. 그 밖에는 (voice_version을 보내지 않았을 때 포함) null
           properties:
             version: { type: integer }
-            url: { type: string, description: 만료 있는 내려받기 주소 }
+            url: { type: string, description: 1시간 유효한 HTTPS 서명 주소. GET 한 번으로 내려받는다 }
     AlertResult:
       type: object
       required: [seq, alert_id, notified]
@@ -127,6 +127,13 @@ components:
           description: >
             이번 부팅에서 기기가 버린 기록의 누적 수. 대기열이 넘쳐 버린 것과
             400·413 응답으로 버린 것을 함께 센다
+        voice_version:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: >
+            (선택, B8) 기기가 지금 가진 가족 음성 버전. 펌웨어 내장 음성만 있으면 0.
+            없거나 0 이상의 정수가 아니면 서버는 보내지 않은 것으로 보고 응답 voice를 null로 준다
         records:
           type: array
           minItems: 1

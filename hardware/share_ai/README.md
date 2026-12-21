@@ -72,6 +72,7 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
 | `fw` | 문자열 | 펌웨어 버전 |
 | `test_mode` | 불 | `true`면 대기 시간이 몇 초인 시험 모드 |
 | `dropped` | 정수 | 이번 부팅에서 버린 기록의 누적 개수 (대기열이 넘쳐 버린 것과 400·413 응답으로 버린 것) |
+| `voice_version` | 정수 (0 ~ 2³¹-1), 선택 | 기기가 지금 가진 가족 음성 버전. 펌웨어 내장 음성만 있으면 0. 없거나 0 이상의 정수가 아니면 서버는 보내지 않은 것으로 보고 응답 `voice`를 `null`로 준다 (B8, 펌웨어 H9 미구현) |
 | `records` | 배열, 1~60개 | 아래 5장 |
 
 ### 응답
@@ -106,7 +107,7 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
 
 - `alerts[].notified`: 서버가 알림을 만들었고 그 가구에 보호자가 1명 이상 있으면 `true`. 푸시 성공은 넣지 않는다. `true`일 때만 "알림을 보냈어요"를 말한다.
 - `commands`의 `alert_closed`: 보호자·담당자가 알림을 닫았다. 기기는 알림 상태이고 명령의 `seq`가 마지막으로 남긴 `emergency`·`check_no_response`의 `seq`와 같거나 크면 알림 상태를 풀고 `alert_closed` 기록(`value` 1, USB 시험 명령은 0)을 남긴다. 기기에서 직접 취소하지 못하는 것(PRD S3)은 그대로다.
-- `voice`: B8 전까지 `null`. 그 뒤에는 기기가 묶음에 `voice_version`을 넣고, 서버는 더 새 버전이 있을 때만 준다.
+- `voice`: 기기가 묶음에 `voice_version`(지금 가진 가족 음성 버전, 펌웨어 내장 음성만 있으면 0)을 보내면, 기기의 지금 가구에 그보다 큰 버전이 있을 때만 가장 큰 버전의 `{ "version": 2, "url": "…" }`를 준다. `url`은 1시간 유효한 HTTPS 서명 주소다. 그 밖에는 `null`이다 (서버 B8 구현 2026-12-21, 펌웨어 H9 미구현).
 
 ### 전송 시점
 
