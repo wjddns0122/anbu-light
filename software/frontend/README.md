@@ -34,7 +34,7 @@ PRD 6.3·6.4의 담당 표는 `docs/` 담당(노정운)이 같이 고친다.
 |---|---|---|---|
 | 기관 대시보드 | `dashboard/` | `npm install` 후 `npm run dev` | [dashboard/README.md](dashboard/README.md) |
 
-대시보드는 Vite + React + TypeScript로 만들었고 ([참고자료](../../docs/참고자료.md) 1-B), Figma 확정 디자인의 화면(로그인, 가구 목록, 가구 상세, 알림 이력, 통계, 기기 관리)을 [mock/data.json](mock/data.json) 가짜 데이터로 구현했다. 서버 연결은 없다.
+대시보드는 Vite + React + TypeScript로 만들었고 ([참고자료](../../docs/참고자료.md) 1-B), Figma 확정 디자인의 화면(로그인, 가구 목록, 가구 상세, 알림 이력, 통계, 기기 관리)을 서버–앱 약속 I3에 맞춰 Supabase에 연결했다. 서버 주소와 publishable 키를 넣지 않으면 대시보드 폴더 안의 지어낸 예시 자료로 화면을 보여 준다 ([mock/data.json](mock/data.json)은 더는 읽지 않는다).
 
 ## 화면 목록 (초안)
 
