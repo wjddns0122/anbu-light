@@ -3,6 +3,9 @@
 
 export const MAX_BODY = 64 * 1024;
 export const MAX_RECORDS = 60;
+// 가족 음성 내려받기 주소의 유효 시간(초). 1시간은 S3 서명 주소의 흔한 기본값이다.
+// 기기가 바쁘거나(확인 중 등) 내려받기를 한 번 실패해도 넉넉하다. 내려받기 전까지는 다음 묶음마다 새 주소를 받는다.
+export const VOICE_URL_TTL_S = 60 * 60;
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export type RecordRow = {
@@ -27,7 +30,9 @@ export type RejectedRow = { device_id: string; data: unknown };
 // I2 응답의 alerts 한 항목과 명령 (I2 2·4절)
 export type AlertItem = { seq: number; alert_id: string | null; notified: boolean };
 export type Command = { type: "alert_closed"; boot_id: number; seq: number };
-export type DeviceResponse = { alerts: AlertItem[]; commands: Command[] };
+// voice: 기기가 가진 버전보다 새 음성의 버전과 voice 버킷 안 경로 (I2 5절). 없으면 null
+export type VoiceRef = { version: number; path: string };
+export type DeviceResponse = { alerts: AlertItem[]; commands: Command[]; voice: VoiceRef | null };
 
 export type IngestDeps = {
   // 기기의 토큰 해시. 없는 기기면 null
@@ -36,7 +41,10 @@ export type IngestDeps = {
   saveRecords(rows: RecordRow[]): Promise<number>;
   saveRejected(rows: RejectedRow[]): Promise<void>;
   // 기록을 넣은 뒤의 DB 상태로 응답을 만든다 (DB 함수 public.ingest_response)
-  loadResponse(deviceId: string, bootId: number, seqs: number[]): Promise<DeviceResponse>;
+  // voiceVersion은 기기가 보낸 voice_version이다. 보내지 않았으면 null이고 응답의 voice도 null이다
+  loadResponse(deviceId: string, bootId: number, seqs: number[], voiceVersion: number | null): Promise<DeviceResponse>;
+  // voice 버킷 안 경로의 내려받기 주소(서명 주소, VOICE_URL_TTL_S초 동안 유효)
+  signVoiceUrl(path: string): Promise<string>;
 };
 
 const reply = (status: number, body: unknown) => Response.json(body, { status });
@@ -62,6 +70,16 @@ const int32 = (v: unknown) => (int(v) !== null && Math.abs(v as number) <= 21474
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const bool = (v: unknown) => (typeof v === "boolean" ? v : null);
+
+// 주소를 만들지 못하면 voice만 null로 주고 기록·알림 응답은 그대로 준다. 기기는 다음 묶음에서 다시 받는다.
+async function voiceLink(voice: VoiceRef, deps: IngestDeps) {
+  try {
+    return { version: voice.version, url: await deps.signVoiceUrl(voice.path) };
+  } catch (e) {
+    console.error("voice url failed", (e as Error).message);
+    return null;
+  }
+}
 
 export async function handle(req: Request, deps: IngestDeps): Promise<Response> {
   if (req.method !== "POST") return reply(404, { error: "not found" });
@@ -118,14 +136,17 @@ export async function handle(req: Request, deps: IngestDeps): Promise<Response> 
     if (rejected.length) await deps.saveRejected(rejected);
 
     // 응답 계산이 실패하면 500을 준다. 기기는 같은 묶음을 다시 보내고, 기록은 중복으로 빠진다.
-    const { alerts, commands } = await deps.loadResponse(device, boot, rows.map((r) => r.seq));
+    // voice_version이 없거나 0 이상의 정수가 아니면 보내지 않은 것으로 본다 (voice는 null).
+    const v = int32(body.voice_version);
+    const voiceVersion = v !== null && v >= 0 ? v : null;
+    const res = await deps.loadResponse(device, boot, rows.map((r) => r.seq), voiceVersion);
     return reply(200, {
       saved,
       duplicated: rows.length - saved,
       rejected: rejected.length,
-      alerts,
-      commands,
-      voice: null, // 가족 음성(B8) 전까지 null
+      alerts: res.alerts,
+      commands: res.commands,
+      voice: res.voice ? await voiceLink(res.voice, deps) : null,
     });
   } catch (e) {
     console.error("ingest failed", (e as Error).message);

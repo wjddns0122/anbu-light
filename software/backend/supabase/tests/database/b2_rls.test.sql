@@ -84,12 +84,13 @@ create temp table b2_rpc (fn regprocedure primary key);
 insert into b2_rpc values
   ('public.register_push_token(text, text)'), ('public.unregister_push_token(text)'),
   ('public.update_my_profile(text)'), ('public.update_my_phone(text)'),
-  ('public.ack_alert(uuid)'), ('public.close_alert(uuid, text)');
+  ('public.ack_alert(uuid)'), ('public.close_alert(uuid, text)'),
+  ('public.add_voice_message(uuid, text, integer)');
 
 -- 서버(service_role)만 부르는 public 함수(I2 응답 등). anon·authenticated에는 열지 않는다.
 create temp table b2_service_rpc (fn regprocedure primary key);
 insert into b2_service_rpc values
-  ('public.ingest_response(text, bigint, bigint[])');
+  ('public.ingest_response(text, bigint, bigint[], integer)');
 
 -- 표·뷰·시퀀스 규칙 위반.
 -- public의 뷰는 security_invoker로 만들어야 RLS를 따른다 (없거나 꺼져 있으면 뷰 소유자 권한으로 RLS를 건너뛴다).
