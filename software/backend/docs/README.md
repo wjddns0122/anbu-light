@@ -132,6 +132,7 @@ software/backend/
 - [x] 형식이 틀린 기록은 `rejected_records`에 따로 넣고 200을 준다
 - [x] 모르는 `type`·`name`·필드도 원문(`data` 열)으로 저장한다
 - [x] `test_mode` 표시가 없는 묶음은 시험 기록으로 본다
+- [x] 묶음의 `dropped`(이번 부팅에서 기기가 버린 기록의 누적 수)를 새로 넣는 기록의 `records.dropped`에 저장한다. 기기별·부팅별 최신 값은 `max(dropped)`로 본다 (2026-12-21, 앱·대시보드에는 열지 않는다)
 - [x] 로컬 Supabase에서 `send_sample.py` 4항목을 통과한다
 - [ ] 실제 기기의 클라우드 전송을 확인한다 (하드웨어 H2와 함께)
 - [ ] 옛 `service_role` 키를 새 secret 키로 바꾼다

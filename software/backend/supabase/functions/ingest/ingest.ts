@@ -22,6 +22,7 @@ export type RecordRow = {
   t_ms: number | null;
   test_mode: boolean;
   fw: string | null;
+  dropped: number | null;
   data: unknown;
 };
 
@@ -70,6 +71,7 @@ const int32 = (v: unknown) => (int(v) !== null && Math.abs(v as number) <= 21474
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const bool = (v: unknown) => (typeof v === "boolean" ? v : null);
+const count = (v: unknown) => (int(v) !== null && (v as number) >= 0 ? (v as number) : null);
 
 // 주소를 만들지 못하면 voice만 null로 주고 기록·알림 응답은 그대로 준다. 기기는 다음 묶음에서 다시 받는다.
 async function voiceLink(voice: VoiceRef, deps: IngestDeps) {
@@ -125,6 +127,7 @@ export async function handle(req: Request, deps: IngestDeps): Promise<Response> 
           t_ms: int(r.t_ms),
           test_mode: body.test_mode !== false, // 표시가 없으면 학습에서 빠지도록 시험으로 본다
           fw: str(body.fw),
+          dropped: count(body.dropped), // 이번 부팅에서 기기가 버린 기록의 누적 수 (묶음 단위 값)
           data: r,
         });
       } else {

@@ -26,16 +26,18 @@ function fakeDeps(
   opts: { response?: FakeResponse; responseError?: boolean; signError?: boolean; tokenHash?: string | null } = {},
 ) {
   const calls: Call[] = [];
+  const rows: RecordRow[] = [];
   const stored = new Set<string>();
   const deps: IngestDeps = {
     async loadTokenHash(deviceId) {
       calls.push(["loadTokenHash", deviceId]);
       return opts.tokenHash === undefined ? await sha256(TOKEN) : opts.tokenHash;
     },
-    saveRecords(rows: RecordRow[]) {
-      calls.push(["saveRecords", rows.map((r) => r.seq)]);
+    saveRecords(given: RecordRow[]) {
+      calls.push(["saveRecords", given.map((r) => r.seq)]);
+      rows.push(...given);
       let saved = 0;
-      for (const r of rows) {
+      for (const r of given) {
         const key = `${r.device_id}/${r.boot_id}/${r.seq}`;
         if (!stored.has(key)) {
           stored.add(key);
@@ -60,7 +62,7 @@ function fakeDeps(
       return Promise.resolve(signed(path));
     },
   };
-  return { deps, calls };
+  return { deps, calls, rows };
 }
 
 const post = (body: unknown, token = TOKEN) =>
@@ -253,4 +255,14 @@ Deno.test("서명 주소를 만들지 못하면 voice만 null이고 기록·알�
     commands: [],
     voice: null,
   });
+});
+
+Deno.test("묶음의 dropped를 새로 넣는 기록마다 저장하고, 0 이상의 정수가 아니면 null로 둔다", async () => {
+  const cases: [unknown, number | null][] = [[3, 3], [0, 0], [undefined, null], [-1, null], [1.5, null], ["3", null]];
+  for (const [dropped, stored] of cases) {
+    const { deps, rows } = fakeDeps();
+    const res = await handle(post({ ...batch([MOTION_9, EMERGENCY_10]), dropped }), deps);
+    assertEquals(res.status, 200);
+    assertEquals(rows.map((r) => r.dropped), [stored, stored]);
+  }
 });
