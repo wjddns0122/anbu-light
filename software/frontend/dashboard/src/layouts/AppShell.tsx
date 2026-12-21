@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import EmergencyWatcher from '../components/EmergencyWatcher.tsx'
 import Icon from '../components/Icon.tsx'
 import type { IconName } from '../components/icons.ts'
 import { isMockMode } from '../data/api.ts'
 import { useAuth, useStaff } from '../data/auth-context.ts'
+import { describeError } from '../data/errors.ts'
 import './AppShell.css'
 
 type NavItem = {
@@ -45,6 +47,8 @@ function AppShell() {
   const { pathname } = useLocation()
   const { signOut } = useAuth()
   const staff = useStaff()
+  // 로그아웃이 실패하면 세션이 남는다. 로그아웃된 줄 알고 자리를 뜨지 않게 알린다.
+  const [logoutProblem, setLogoutProblem] = useState<string | null>(null)
 
   return (
     <div className="app-shell">
@@ -103,11 +107,19 @@ function AppShell() {
             className="sidebar-logout"
             aria-label="로그아웃"
             title="로그아웃"
-            onClick={() => void signOut()}
+            onClick={() => {
+              setLogoutProblem(null)
+              signOut().catch((error: unknown) => setLogoutProblem(describeError(error)))
+            }}
           >
             <Icon name="log-out" size={16} />
           </button>
         </div>
+        {logoutProblem ? (
+          <p className="sidebar-logout-problem" role="alert">
+            {logoutProblem} 아직 로그인된 상태예요.
+          </p>
+        ) : null}
       </aside>
 
       <div className="app-main">

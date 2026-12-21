@@ -6,6 +6,20 @@ import { queryClient } from './queries.ts'
 
 const NOT_STAFF = '담당자로 등록된 계정이 아니에요. 기관 관리자에게 확인해 주세요.'
 
+const RETRY_DELAYS_MS = [1000, 3000]
+
+/** 계정 조회. 잠깐의 연결 문제로 로그인이 풀리지 않게 두 번까지 다시 시도한다. */
+async function memberWithRetry(userId: string) {
+  for (const delay of RETRY_DELAYS_MS) {
+    try {
+      return await auth.member(userId)
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay))
+    }
+  }
+  return auth.member(userId)
+}
+
 /**
  * 로그인 상태를 지키고 담당자인지 확인한다 (PRD F2, I3 6절).
  * 담당자(`members.role = 'staff'`)가 아니면 들여보내지 않고 로그아웃시킨다.
@@ -32,8 +46,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      checkRef.current = auth
-        .member(userId)
+      checkRef.current = memberWithRetry(userId)
         .then(
           (member) => {
             if (member?.role !== 'staff') {

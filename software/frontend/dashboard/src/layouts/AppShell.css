@@ -152,6 +152,13 @@
   background: var(--sidebar-accent);
 }
 
+.sidebar-logout-problem {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--red-600);
+}
+
 /* ---------- 로그인 확인 중, 예시 자료 안내 ---------- */
 
 .auth-checking {
