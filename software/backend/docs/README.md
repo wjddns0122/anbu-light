@@ -188,6 +188,7 @@ B3 이후에 만드는 표·뷰·시퀀스·함수는 아래 규칙을 지킨다
 | `private`의 표·뷰·시퀀스 | 되도록 두지 않고, 두더라도 `anon`·`authenticated`에 아무 권한도 주지 않는다. 읽기는 `private`의 `security definer` 함수만 한다 | `public`의 `security_invoker` 뷰나 함수로 감싸면 RLS를 건너뛴다. 권한 오류의 HINT가 `GRANT SELECT … TO authenticated`를 권해도 따르지 않는다 |
 | `public` 함수 | `security invoker`(기본값)로 만들고, 본문은 `public`의 표·뷰만 읽는다 (`private` 함수 호출은 괜찮다). `revoke all on function … from public, anon, authenticated` 뒤, 앱에 열 함수만 `authenticated`에 `grant execute`하고 시험의 `b2_rpc`에 넣는다. 서버(수신 함수 등)만 부르는 함수는 `service_role`에만 `grant execute`하고 `b2_service_rpc`에 넣는다 | Supabase가 새 함수를 `anon`·`authenticated`에 기본으로 열어 `/rest/v1/rpc/`로 부를 수 있다. `public`은 API로 노출되므로 RLS를 건너뛰는 `security definer` 함수를 두지 않는다. 본문 제한은 `public`의 뷰와 같은 이유다 |
 | 높은 권한이 필요한 처리 | `private`에 `security definer` 함수로 만들고, 안에서 `private.member_household_ids()`로 호출자의 가구인지 확인한다. `revoke all on function … from public` 뒤 `authenticated`에만 `grant execute`하고, 앱은 `public`의 invoker 함수를 거쳐 부른다 | RLS를 건너뛰는 코드를 API 밖에 두고 호출자 확인을 함수 안에서 한다. PostgreSQL은 새 함수를 PUBLIC에 기본으로 연다 |
+| 운영자 함수 (B9 기기 추가·이동 등) | `private`에 `security invoker` 함수로 만들고 `revoke all on function … from public` 뒤 `service_role`에만 `grant execute`한다. 운영자는 SQL Editor(`postgres`)에서 부른다 | API에 노출되지 않고 앱 사용자는 부를 수 없다. 부르는 역할의 표 권한으로 돌므로 `security definer`가 필요 없다 |
 | `public`·`private`의 모든 함수와 프로시저 | `set search_path = ''`만 붙이고 이름은 schema까지 적는다. `set role` 같은 다른 설정은 붙이지 않는다 (집계 함수는 제외) | 호출자가 바꾼 `search_path`로 다른 객체를 실행시키지 못하게 하고, 설정으로 역할을 바꿔 권한을 넘지 못하게 한다. 설정을 붙인 프로시저는 `COMMIT`·`ROLLBACK`을 쓸 수 없으므로(함수도 쓸 수 없다), 중간 `COMMIT` 없이 한 번의 호출 안에서 끝나게 만든다 |
 | `public`·`private` 밖 (`extensions`, 새 schema 등) | 표·뷰·시퀀스·함수를 만들지 않는다. 확장은 `create extension … with schema extensions`로 설치하고, `extensions`에는 확장만 둔다. 새 schema가 필요하면 권한 시험을 먼저 넓힌다. 예외: `pg_cron`은 확장 정의가 schema를 `pg_catalog`로 고정하므로(`relocatable = false`) `with schema pg_catalog`로 설치한다. 확장이 만드는 `cron` schema에 `anon`·`authenticated`의 USAGE가 없는지 시험 1절에서 확인한다 (A1) | `extensions` 등은 `anon`·`authenticated`에 USAGE가 열려 있고 새 함수는 PUBLIC에 열리므로, `public`의 invoker 뷰·함수로 감싸면 RLS를 건너뛴다. schema를 적지 않은 확장은 `public`에 들어가 확장 함수가 API에 열리고 권한 시험이 실패한다 |
 
@@ -289,8 +290,10 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 ### B8·B9 음성과 기기 등록
 
 - [ ] B8: 가족 음성을 저장하고, 기기가 내려받을 만료 있는 주소를 준다
-- [ ] B9: QR의 기기 ID로 기기를 가구에 등록한다
-- [ ] B9: 기기 이동 함수. 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
+- [x] B9: QR의 기기 ID로 기기를 가구에 등록한다. `register_device`가 등록 코드(해시만 저장, 한 번 쓰면 무효)를 확인하고 가구를 만들고, 보호자와 기기를 연결한다. 기기 추가(`private.add_device`)가 기기 토큰과 등록 코드를 함께 만든다 (2026.12.21 운영자 결정)
+- [x] B9: 기기 이동 함수(`private.move_device`). 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
+
+절차는 [B9 기기 등록 운영](B9_기기_등록_운영.md)에 있다 (기기 추가, 담당자 배정, 기기 이동, 잘못 등록). 시험은 `tests/database/b9_register_device.test.sql`이다. 운영자 함수는 `private`의 invoker 함수로 두고 `service_role`과 소유자 `postgres`만 실행한다 (앱에는 열지 않는다).
 
 ### P1·P2
 
