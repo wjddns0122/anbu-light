@@ -132,6 +132,7 @@ software/backend/
 - [x] 형식이 틀린 기록은 `rejected_records`에 따로 넣고 200을 준다
 - [x] 모르는 `type`·`name`·필드도 원문(`data` 열)으로 저장한다
 - [x] `test_mode` 표시가 없는 묶음은 시험 기록으로 본다
+- [x] 묶음의 `dropped`(이번 부팅에서 기기가 버린 기록의 누적 수)를 새로 넣는 기록의 `records.dropped`에 저장한다. 기기별·부팅별 최신 값은 `max(dropped)`로 본다 (2026-12-21, 앱·대시보드에는 열지 않는다)
 - [x] 로컬 Supabase에서 `send_sample.py` 4항목을 통과한다
 - [ ] 실제 기기의 클라우드 전송을 확인한다 (하드웨어 H2와 함께)
 - [ ] 옛 `service_role` 키를 새 secret 키로 바꾼다
@@ -227,7 +228,7 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 - 비상 합치기와 `check_ok_late` 짝 찾기는 기기가 한 부팅의 기록을 `seq` 순서로 보낸다는 것(펌웨어 보장)에 기댄다.
 - 기기는 부팅하면 온도 상태를 정상에서 다시 시작한다. 부팅 뒤 온도가 정상이면 `temp_normal`이 오지 않아 이전 부팅의 온도 알림이 열린 채 남는다. 부팅 뒤 첫 판정을 기록하는 펌웨어 변경을 I2 제안서 8절에 적었다. 부팅 뒤에도 위험 온도면 온도 알림이 하나 더 생긴다.
 - 기기 큐(2,000개)가 넘치면 오래된 기록부터 버려진다. 버려진 비상·무응답 기록으로는 알림이 생기지 않는다. 사건 기록을 버리지 않는 펌웨어 변경을 I2 제안서 8절에 적었다. 수신 함수는 묶음의 `dropped`를 아직 저장하지 않는다. 기기 상태(B5·B7)에 보일지 그때 정한다.
-- 가구에 등록되지 않은 기기(B9 전)의 사건과, 배정 전에 생긴 기록으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때는 이전 가구의 열린 알림을 사람이 처리한 뒤 옮긴다 (2026.12.17 결정, I3 10절 21번). 이동 함수는 B9에서 만들고, 이전 가구에 그 기기의 열린 알림이 있으면 거절한다.
+- 가구에 등록되지 않은 기기(B9 전)의 사건과, 배정 전에 생긴 기록으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때는 이전 가구의 열린 알림을 사람이 처리한 뒤 옮긴다 (2026.12.17 결정, I3 10절 21번). 이동 함수 `private.move_device`(B9)는 이전 가구에 그 기기의 열린 알림이 있으면 거절한다.
 
 ### B4·B5 예약 작업 (1분)
 
@@ -282,7 +283,11 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] `ack_alert`: 사람마다 확인 기록 하나, `state`는 `open`일 때만 바꾼다. 누가 확인하든 B4의 30분 올림이 멈춘다 (12.17 결정)
 - [x] `close_alert(reason)`: 먼저 닫은 사람 기준, 사유에 `outing` 포함. 기관 단계 `offline` 알림도 사람이 닫는다 (12.17 결정)
 - [x] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령). 서버 쪽은 PR #37(I2 응답의 `commands`)로 구현했다. 기기가 명령을 받아 알림 상태를 푸는 처리는 펌웨어(노정운) 몫이다
-- [ ] `request_visit`, `submit_visit_result`, `visit_results` (12.23)
+- [x] `request_visit`, `submit_visit_result`, `visit_results` (I3 5·6절, 12.23). 시험은 `tests/database/b7_visit_results.test.sql`
+  - `visit_results`는 알림마다 한 행이고, 그 가구의 보호자와 배정된 담당자가 읽는다 (I3 10절 2번)
+  - `request_visit`: `open`·`acknowledged`이면 `visit_requested`로 바꾸고, 보호자 단계이면 기관 단계로 올리며 시스템 `notified_agency`를 남긴다. 이미 방문 요청한 알림은 그대로 돌려주고, 닫힌 알림은 `alert_already_closed`다
+  - `submit_visit_result`: 담당자만 부른다 (`not_staff`). 열린 알림은 그 사유로 닫고, 닫힌 알림은 `close_reason`을 바꾸지 않는다. 다시 넣으면 결과를 마지막 입력으로 바꾼다
+  - `notify_guardian`은 값만 저장한다. 보호자에게 가는 "방문 결과" 푸시는 B6 발송 함수를 넓힐 때 붙인다 (B6 문서 7절). 푸시 모양(I3 9절)을 정해야 한다
 
 시험은 `tests/database/i3_member_alert_rpc.test.sql`이다. 함수는 B2 규칙대로 `public`의 invoker 함수가 `private`의 definer 함수를 부르고, definer 함수가 `private.member_household_ids()`로 호출자의 가구를 확인한다. 트리거 함수 `private.create_member_for_user`는 호출자 확인이 없는 B2 규칙의 예외다 (앱이 부를 수 없다). 시험 자료는 트리거가 만든 `members` 행의 역할만 바꾼다 (`on conflict do update`).
 - [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)
