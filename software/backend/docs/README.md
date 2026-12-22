@@ -153,7 +153,7 @@ software/backend/
 - [x] `members`, `household_members`: Supabase Auth 사용자, 역할(`guardian`·`staff`), 가구 배정
 - [x] `devices`에 가구를 연결한다. 배정 전에도 기기 수신이 가능하다
 - [x] `alerts`, `alert_actions`: 알림 상태와 처리 기록. 종료 상태에는 시각과 사유가 필요하며, 사유는 AI 라벨로 쓴다
-- [x] `voice_messages`: 가족 음성 파일 경로와 가구별 버전
+- [x] `voice_messages`: 가족 음성 파일 경로와 번호 (번호는 2026.12.22부터 모든 가구가 함께 쓴다, B8)
 - [x] `push_tokens`: 보호자 앱의 FCM 등록 토큰 (B6)
 
 ### B2 접근 제어 (RLS)
@@ -299,9 +299,15 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
   - `voice_messages`에 `recorded_by`(올린 보호자)와 `duration_ms`(1~20000)를 더했다. B8 전에 넣은 행은 둘 다 비어 있을 수 있다
   - 비공개 Storage 버킷 `voice`: 크기 640 KiB(16 kHz 모노 16비트 20초 = 640,044바이트) 이하, `audio/wav`·`audio/x-wav`만 받는다. 경로는 `<household_id>/<uuid>.wav`이다
   - `storage.objects` 정책은 경로 앞의 가구 ID(`storage.foldername(name)[1]`)를 `private.member_household_ids()`로 거른다. 올리기(INSERT)는 그 가구의 보호자, 읽기(SELECT, 재생용 `createSignedUrl` 포함)는 그 가구의 보호자·담당자다. 덮어쓰기(UPDATE·`upsert`)와 지우기는 열지 않는다
-  - `add_voice_message(p_household_id, p_storage_path, p_duration_ms)`: 그 가구의 보호자만 부른다 (담당자·다른 가구 보호자는 `not_guardian`). 경로 모양과 버킷의 파일을 확인하고(`invalid_path`), 길이를 확인한 뒤(`invalid_input`) 가구의 최신 버전 + 1을 만든다. 같은 경로로 다시 부르면 새 버전 없이 그 행을 돌려준다 (앱의 재시도)
-  - 기기 내려받기: 기기가 묶음에 `voice_version`을 보내고 가구에 더 큰 버전이 있으면 응답의 `voice`에 `{ version, url }`을 준다. 주소는 1시간 유효한 서명 주소다. 지금 펌웨어는 `voice_version`을 보내지 않으므로 `null`이다. `ingest_response`에 `p_voice_version`(기본값 null)을 더했다
-  - 시험은 `tests/database/b8_voice.test.sql`(버킷·정책·`add_voice_message`), `i2_response.test.sql` 6절(기기 응답), `functions/tests/ingest-test.ts`(서명 주소)다
+  - `add_voice_message(p_household_id, p_storage_path, p_duration_ms)`: 그 가구의 보호자만 부른다 (담당자·다른 가구 보호자는 `not_guardian`). 경로 모양과 버킷의 파일을 확인하고(`invalid_path`), 길이를 확인한 뒤(`invalid_input`) 모든 가구가 함께 쓰는 번호(시퀀스 `private.voice_version_seq`)의 다음 값으로 행을 만든다. 같은 경로로 다시 부르면 새 번호 없이 그 행을 돌려준다 (앱의 재시도)
+  - 기기 내려받기: 기기가 묶음에 `voice_version`을 보내고 그 번호가 가구의 지금 음성 번호(가장 큰 번호, 없으면 0)와 다르면 응답의 `voice`에 `{ version, url }`을 준다. 주소는 1시간 유효한 서명 주소다. 지금 펌웨어는 `voice_version`을 보내지 않으므로 `null`이다. `ingest_response`에 `p_voice_version`(기본값 null)을 더했다
+  - 음성 번호 규칙 (2026.12.22 구승민 결정, ETag 방식. `20261222024829_voice_version_etag.sql`): 전체 규칙과 경우별 응답 표는 `I2_응답_제안.md` 5절이다
+    - 번호는 가구마다 세지 않고 모든 가구가 함께 쓴다 (1부터 2³¹-1까지, 0은 "펌웨어 내장 음성만"). 한 가구 안에서 1, 2, 3으로 이어지지 않을 수 있다. 고유 조건도 가구별에서 전체로 바꿨다
+    - 서버는 기기 번호가 가구의 지금 음성 번호와 같은지만 본다. 같으면 `null`, 다르면 지금 음성을 준다 (기기 번호가 더 커도 준다)
+    - 다른데 가구에 음성이 없으면 `{ "version": 0, "url": null }`을 준다. 내장 음성으로 돌아가라는 뜻이고, 이때는 서명 주소를 만들지 않는다
+    - 바꾼 까닭: 앞의 규칙(가구마다 1부터, 더 큰 번호만)으로는 기기를 다른 가구로 옮기면(B9) 새 가구의 음성을 받지 못하거나 앞 가구의 음성이 기기에 남았다
+    - 이미 있는 행은 가구끼리 번호가 겹칠 때만 마이그레이션이 새로 매긴다. `add_voice_message`의 인자·이름·오류는 그대로다 (돌려주는 `version`의 뜻만 바뀐다)
+  - 시험은 `tests/database/b8_voice.test.sql`(버킷·정책·`add_voice_message`·번호), `i2_response.test.sql` 6절(기기 응답, 옮긴 기기), `functions/tests/ingest-test.ts`(서명 주소, `url: null`)다
 - [ ] B8 후속: 요청(I1) `openapi.yaml`에 `voice_version`을 더하는 하드웨어 문서 PR, 펌웨어의 내려받기(H9), I3 6절 표에 `add_voice_message` 더하기, `device_status.voice_version`(기기 반영 여부, I3 8절)
 - [x] B9: QR의 기기 ID로 기기를 가구에 등록한다. `register_device`가 등록 코드(해시만 저장, 한 번 쓰면 무효)를 확인하고 가구를 만들고, 보호자와 기기를 연결한다. 기기 추가(`private.add_device`)가 기기 토큰과 등록 코드를 함께 만든다 (2026.12.21 운영자 결정)
 - [x] B9: 기기 이동 함수(`private.move_device`). 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)

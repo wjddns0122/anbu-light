@@ -53,9 +53,10 @@ insert into public.alert_actions (id, alert_id, actor, member_id, type) values
   ('30000000-0000-0000-0000-0000000000b1', '20000000-0000-0000-0000-00000000000b', 'member', '00000000-0000-0000-0000-0000000000b1', 'acknowledged'),
   ('30000000-0000-0000-0000-0000000000b0', '20000000-0000-0000-0000-00000000000b', 'system', null, 'notified_agency');
 
+-- 음성 번호는 모든 가구가 함께 쓴다 (가구끼리 겹치지 않는다).
 insert into public.voice_messages (household_id, version, storage_path) values
   ('10000000-0000-0000-0000-00000000000a', 1, 'rls-test/a/1.wav'),
-  ('10000000-0000-0000-0000-00000000000b', 1, 'rls-test/b/1.wav');
+  ('10000000-0000-0000-0000-00000000000b', 2, 'rls-test/b/2.wav');
 
 -- 시간대별 집계(A1)는 예약 작업이 만든다. 권한 시험에는 가구마다 한 행씩 넣는다.
 -- 배정 이력(device_assignments)은 위에서 기기를 넣을 때 트리거가 가구 A·B에 하나씩 만들었다.
@@ -542,7 +543,7 @@ select set_eq(
 );
 select set_eq(
   $$ select household_id, version from public.voice_messages $$,
-  $$ values ('10000000-0000-0000-0000-00000000000b'::uuid, 1) $$,
+  $$ values ('10000000-0000-0000-0000-00000000000b'::uuid, 2) $$,
   '보호자 B: voice_messages는 가구 B만'
 );
 select set_eq(
@@ -653,7 +654,7 @@ select set_eq(
   $$ select household_id, version from public.voice_messages $$,
   $$ values
     ('10000000-0000-0000-0000-00000000000a'::uuid, 1),
-    ('10000000-0000-0000-0000-00000000000b', 1) $$,
+    ('10000000-0000-0000-0000-00000000000b', 2) $$,
   '담당자 AB: voice_messages는 가구 A·B'
 );
 select set_eq(

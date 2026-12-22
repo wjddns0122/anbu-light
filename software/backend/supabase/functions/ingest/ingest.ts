@@ -4,7 +4,7 @@
 export const MAX_BODY = 64 * 1024;
 export const MAX_RECORDS = 60;
 // 가족 음성 내려받기 주소의 유효 시간(초). 1시간은 S3 서명 주소의 흔한 기본값이다.
-// 기기가 바쁘거나(확인 중 등) 내려받기를 한 번 실패해도 넉넉하다. 내려받기 전까지는 다음 묶음마다 새 주소를 받는다.
+// 기기가 바쁘거나(확인 중 등) 내려받기를 한 번 실패해도 넉넉하다. 기기가 받은 번호를 voice_version으로 보내기 전까지는 묶음마다 새 주소를 받는다.
 export const VOICE_URL_TTL_S = 60 * 60;
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
@@ -31,8 +31,9 @@ export type RejectedRow = { device_id: string; data: unknown };
 // I2 응답의 alerts 한 항목과 명령 (I2 2·4절)
 export type AlertItem = { seq: number; alert_id: string | null; notified: boolean };
 export type Command = { type: "alert_closed"; boot_id: number; seq: number };
-// voice: 기기가 가진 버전보다 새 음성의 버전과 voice 버킷 안 경로 (I2 5절). 없으면 null
-export type VoiceRef = { version: number; path: string };
+// voice: 기기가 보낸 voice_version이 가구의 지금 음성 번호와 다를 때의 지금 음성 번호와 voice 버킷 안 경로 (I2 5절).
+// 가구에 음성이 없으면 { version: 0, path: null }이다 (내장 음성으로 돌아가라는 뜻). 같으면 null
+export type VoiceRef = { version: number; path: string | null };
 export type DeviceResponse = { alerts: AlertItem[]; commands: Command[]; voice: VoiceRef | null };
 
 export type IngestDeps = {
@@ -73,8 +74,10 @@ const str = (v: unknown) => (typeof v === "string" ? v : null);
 const bool = (v: unknown) => (typeof v === "boolean" ? v : null);
 const count = (v: unknown) => (int(v) !== null && (v as number) >= 0 ? (v as number) : null);
 
+// 경로가 없으면(가구에 음성이 없다) 주소를 만들지 않고 url을 null로 준다.
 // 주소를 만들지 못하면 voice만 null로 주고 기록·알림 응답은 그대로 준다. 기기는 다음 묶음에서 다시 받는다.
 async function voiceLink(voice: VoiceRef, deps: IngestDeps) {
+  if (voice.path === null) return { version: voice.version, url: null };
   try {
     return { version: voice.version, url: await deps.signVoiceUrl(voice.path) };
   } catch (e) {
