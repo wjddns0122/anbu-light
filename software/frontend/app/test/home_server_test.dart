@@ -37,6 +37,7 @@ HouseholdRow household({
   double? humidity = 40.4,
   bool envSimulated = false,
   DateTime? checkStartedAt,
+  int staffCount = 1,
 }) => HouseholdRow(
   householdId: id,
   alias: '하계동 E',
@@ -52,6 +53,7 @@ HouseholdRow household({
   humidity: humidity,
   envSimulated: envSimulated,
   checkStartedAt: checkStartedAt,
+  staffCount: staffCount,
 );
 
 HourRow hour(int day, int h, int motion, {int covered = 60, double? temp}) =>
@@ -64,6 +66,48 @@ HourRow hour(int day, int h, int motion, {int covered = 60, double? temp}) =>
     );
 
 void main() {
+  test('담당자가 없는 가구의 홈은 기관에 알렸다고 하지 않는다 (I3 3절)', () {
+    final sos =
+        presentHome(household(status: 'emergency', staffCount: 0), now: now)
+            as AlertHome;
+    expect(sos.description, contains('보호자에게만'));
+    expect(sos.description, isNot(contains('기관에도')));
+    final off =
+        presentHome(household(status: 'offline', staffCount: 0), now: now)
+            as OfflineHome;
+    expect(off.escalation.last.label, isNot(contains('기관에도')));
+  });
+
+  test('다시 연결됐지만 닫지 않은 끊김 알림은 다시 연결됐다고 보인다', () {
+    final home =
+        presentHome(
+              household(status: 'alert', openAlertId: 'a1'),
+              now: now,
+              alert: AlertRow(
+                id: 'a1',
+                alertNo: 1,
+                householdId: 'h1',
+                alias: null,
+                kind: 'offline',
+                stage: 'agency',
+                state: 'acknowledged',
+                testMode: false,
+                createdAt: kstAt(19, 23, 0),
+                occurredAt: kstAt(19, 22, 0),
+                actions: [
+                  ActionRow(
+                    actor: 'system',
+                    type: 'reconnected',
+                    createdAt: kstAt(20, 8, 0),
+                  ),
+                ],
+              ),
+            )
+            as AlertHome;
+    expect(home.title, '기기가 다시 연결됐어요');
+    expect(home.description, contains('12.19 22:00 이후 끊겼다가 08:00에'));
+  });
+
   group('정상(B1)', () {
     test('마지막 움직임·소식·온습도와 오늘 시간별 움직임을 보인다', () {
       final home =

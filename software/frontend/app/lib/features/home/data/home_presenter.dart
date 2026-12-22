@@ -48,15 +48,11 @@ String _alias(HouseholdRow h) => h.alias ?? '이름 없는 가구';
 
 String _device(HouseholdRow h) => h.deviceId ?? '등록된 기기 없음';
 
-/// 오늘이 아니면 날짜도 붙인다: "12.20 09:30"
-String _when(DateTime t, DateTime now) =>
-    md(t) == md(now) ? hm(t) : '${md(t)} ${hm(t)}';
-
 String _checked(HouseholdRow h, DateTime now) {
   final at = h.statusAt;
   if (at == null) return '';
   final stale = now.difference(at) > statusStale;
-  return '${_when(at, now)} 기준${stale ? ' · 서버 갱신 지연' : ''}';
+  return '${when(at, now)} 기준${stale ? ' · 서버 갱신 지연' : ''}';
 }
 
 /// 오늘 0시(KST)를 UTC로
@@ -121,7 +117,7 @@ NormalHome _normal(
     thresholdLabel: testMode ? '시험 모드' : '/ ${span(quietThreshold)}',
     lastMotionText: lastMotion == null
         ? '아직 움직임 기록이 없어요'
-        : '${_when(lastMotion, now)}에 움직임이 있었어요',
+        : '${when(lastMotion, now)}에 움직임이 있었어요',
     lastSeenText: seenAgo == null
         ? '기기 소식을 기다리고 있어요'
         : seenAgo == '방금'
@@ -195,7 +191,7 @@ CheckingHome _checking(
     headline: '가족 목소리로 여쭤보는 중이에요',
     sinceText: lastMotion == null
         ? '움직임 기록이 없어요'
-        : '${_when(lastMotion, now)} 이후 움직임이 없어요',
+        : '${when(lastMotion, now)} 이후 움직임이 없어요',
     attempts: attempts,
     note:
         '버튼을 누르시면 바로 정상으로 돌아가요. '
@@ -219,7 +215,7 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
     final done = !now.isBefore(at);
     return EscalationStep(
       label: label,
-      time: done ? hm(at) : '${hm(at)} 예정',
+      time: done ? when(at, now) : '${when(at, now)} 예정',
       done: done,
     );
   }
@@ -234,7 +230,7 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
         ? 1
         : (gone.inSeconds / offlineAgency.inSeconds).clamp(0, 1),
     sinceText: seen != null
-        ? '${_when(seen, now)} 이후 기기 소식이 없어요'
+        ? '${when(seen, now)} 이후 기기 소식이 없어요'
         : h.deviceId == null
         ? '등록된 기기가 없어요'
         : '아직 기기 소식을 받은 적이 없어요',
@@ -244,7 +240,10 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
         : [
             step('10분 · 끊김 표시', offlineShown),
             step('1시간 · 보호자 알림', offlineGuardian),
-            step('6시간 · 기관에도 표시', offlineAgency),
+            step(
+              h.staffCount == 0 ? '6시간 · 아직 기관에 연결되지 않음' : '6시간 · 기관에도 표시',
+              offlineAgency,
+            ),
           ],
     checklist: const [
       '어르신께 전화해 보세요',
@@ -255,7 +254,7 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
     lastRecord: LastRecord(
       timeLabel: h.lastMotionAt == null
           ? '움직임 기록 없음'
-          : '${_when(h.lastMotionAt!, now)} 움직임',
+          : '${when(h.lastMotionAt!, now)} 움직임',
       envText: t == null
           ? '온습도 기록 없음'
           : '실내 ${t.toStringAsFixed(1)}°C'
@@ -275,27 +274,37 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
   final emergency = h.status == 'emergency';
   final test = a?.testMode ?? false ? '[시험] ' : '';
   final kind = a?.kind ?? (emergency ? 'emergency' : 'alert');
-  final title = switch (kind) {
-    'emergency' => '비상 버튼을 눌렀어요',
-    'no_response' => '대답 없음',
-    'temp_high' => '실내 온도가 높아요',
-    'temp_low' => '실내 온도가 낮아요',
-    'offline' => '기기 소식이 없어요',
-    _ => '알림이 있어요',
-  };
-  final description = switch (kind) {
-    'emergency' => '어르신이 기기의 큰 버튼을 3초 동안 눌렀어요. 기관에도 같이 알렸어요.',
-    'no_response' => '오랫동안 움직임이 없어 가족 목소리로 여쭤봤지만 대답이 없었어요.',
-    'temp_high' => '실내 온도가 높은 상태가 이어지고 있어요.',
-    'temp_low' => '실내 온도가 낮은 상태가 이어지고 있어요.',
-    _ => '알림 내용을 확인해 주세요.',
-  };
+  // 온도·끊김은 알림 상세와 같은 글을 쓴다 (끝난 상황을 이어지는 것처럼 쓰지 않는다)
+  final live = a != null && (kind == 'offline' || kind.startsWith('temp'))
+      ? situation(a, now)
+      : null;
+  final title =
+      live?.$1 ??
+      switch (kind) {
+        'emergency' => '비상 버튼을 눌렀어요',
+        'no_response' => '대답 없음',
+        'temp_high' => '실내 온도가 높아요',
+        'temp_low' => '실내 온도가 낮아요',
+        'offline' => '기기 소식이 없어요',
+        _ => '알림이 있어요',
+      };
+  final description =
+      live?.$2 ??
+      switch (kind) {
+        'emergency' =>
+          '어르신이 기기의 큰 버튼을 3초 동안 눌렀어요. '
+              '${h.staffCount == 0 ? '아직 기관에 연결되지 않아 보호자에게만 알렸어요.' : '기관에도 같이 알렸어요.'}',
+        'no_response' => '오랫동안 움직임이 없어 가족 목소리로 여쭤봤지만 대답이 없었어요.',
+        'temp_high' => '실내 온도가 높은 상태가 이어지고 있어요.',
+        'temp_low' => '실내 온도가 낮은 상태가 이어지고 있어요.',
+        _ => '알림 내용을 확인해 주세요.',
+      };
 
   final parts = <String>[];
   if (a != null) {
     final ack = a.firstAcknowledged;
     if (ack != null) {
-      parts.add('${subj(actorName(ack))} ${hm(ack.createdAt)}에 확인');
+      parts.add('${subj(actorName(ack))} ${when(ack.createdAt, now)}에 확인');
     }
     parts.add(switch (a.state) {
       'visit_requested' => '방문 요청함',
@@ -312,7 +321,7 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
     emergency: emergency,
     alertId: a?.id ?? h.openAlertId ?? '',
     title: '$test$title',
-    time: a == null ? '' : _when(a.shownAt, now),
+    time: a == null ? '' : when(a.shownAt, now),
     description: description,
     progressText: parts.isEmpty ? '알림 탭에서 확인해 주세요' : parts.join(' · '),
   );

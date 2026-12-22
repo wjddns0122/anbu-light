@@ -21,6 +21,7 @@ class HouseholdRow {
     this.envSimulated = false,
     this.checkStartedAt,
     this.askCount = 0,
+    this.staffCount = 1,
   });
 
   factory HouseholdRow.fromJson(Map<String, dynamic> j) => HouseholdRow(
@@ -40,13 +41,14 @@ class HouseholdRow {
     envSimulated: j['env_simulated'] as bool? ?? false,
     checkStartedAt: _time(j['check_started_at']),
     askCount: (j['ask_count'] as num?)?.toInt() ?? 0,
+    staffCount: (j['staff_count'] as num?)?.toInt() ?? 1,
   );
 
   static const columns =
       'household_id, alias, status, status_rank, status_at, '
       'open_alert_id, open_alert_count, device_id, last_seen_at, '
       'last_motion_at, temp_c, humidity, env_at, env_simulated, '
-      'check_started_at, ask_count';
+      'check_started_at, ask_count, staff_count';
 
   final String householdId;
   final String? alias;
@@ -70,6 +72,9 @@ class HouseholdRow {
   final bool envSimulated;
   final DateTime? checkStartedAt;
   final int askCount;
+
+  /// 배정된 담당자 수. 0이면 기관 안내를 보이지 않는다 (I3 3절 "기관 연결")
+  final int staffCount;
 }
 
 /// `hourly_activity`의 한 시간 칸 (A1, I3 7절)
