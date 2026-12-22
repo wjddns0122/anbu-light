@@ -101,10 +101,12 @@ class SupabaseAlertRepository implements AlertRepository {
       await _client.rpc<void>(fn, params: params);
     } on PostgrestException catch (e) {
       throw AlertActionException(switch (e.code) {
-        // 함수가 아직 서버에 없다 (예: request_visit은 B7에서 더한다)
+        // 함수가 서버에 없다 (앱이 서버보다 먼저 나간 경우)
         'PGRST202' => '아직 준비 중인 기능이에요.',
         _ when e.message == 'alert_not_found' =>
           '이 알림을 처리할 수 없어요. 가구 연결을 확인해 주세요.',
+        // 그사이 닫힌 알림에 방문 요청 (I3 6절)
+        _ when e.message == 'alert_already_closed' => '이미 닫힌 알림이에요.',
         _ => '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
       });
     }

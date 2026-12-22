@@ -64,7 +64,7 @@ String reasonLabel(String? reason) => switch (reason) {
   'hospital' => '병원',
   'ems' => '119 이송',
   'device_issue' => '기기 문제',
-  'false_alarm' => '잘못 울림',
+  'false_alarm' => '오작동',
   _ => '닫힘',
 };
 
@@ -367,10 +367,13 @@ InfoAlert _info(AlertRow a, DateTime now, DeviceNow? d, AlertState state) {
     ),
     _ => ('알림', _alias(a), '알림 내용을 확인해 주세요.'),
   };
-  // 서버는 아무도 처리하지 않은(open) 알림만 저절로 닫는다 (I3 5절 "다시 연결")
+  // 서버는 아무도 처리하지 않은(open) 알림만 저절로 닫는다. 끊김은 보호자 단계일 때만이다
+  // (I3 5절 "다시 연결"). 6시간이 지나 기관 단계가 되면 사람이 닫아야 한다.
   final when = a.kind == 'offline' ? '다시 연결되면' : '온도가 돌아오면';
   final closing = switch (a.state) {
     'closed' => '',
+    'open' when a.kind == 'offline' && a.stage == 'agency' =>
+      ' 기관에도 알린 알림이라 저절로 닫히지 않아요. 상황이 끝나면 "알림 닫기"로 닫아 주세요.',
     'open' => ' 아무도 확인하지 않았으면 $when 알림이 저절로 닫혀요.',
     _ => ' 확인한 알림은 저절로 닫히지 않아요. 상황이 끝나면 "알림 닫기"로 닫아 주세요.',
   };

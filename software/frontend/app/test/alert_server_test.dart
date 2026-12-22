@@ -331,6 +331,21 @@ void main() {
       expect(d.guide, contains('저절로 닫히지 않아요'));
     });
 
+    test('기관까지 넘어간 끊김 알림은 다시 연결돼도 저절로 닫히지 않는다고 안내한다', () {
+      final d =
+          presentDetail(
+                alert(
+                  kind: 'offline',
+                  stage: 'agency',
+                  createdAt: kstAt(20, 3, 0),
+                ),
+                now: now,
+              )
+              as InfoAlert;
+      expect(d.guide, contains('저절로 닫히지 않아요'));
+      expect(d.guide, isNot(contains('저절로 닫혀요')));
+    });
+
     test('대답 없음: 30분이 지나 기관 단계면 넘어갔다고 보인다', () {
       final d =
           presentDetail(
@@ -591,7 +606,7 @@ void main() {
       return '';
     }
 
-    // request_visit은 아직 서버에 없다 (B7)
+    // 앱이 부르는 함수가 서버에 없을 때
     expect(
       await messageOf(
         failing(404, {
@@ -609,6 +624,15 @@ void main() {
         }).acknowledge('a1'),
       ),
       '이 알림을 처리할 수 없어요. 가구 연결을 확인해 주세요.',
+    );
+    expect(
+      await messageOf(
+        failing(400, {
+          'code': 'P0001',
+          'message': 'alert_already_closed',
+        }).requestVisit('a1'),
+      ),
+      '이미 닫힌 알림이에요.',
     );
   });
 
@@ -680,6 +704,63 @@ void main() {
       expect(find.text('기관 담당자에게 방문 요청'), findsNothing);
     });
 
+    testWidgets('그사이 닫힌 알림에 방문을 요청하면 알리고 닫힌 상세로 바꾼다', (tester) async {
+      AlertDetail detail(String state) => presentDetail(
+        alert(
+          state: state,
+          createdAt: kstAt(20, 9, 50),
+          closedAt: state == 'closed' ? kstAt(20, 9, 55) : null,
+          closeReason: state == 'closed' ? 'normal' : null,
+        ),
+        now: now,
+      );
+      final repo = _FakeRepo(
+        detail('open'),
+        failActions: true,
+        failure: const AlertActionException('이미 닫힌 알림이에요.'),
+      );
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [alertRepositoryProvider.overrideWithValue(repo)],
+        ),
+        signedIn: true,
+        location: Routes.alertDetail('a1'),
+      );
+      repo.detail = detail('closed'); // 다른 사람이 닫음
+      await tap(tester, find.text('기관 담당자에게 방문 요청'));
+      expect(find.text('이미 닫힌 알림이에요.'), findsOneWidget);
+      expect(find.text('닫힌 알림'), findsOneWidget);
+      expect(find.text('기관 담당자에게 방문 요청'), findsNothing);
+    });
+
+    testWidgets('대답 없음 상세의 고리는 확인한 뒤 "확인 완료"로 보인다', (tester) async {
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [
+            alertRepositoryProvider.overrideWithValue(
+              _FakeRepo(
+                presentDetail(
+                  alert(
+                    state: 'acknowledged',
+                    createdAt: kstAt(20, 9, 35),
+                    actions: [member('acknowledged', kstAt(20, 9, 41))],
+                  ),
+                  now: now,
+                ),
+              ),
+            ),
+          ],
+        ),
+        signedIn: true,
+        location: Routes.alertDetail('a1'),
+      );
+      expect(find.text('완료'), findsOneWidget);
+      expect(find.text('남음'), findsNothing);
+      expect(find.textContaining('예시'), findsNothing);
+    });
+
     testWidgets('서버가 답한 오류는 그 글을 보인다', (tester) async {
       final repo = _FakeRepo(
         presentDetail(
@@ -707,7 +788,7 @@ class _FakeRepo implements AlertRepository {
   _FakeRepo(this.detail, {this.failActions = false, Object? failure})
     : failure = failure ?? Exception('offline');
 
-  final AlertDetail detail;
+  AlertDetail detail;
   final bool failActions;
   final Object failure;
 

@@ -44,19 +44,27 @@ class AlertActions {
   AlertRepository get _repo => _ref.read(alertRepositoryProvider);
 
   Future<void> acknowledge(String alertId) async {
-    await _repo.acknowledge(alertId);
-    _refresh(alertId);
+    await _send(alertId, _repo.acknowledge(alertId));
   }
 
   Future<void> requestVisit(String alertId) async {
-    await _repo.requestVisit(alertId);
-    _refresh(alertId);
+    await _send(alertId, _repo.requestVisit(alertId));
   }
 
   Future<void> close(String alertId, CloseReason reason) async {
-    await _repo.close(alertId, reason);
-    _refresh(alertId);
+    await _send(alertId, _repo.close(alertId, reason));
     _ref.invalidate(closedAlertProvider(alertId));
+  }
+
+  /// 서버가 거절했으면 받아 둔 화면이 옛것일 수 있어(예: 그사이 닫힘) 그때도 다시 읽는다.
+  Future<void> _send(String alertId, Future<void> request) async {
+    try {
+      await request;
+    } on AlertActionException {
+      _refresh(alertId);
+      rethrow;
+    }
+    _refresh(alertId);
   }
 
   void _refresh(String alertId) {
