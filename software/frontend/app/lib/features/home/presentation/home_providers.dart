@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/no_retry.dart';
+import '../../../core/server_read.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../data/mock_home_repository.dart';
 import '../domain/home_repository.dart';
@@ -31,5 +31,5 @@ final selectedHouseholdProvider = NotifierProvider<SelectedHousehold, String?>(
 final homeStateProvider = FutureProvider.autoDispose<HomeState>((ref) {
   ref.watch(authSessionProvider);
   final id = ref.watch(selectedHouseholdProvider);
-  return ref.watch(homeRepositoryProvider).fetchHome(id);
+  return ref.watch(homeRepositoryProvider).fetchHome(id).timeout(readTimeout);
 }, retry: noRetry);

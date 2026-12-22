@@ -1,7 +1,9 @@
 // 홈(F3) 서버 연결: 가구 상태 → 화면 글자, 요청 모양, 가구 없음 안내, 1분마다 다시 읽기
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/core/server_read.dart';
 import 'package:anbu_guardian/features/alerts/data/alert_rows.dart';
 import 'package:anbu_guardian/features/auth/presentation/auth_providers.dart';
 import 'package:anbu_guardian/features/home/data/home_presenter.dart';
@@ -960,6 +962,24 @@ void main() {
     expect(find.textContaining('새로 불러오지 못했어요'), findsNothing);
   });
 
+  testWidgets('서버가 대답하지 않으면 기다리다 옛 값이라고 알린다', (tester) async {
+    final repo = _Switching();
+    await pumpApp(
+      tester,
+      ProviderContainer(
+        overrides: [homeRepositoryProvider.overrideWithValue(repo)],
+      ),
+      signedIn: true,
+      location: Routes.home,
+    );
+    repo.hang = true;
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(readTimeout + const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('10:05 기준'), findsOneWidget);
+    expect(find.textContaining('새로 불러오지 못했어요'), findsOneWidget);
+  });
+
   testWidgets('로그인해 있으면 홈을 1분마다 서버에서 다시 읽는다', (tester) async {
     final counting = _Counting();
     final container = ProviderContainer(
@@ -1002,8 +1022,12 @@ class _Fixed implements HomeRepository {
 class _Switching implements HomeRepository {
   Object? error;
 
+  /// true면 대답하지 않는다
+  bool hang = false;
+
   @override
   Future<HomeState> fetchHome(String? householdId) async {
+    if (hang) return Completer<HomeState>().future;
     if (error case final e?) throw e;
     return const MockHomeRepository().fetchHome(householdId);
   }

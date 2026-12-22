@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/no_retry.dart';
+import '../../../core/server_read.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../home/presentation/home_providers.dart';
 import '../data/mock_alert_repository.dart';
@@ -16,19 +16,25 @@ final alertRepositoryProvider = Provider<AlertRepository>(
 
 final alertListProvider = FutureProvider.autoDispose<AlertList>((ref) {
   ref.watch(authSessionProvider);
-  return ref.watch(alertRepositoryProvider).fetchAlerts();
+  return ref.watch(alertRepositoryProvider).fetchAlerts().timeout(readTimeout);
 }, retry: noRetry);
 
 final alertDetailProvider = FutureProvider.autoDispose
     .family<AlertDetail, String>((ref, id) {
       ref.watch(authSessionProvider);
-      return ref.watch(alertRepositoryProvider).fetchDetail(id);
+      return ref
+          .watch(alertRepositoryProvider)
+          .fetchDetail(id)
+          .timeout(readTimeout);
     }, retry: noRetry);
 
 final closedAlertProvider = FutureProvider.autoDispose
     .family<ClosedAlert, String>((ref, id) {
       ref.watch(authSessionProvider);
-      return ref.watch(alertRepositoryProvider).fetchClosed(id);
+      return ref
+          .watch(alertRepositoryProvider)
+          .fetchClosed(id)
+          .timeout(readTimeout);
     }, retry: noRetry);
 
 /// 알림 처리 (PRD F4: 확인함, 방문 요청, 종료 + 사유).
