@@ -201,7 +201,7 @@ Deno.test("인증·형식 오류는 기존 응답 그대로이고 기록을 넣�
   }
 });
 
-// 가족 음성 (B8, I2 5절). 새 버전이 있는지는 DB 함수가 정하고, 수신 함수는 경로를 서명 주소로 바꾼다.
+// 가족 음성 (B8, I2 5절). 기기 번호가 가구의 지금 음성 번호와 다른지는 DB 함수가 정하고, 수신 함수는 경로를 서명 주소로 바꾼다.
 Deno.test("voice_version을 보내지 않으면 null로 묻고 voice는 null이다 (지금 펌웨어)", async () => {
   const { deps, calls } = fakeDeps();
   const body = await (await handle(post(batch([MOTION_9])), deps)).json();
@@ -209,7 +209,7 @@ Deno.test("voice_version을 보내지 않으면 null로 묻고 voice는 null이�
   assertEquals(body.voice, null);
 });
 
-Deno.test("새 음성이 있으면 { version, url }을 주고 경로는 서명 주소로만 전한다", async () => {
+Deno.test("번호가 다르고 가구에 음성이 있으면 { version, url }을 주고 경로는 서명 주소로만 전한다", async () => {
   const response: FakeResponse = { alerts: [], commands: [], voice: { version: 4, path: VOICE_PATH } };
   const { deps, calls } = fakeDeps({ response });
   const res = await handle(post({ ...batch([MOTION_9]), voice_version: 3 }), deps);
@@ -219,11 +219,21 @@ Deno.test("새 음성이 있으면 { version, url }을 주고 경로는 서명 �
   assertEquals(calls.slice(-2), [["loadResponse", "i2-dev-a", 7, [9], 3], ["signVoiceUrl", VOICE_PATH]]);
 });
 
-Deno.test("버전이 같거나 새 음성이 없으면 voice는 null이고 주소를 만들지 않는다", async () => {
+Deno.test("번호가 같으면 voice는 null이고 주소를 만들지 않는다", async () => {
   const { deps, calls } = fakeDeps();
   const body = await (await handle(post({ ...batch([]), voice_version: 4 }), deps)).json();
   assertEquals(calls.at(-1), ["loadResponse", "i2-dev-a", 7, [], 4]);
   assertEquals(body.voice, null);
+});
+
+Deno.test("번호가 다르고 가구에 음성이 없으면 { version: 0, url: null }을 주고 주소를 만들지 않는다", async () => {
+  const response: FakeResponse = { alerts: [], commands: [], voice: { version: 0, path: null } };
+  const { deps, calls } = fakeDeps({ response });
+  const res = await handle(post({ ...batch([MOTION_9]), voice_version: 7 }), deps);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.voice, { version: 0, url: null });
+  assertEquals(calls.at(-1), ["loadResponse", "i2-dev-a", 7, [9], 7]);
 });
 
 Deno.test("voice_version이 0 이상의 정수가 아니면 보내지 않은 것으로 본다", async () => {

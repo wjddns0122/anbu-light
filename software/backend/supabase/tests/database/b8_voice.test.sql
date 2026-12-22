@@ -5,7 +5,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(36);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A1·A2, 담당자 S / 가구 B: 보호자 B / 가구 없는 보호자 N
@@ -215,47 +215,37 @@ select throws_ok(
 select is(
   (select count(*)::int from public.voice_messages v where v.household_id = '10000000-0000-0000-0000-0000000008aa'),
   0,
-  '오류가 난 호출은 버전을 만들지 않았다'
+  '오류가 난 호출은 음성 행을 만들지 않았다'
 );
 
 
--- 5. add_voice_message 성공과 버전
+-- 5. add_voice_message 성공과 번호. 번호는 모든 가구가 함께 쓰는 번호(private.voice_version_seq)에서 받는다.
+-- 다른 시험이 번호를 먼저 썼을 수 있으므로 값이 아니라 순서와 겹침을 본다.
+-- 가구 A(A1) → 가구 A 재시도 → 가구 B → 가구 A(A2) 순서로 번갈아 저장한다.
 select is(
-  (select row(v.household_id, v.version, v.storage_path, v.recorded_by, v.duration_ms)::text
+  (select row(v.household_id, v.version > 0, v.storage_path, v.recorded_by, v.duration_ms)::text
    from public.add_voice_message('10000000-0000-0000-0000-0000000008aa',
      '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a1.wav', 20000) v),
-  row('10000000-0000-0000-0000-0000000008aa'::uuid, 1,
+  row('10000000-0000-0000-0000-0000000008aa'::uuid, true,
     '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a1.wav',
     '00000000-0000-0000-0000-0000000008a1'::uuid, 20000)::text,
-  '보호자 A1: 첫 음성은 버전 1이고 올린 사람과 길이(20초까지)를 남긴다'
+  '보호자 A1: 첫 음성은 1 이상의 번호를 받고 올린 사람과 길이(20초까지)를 남긴다'
 );
 select is(
   (select v.version from public.add_voice_message('10000000-0000-0000-0000-0000000008aa',
      '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a1.wav', 20000) v),
-  1,
-  '보호자 A1: 같은 경로로 다시 부르면(재시도) 새 버전을 만들지 않고 그 행을 돌려준다'
-);
-
-set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000008a2", "role": "authenticated"}';
-select is(
-  (select row(v.version, v.recorded_by, v.duration_ms)::text
-   from public.add_voice_message('10000000-0000-0000-0000-0000000008aa',
-     '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a2.wav', 1) v),
-  row(2, '00000000-0000-0000-0000-0000000008a2'::uuid, 1)::text,
-  '보호자 A2: 같은 가구의 다음 음성은 버전 2이고 올린 사람은 A2다'
-);
-select is(
-  (select array_agg(v.version order by v.version) from public.voice_messages v),
-  array[1, 2],
-  '보호자 A2: 가구 A의 음성 버전 1·2를 읽는다'
+  (select v.version from public.voice_messages v
+   where v.storage_path = '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a1.wav'),
+  '보호자 A1: 같은 경로로 다시 부르면(재시도) 새 번호를 만들지 않고 그 행을 돌려준다'
 );
 
 set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000008b1", "role": "authenticated"}';
 select is(
-  (select v.version from public.add_voice_message('10000000-0000-0000-0000-0000000008bb',
+  (select row(v.household_id, v.recorded_by, v.duration_ms)::text
+   from public.add_voice_message('10000000-0000-0000-0000-0000000008bb',
      '10000000-0000-0000-0000-0000000008bb/30000000-0000-4000-8000-0000000008b1.wav', 3000) v),
-  1,
-  '보호자 B: 버전은 가구마다 따로 센다 (가구 B는 1부터)'
+  row('10000000-0000-0000-0000-0000000008bb'::uuid, '00000000-0000-0000-0000-0000000008b1'::uuid, 3000)::text,
+  '보호자 B: 가구 B의 음성을 저장한다'
 );
 select is(
   (select count(*)::int from public.voice_messages v where v.household_id = '10000000-0000-0000-0000-0000000008aa'),
@@ -264,12 +254,51 @@ select is(
 );
 select throws_ok(
   $$ insert into public.voice_messages (household_id, version, storage_path)
-     values ('10000000-0000-0000-0000-0000000008bb', 9, '10000000-0000-0000-0000-0000000008bb/x.wav') $$,
+     values ('10000000-0000-0000-0000-0000000008bb', 2147483647, '10000000-0000-0000-0000-0000000008bb/x.wav') $$,
   '42501', null,
   '보호자 B: voice_messages에 직접 넣지 못한다 (add_voice_message로만)'
 );
 
+set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000008a2", "role": "authenticated"}';
+select is(
+  (select row(v.household_id, v.recorded_by, v.duration_ms)::text
+   from public.add_voice_message('10000000-0000-0000-0000-0000000008aa',
+     '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a2.wav', 1) v),
+  row('10000000-0000-0000-0000-0000000008aa'::uuid, '00000000-0000-0000-0000-0000000008a2'::uuid, 1)::text,
+  '보호자 A2: 같은 가구의 다음 음성을 저장하고 올린 사람은 A2다'
+);
+select is(
+  (select count(*)::int from public.voice_messages v),
+  2,
+  '보호자 A2: 가구 A의 음성 둘만 읽는다'
+);
+
+-- 번호 확인 (postgres 권한으로 세 행을 모두 본다)
 reset role;
+select ok(
+  (select a1.version < b1.version and b1.version < a2.version
+   from public.voice_messages a1, public.voice_messages b1, public.voice_messages a2
+   where a1.storage_path = '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a1.wav'
+     and b1.storage_path = '10000000-0000-0000-0000-0000000008bb/30000000-0000-4000-8000-0000000008b1.wav'
+     and a2.storage_path = '10000000-0000-0000-0000-0000000008aa/30000000-0000-4000-8000-0000000008a2.wav'),
+  '두 가구가 번갈아 저장하면 번호가 겹치지 않고 저장한 순서대로 커진다 (가구 A의 두 번호 사이에 가구 B의 번호가 있다)'
+);
+select throws_ok(
+  $$ insert into public.voice_messages (household_id, version, storage_path)
+     select '10000000-0000-0000-0000-0000000008bb', v.version, '10000000-0000-0000-0000-0000000008bb/y.wav'
+     from public.voice_messages v
+     where v.household_id = '10000000-0000-0000-0000-0000000008aa'
+     limit 1 $$,
+  '23505', null,
+  '다른 가구가 쓴 번호로는 행을 넣지 못한다 (번호는 전체에서 하나뿐이다)'
+);
+select is(
+  (select row(s.min_value, s.max_value, s.cycle)::text
+   from pg_sequences s where s.schemaname = 'private' and s.sequencename = 'voice_version_seq'),
+  row(1::bigint, 2147483647::bigint, false)::text,
+  '번호는 1부터 2147483647(integer 범위)까지이고 끝에서 처음으로 돌아가지 않는다'
+);
+
 select ok(
   has_function_privilege('authenticated', 'public.add_voice_message(uuid, text, integer)', 'EXECUTE')
     and not has_function_privilege('anon', 'public.add_voice_message(uuid, text, integer)', 'EXECUTE'),
