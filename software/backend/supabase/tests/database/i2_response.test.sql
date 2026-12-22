@@ -4,7 +4,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(35);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 S, 기기 i2-dev-a / 가구 C: 담당자 S만, 기기 i2-dev-c / 가구에 등록되지 않은 기기 i2-dev-none
@@ -246,48 +246,112 @@ select is(
 
 
 
--- 6. 가족 음성 (B8, I2 5절). 기기가 보낸 voice_version보다 그 가구에 큰 버전이 있을 때만 가장 큰 버전을 준다.
--- 가구 A에 버전 1·2를 둔다. 가구 C에는 음성이 없다. 경로는 add_voice_message가 확인하므로 여기서는 행만 넣는다.
+-- 6. 가족 음성 (B8, I2 5절). 기기가 보낸 voice_version이 기기의 지금 가구의 지금 음성 번호와 같은지만 본다.
+-- 번호는 모든 가구가 함께 쓴다. 가구 A에 1·3, 가구 D에 5를 둔다. 가구 C·E에는 음성이 없다 (E에는 뒤에서 4를 넣는다).
+-- 옮기는 기기 i2-dev-move는 가구 D에서 시작한다. 가구 E에는 기기가 없다.
+-- 경로는 add_voice_message가 확인하므로 여기서는 행만 넣는다.
 reset role;
+insert into public.households (id, alias) values
+  ('10000000-0000-0000-0000-0000000012dd', '시험 가구 D'),
+  ('10000000-0000-0000-0000-0000000012ee', '시험 가구 E');
+insert into public.devices (device_id, token_hash, household_id) values
+  ('i2-dev-move', 'test-hash', '10000000-0000-0000-0000-0000000012dd');
 insert into public.voice_messages (household_id, version, storage_path, recorded_by, duration_ms) values
   ('10000000-0000-0000-0000-0000000012aa', 1, '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a1.wav', '00000000-0000-0000-0000-0000000012a1', 5000),
-  ('10000000-0000-0000-0000-0000000012aa', 2, '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a2.wav', '00000000-0000-0000-0000-0000000012a1', 8000);
+  ('10000000-0000-0000-0000-0000000012aa', 3, '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a3.wav', '00000000-0000-0000-0000-0000000012a1', 8000),
+  ('10000000-0000-0000-0000-0000000012dd', 5, '10000000-0000-0000-0000-0000000012dd/30000000-0000-4000-8000-0000000012d5.wav', null, 3000);
 set local role service_role;
 
 select is(
   public.ingest_response('i2-dev-a', 1, '{}'::bigint[]) -> 'voice',
   'null'::jsonb,
-  'voice_version을 보내지 않으면(지금 펌웨어) 새 음성이 있어도 voice는 null'
+  'voice_version을 보내지 않으면(지금 펌웨어) 가구에 음성이 있어도 voice는 null'
+);
+select is(
+  public.ingest_response('i2-dev-a', 1, '{}'::bigint[], -1) -> 'voice',
+  'null'::jsonb,
+  'voice_version이 0보다 작으면 보내지 않은 것으로 본다 (null)'
 );
 select is(
   public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 0) -> 'voice',
-  jsonb_build_object('version', 2, 'path', '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a2.wav'),
-  '버전 0(펌웨어 내장 음성): 가장 큰 버전 2와 그 경로를 준다'
+  jsonb_build_object('version', 3, 'path', '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a3.wav'),
+  '번호 0(펌웨어 내장 음성만): 가구의 지금 음성(가장 큰 번호 3)과 그 경로를 준다'
 );
 select is(
   public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 1) -> 'voice',
-  jsonb_build_object('version', 2, 'path', '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a2.wav'),
-  '버전 1을 가진 기기: 버전 2를 준다 (중간 버전을 건너뛰고 가장 큰 버전)'
-);
-select is(
-  public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 2) -> 'voice',
-  'null'::jsonb,
-  '버전이 같으면 null'
+  jsonb_build_object('version', 3, 'path', '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a3.wav'),
+  '앞 음성(1)을 가진 기기: 지금 음성 3을 준다'
 );
 select is(
   public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 3) -> 'voice',
   'null'::jsonb,
-  '기기 버전이 더 크면 null'
+  '번호가 같으면 null'
+);
+select is(
+  public.ingest_response('i2-dev-a', 1, '{}'::bigint[], 5) -> 'voice',
+  jsonb_build_object('version', 3, 'path', '10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-0000000012a3.wav'),
+  '기기 번호(5)가 더 커도, 다르면 지금 음성 3을 준다 (크고 작음은 보지 않는다)'
 );
 select is(
   public.ingest_response('i2-dev-c', 1, '{}'::bigint[], 0) -> 'voice',
   'null'::jsonb,
-  '음성이 없는 가구의 기기는 null (다른 가구 A의 음성을 주지 않는다)'
+  '음성이 없는 가구의 기기가 번호 0을 보내면 null (같다)'
+);
+select is(
+  public.ingest_response('i2-dev-c', 1, '{}'::bigint[], 3) -> 'voice',
+  jsonb_build_object('version', 0, 'path', null),
+  '음성이 없는 가구의 기기가 0이 아닌 번호를 보내면 { version: 0, path: null } (다른 가구 A의 음성을 주지 않는다)'
 );
 select is(
   public.ingest_response('i2-dev-none', 1, '{}'::bigint[], 0) -> 'voice',
   'null'::jsonb,
-  '가구에 등록되지 않은 기기는 null'
+  '가구에 등록되지 않은 기기는 번호 0에 null'
+);
+select is(
+  public.ingest_response('i2-dev-none', 1, '{}'::bigint[], 3) -> 'voice',
+  'null'::jsonb,
+  '가구에 등록되지 않은 기기는 0이 아닌 번호에도 null'
+);
+
+-- 옮긴 기기 (B9 move_device). 가구 D의 음성 5를 가진 기기를 옮긴다.
+select is(
+  public.ingest_response('i2-dev-move', 1, '{}'::bigint[], 5) -> 'voice',
+  'null'::jsonb,
+  '옮기기 전: 가구 D의 지금 음성 5를 가진 기기는 null'
+);
+select is(
+  private.move_device('i2-dev-move', '10000000-0000-0000-0000-0000000012ee'),
+  '10000000-0000-0000-0000-0000000012ee'::uuid,
+  '기기를 음성이 없는 가구 E로 옮긴다'
+);
+select is(
+  public.ingest_response('i2-dev-move', 1, '{}'::bigint[], 5) -> 'voice',
+  jsonb_build_object('version', 0, 'path', null),
+  '옮긴 기기: 새 가구에 음성이 없으면 { version: 0, path: null } (앞 가구 D의 음성을 남기지 않는다)'
+);
+reset role;
+insert into public.voice_messages (household_id, version, storage_path, recorded_by, duration_ms) values
+  ('10000000-0000-0000-0000-0000000012ee', 4, '10000000-0000-0000-0000-0000000012ee/30000000-0000-4000-8000-0000000012e4.wav', null, 3000);
+set local role service_role;
+select is(
+  public.ingest_response('i2-dev-move', 1, '{}'::bigint[], 5) -> 'voice',
+  jsonb_build_object('version', 4, 'path', '10000000-0000-0000-0000-0000000012ee/30000000-0000-4000-8000-0000000012e4.wav'),
+  '옮긴 기기: 새 가구 E의 지금 음성 4를 받는다 (기기가 가진 앞 가구의 번호 5보다 작아도 준다)'
+);
+select is(
+  public.ingest_response('i2-dev-move', 1, '{}'::bigint[], 4) -> 'voice',
+  'null'::jsonb,
+  '옮긴 기기: 받은 번호 4를 보내면 null'
+);
+select is(
+  private.move_device('i2-dev-move', null),
+  null::uuid,
+  '기기를 가구에서 뗀다'
+);
+select is(
+  public.ingest_response('i2-dev-move', 1, '{}'::bigint[], 4) -> 'voice',
+  'null'::jsonb,
+  '가구에서 뗀 기기는 null'
 );
 select is(
   public.ingest_response('i2-dev-a', 1, array[9, 10]::bigint[], 0) - 'voice',
