@@ -85,7 +85,8 @@ components:
             같은지만 본다. 같으면 null. 다르면 지금 음성 번호와 주소를 주고,
             가구에 음성이 없으면 version 0과 url null을 준다 (내장 음성으로 돌아가라).
             voice_version이 없거나 0 이상의 정수가 아니면, 기기가 가구에 없으면,
-            서버가 주소를 만들지 못하면 null. 기기는 받은 version을 저장해 다음 묶음부터 보낸다
+            서버가 주소를 만들지 못하면 null. 기기는 파일을 다 받고 확인한 뒤에 받은 version을 저장해
+            다음 묶음부터 보낸다. 받는 도중 실패하면 저장하지 않아 다음 응답에서 다시 받는다
           properties:
             version:
               type: integer
@@ -147,7 +148,7 @@ components:
           minimum: 0
           maximum: 2147483647
           description: >
-            (선택, B8) 기기가 지금 가진 가족 음성 번호 (마지막으로 받은 voice.version). 펌웨어 내장 음성만 있으면 0.
+            (선택, B8) 기기가 지금 가진 가족 음성 번호 (마지막으로 다 받아 저장한 voice.version). 펌웨어 내장 음성만 있으면 0.
             서버는 가구의 지금 음성 번호와 같은지만 본다.
             없거나 0 이상의 정수가 아니면 서버는 보내지 않은 것으로 보고 응답 voice를 null로 준다
         records:
