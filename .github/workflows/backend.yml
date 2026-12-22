@@ -2,8 +2,9 @@
 # - db-test: software/backend가 바뀐 PR과 main 반영 때 돈다.
 #   로컬에서 같은 시험: supabase test db --workdir software/backend
 # - db-push: main에 병합된 마이그레이션과 Edge Function만 클라우드 프로젝트에 반영한다.
-#   main push에서 마이그레이션이 바뀌면 supabase db push, 함수가 바뀌면 supabase functions deploy를 한다.
-#   수동 실행하면 둘 다 한다. db-test와 function-test가 통과한 뒤에만 돈다.
+#   main push에서 마이그레이션이나 함수가 바뀌면 supabase db push와 supabase functions deploy를 차례로 한다.
+#   수동 실행해도 같다. db-test와 function-test가 통과한 뒤에만 돈다.
+#   반영 직전에 main의 끝을 다시 읽는다. 이 커밋보다 새 반영 대상이 main에 있으면 건너뛴다 (그 커밋의 실행이 반영한다).
 #   저장소 변수 SUPABASE_DEPLOY_ENABLED가 'true'일 때만 돌고, 비밀값은 GitHub 환경 production에 둔다.
 #   준비 절차: software/backend/docs/클라우드_반영.md
 name: backend
@@ -106,9 +107,6 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
       SUPABASE_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
-      # 수동 실행이면 둘 다 반영한다.
-      DEPLOY_MIGRATIONS: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.migrations == 'true' }}
-      DEPLOY_FUNCTIONS: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.functions == 'true' }}
     steps:
       - name: 접속 정보 확인 (없으면 건너뜀)
         id: secrets
@@ -132,18 +130,54 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: supabase link --workdir software/backend --project-ref "$SUPABASE_PROJECT_ID"
 
+      # 연달아 병합하면 오래된 커밋의 실행이 새 커밋의 실행보다 늦게 잠금을 얻을 수 있다 (12.21 PR #60).
+      # 그대로 반영하면 오래된 함수가 새 함수를 덮어쓴다. 그래서 잠금을 얻은 뒤 main의 끝을 다시 읽는다.
+      # - 이 커밋이 main의 끝이면 반영한다.
+      # - main이 앞서 있어도 반영 대상(아래 두 폴더)이 이 커밋과 같으면 반영한다.
+      #   뒤 커밋은 반영 대상을 바꾸지 않아 반영 작업을 돌리지 않기 때문이다.
+      # - 반영 대상이 다르면 건너뛴다. 그것을 바꾼 뒤 커밋의 실행이 이 커밋의 변경까지 반영한다.
+      # - main을 읽지 못하면 실패로 두고 반영하지 않는다.
+      # 두 폴더는 changes 작업의 filters와 같게 둔다.
+      - name: 최신 커밋 확인 (새 반영 대상이 main에 있으면 건너뜀)
+        id: latest
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          main_sha="$(git rev-parse FETCH_HEAD)"
+          if [ "$main_sha" = "$GITHUB_SHA" ]; then
+            echo "::notice::이 커밋(${GITHUB_SHA:0:7})이 main의 최신이므로 반영합니다."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          differs=0
+          git diff --quiet "$GITHUB_SHA" "$main_sha" -- \
+            software/backend/supabase/migrations \
+            software/backend/supabase/functions || differs=$?
+          if [ "$differs" -eq 0 ]; then
+            echo "::notice::main이 ${main_sha:0:7}로 앞서 있지만 마이그레이션과 함수는 이 커밋(${GITHUB_SHA:0:7})과 같으므로 반영합니다."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          elif [ "$differs" -eq 1 ]; then
+            echo "::notice::main(${main_sha:0:7})에 더 새로운 마이그레이션이나 함수가 있어 이 커밋(${GITHUB_SHA:0:7})의 반영을 건너뜁니다. 새 커밋의 실행이 함께 반영합니다."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::main과 비교하지 못했습니다 (git diff 종료 코드 $differs). 반영하지 않습니다."
+            exit 1
+          fi
+
       - name: 반영 전 이력
-        if: steps.secrets.outputs.ready == 'true' && env.DEPLOY_MIGRATIONS == 'true'
+        if: steps.latest.outputs.deploy == 'true'
         run: supabase migration list --workdir software/backend --remote
 
       # 함수가 새 표·트리거에 기대므로 마이그레이션을 먼저 반영한다.
+      # 바뀐 쪽만 반영하지 않고 늘 둘 다 한다. 앞 커밋의 실행이 건너뛰어졌으면 그 변경도 여기서 반영해야 한다.
+      # 새 마이그레이션이 없으면 db push는 아무것도 바꾸지 않는다.
       - name: 마이그레이션 반영
-        if: steps.secrets.outputs.ready == 'true' && env.DEPLOY_MIGRATIONS == 'true'
+        if: steps.latest.outputs.deploy == 'true'
         # CLI 3.x의 db push는 기본 대상이 로컬이므로 --remote를 붙인다. seed는 넣지 않는다.
         run: supabase db push --workdir software/backend --remote --yes
 
       - name: 함수 배포
-        if: steps.secrets.outputs.ready == 'true' && env.DEPLOY_FUNCTIONS == 'true'
+        if: steps.latest.outputs.deploy == 'true'
         # 공식 안내(Deploying with GitHub Actions)대로 이름 없이 모든 함수를 올린다.
         # JWT 검사 여부(verify_jwt)는 config.jsonc의 함수별 설정을 따른다.
         # CLI 3.x는 production 프로젝트에 올리기 전에 확인을 묻고, CI는 답할 수 없어 멈춘다. 그래서 --yes를 붙인다.
