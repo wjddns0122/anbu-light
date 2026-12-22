@@ -23,6 +23,7 @@ class AnbuGuardianApp extends ConsumerStatefulWidget {
 
 class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
   StreamSubscription<String>? _opened;
+  StreamSubscription<void>? _received;
   Timer? _tick;
   AppLifecycleListener? _life;
 
@@ -42,6 +43,8 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     // 푸시를 눌러 열면 그 알림의 상세(F4)를 연다. 화면은 서버에서 다시 읽는다.
     final messaging = ref.read(pushMessagingProvider);
     _opened = messaging.openedAlertIds.listen(_openAlert);
+    // 켜져 있을 때 비상 푸시가 오면 1분을 기다리지 않고 바로 다시 읽는다
+    _received = messaging.received.listen((_) => _refresh());
     messaging.takeInitialAlertId().then((id) {
       if (id != null && mounted) _openAlert(id);
     });
@@ -85,6 +88,7 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
   @override
   void dispose() {
     _opened?.cancel();
+    _received?.cancel();
     _tick?.cancel();
     _life?.dispose();
     super.dispose();

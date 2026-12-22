@@ -21,6 +21,7 @@ class FcmPushMessaging implements PushMessaging {
   final FirebaseMessaging _fcm;
   final FlutterLocalNotificationsPlugin _local;
   final _opened = StreamController<String>.broadcast();
+  final _received = StreamController<void>.broadcast();
 
   /// `Firebase.initializeApp()` 뒤에 부른다.
   static Future<FcmPushMessaging> start() async {
@@ -54,6 +55,7 @@ class FcmPushMessaging implements PushMessaging {
   }
 
   Future<void> _showForeground(RemoteMessage m) async {
+    _received.add(null);
     final n = m.notification;
     if (n == null) return;
     final alertId = alertIdOf(m.data);
@@ -94,6 +96,9 @@ class FcmPushMessaging implements PushMessaging {
 
   @override
   Stream<String> get openedAlertIds => _opened.stream;
+
+  @override
+  Stream<void> get received => _received.stream;
 
   @override
   Future<String?> takeInitialAlertId() async {

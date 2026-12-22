@@ -13,6 +13,7 @@ import 'package:anbu_guardian/features/auth/presentation/login_email_screen.dart
 import 'package:anbu_guardian/features/push/domain/push_service.dart';
 import 'package:anbu_guardian/features/push/presentation/push_providers.dart';
 import 'package:flutter/services.dart';
+import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,6 +46,11 @@ class FakePushMessaging implements PushMessaging {
 
   @override
   Stream<String> get openedAlertIds => opened.stream;
+
+  final foreground = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get received => foreground.stream;
 
   @override
   Future<String?> takeInitialAlertId() async {
@@ -290,6 +296,23 @@ void main() {
     await tap(tester, find.text('알림 허용하고 계속'));
     expect(messaging.permissionAsked, 1);
     expect(find.byType(QrScanScreen), findsOneWidget);
+  });
+
+  testWidgets('앱이 켜져 있을 때 푸시가 오면 홈을 바로 다시 읽는다', (tester) async {
+    final messaging = FakePushMessaging();
+    final container = pushContainer(
+      messaging: messaging,
+      log: [],
+      signedIn: true,
+    );
+    await pumpApp(tester, container);
+    var reads = 0;
+    container.listen(homeStateProvider, (_, v) {
+      if (v.isLoading) reads++;
+    });
+    messaging.foreground.add(null);
+    await tester.pumpAndSettle();
+    expect(reads, 1);
   });
 
   testWidgets('알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {

@@ -12,6 +12,8 @@ class HouseholdRow {
     this.statusAt,
     this.openAlertId,
     this.openAlertCount = 0,
+    this.openAlertStage,
+    this.openAlertOccurredAt,
     this.deviceId,
     this.lastSeenAt,
     this.lastMotionAt,
@@ -33,6 +35,8 @@ class HouseholdRow {
     statusAt: _time(j['status_at']),
     openAlertId: j['open_alert_id'] as String?,
     openAlertCount: (j['open_alert_count'] as num?)?.toInt() ?? 0,
+    openAlertStage: j['open_alert_stage'] as String?,
+    openAlertOccurredAt: _time(j['open_alert_occurred_at']),
     deviceId: j['device_id'] as String?,
     lastSeenAt: _time(j['last_seen_at']),
     lastMotionAt: _time(j['last_motion_at']),
@@ -48,7 +52,8 @@ class HouseholdRow {
 
   static const columns =
       'household_id, alias, status, status_rank, status_at, '
-      'open_alert_id, open_alert_count, device_id, last_seen_at, '
+      'open_alert_id, open_alert_count, open_alert_stage, '
+      'open_alert_occurred_at, device_id, last_seen_at, '
       'last_motion_at, temp_c, humidity, env_at, env_simulated, '
       'check_started_at, ask_count, staff_count, '
       'sensor_error_at';
@@ -64,6 +69,8 @@ class HouseholdRow {
   final DateTime? statusAt;
   final String? openAlertId;
   final int openAlertCount;
+  final String? openAlertStage;
+  final DateTime? openAlertOccurredAt;
   final String? deviceId;
   final DateTime? lastSeenAt;
   final DateTime? lastMotionAt;

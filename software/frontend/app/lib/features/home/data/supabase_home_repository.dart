@@ -40,53 +40,71 @@ class SupabaseHomeRepository implements HomeRepository {
       orElse: () => all.first,
     );
 
-    switch (h.status) {
-      case 'emergency' || 'alert':
-        final id = h.openAlertId;
-        final alert = id == null
-            ? null
-            : await _client
-                  .from('alerts')
-                  .select(_alertColumns)
-                  .eq('id', id)
-                  .maybeSingle();
-        return presentHome(
-          h,
-          now: now,
-          alert: alert == null ? null : AlertRow.fromJson(alert),
-        );
-      case 'offline':
-        return presentHome(h, now: now);
-      default:
-        // 정상은 오늘 0시부터, 확인 중은 최근 24시간을 그린다
-        final todayStart = kstDayStart(now);
-        final recent = now.toUtc().subtract(
-          const Duration(hours: checkingHours),
-        );
-        final from = todayStart.isBefore(recent) ? todayStart : recent;
-        final hours = await _client
-            .from('hourly_activity')
-            .select(HourRow.columns)
-            .eq('household_id', h.householdId)
-            .gte('hour', from.toIso8601String());
-        final device = h.deviceId == null
-            ? null
-            : await _client
-                  .from('device_status')
-                  .select('ask_times, test_mode, activity_at')
-                  .eq('device_id', h.deviceId!)
-                  .eq('household_id', h.householdId)
-                  .maybeSingle();
-        return presentHome(
-          h,
-          now: now,
-          hours: [for (final r in hours) HourRow.fromJson(r)],
-          askTimes: device == null
-              ? const []
-              : DeviceNow.fromJson(device).askTimes,
-          testMode: device?['test_mode'] as bool? ?? false,
-          activityPending: device != null && device['activity_at'] == null,
-        );
+    final device = h.deviceId == null
+        ? null
+        : await _client
+              .from('device_status')
+              .select('ask_times, test_mode, activity_at')
+              .eq('device_id', h.deviceId!)
+              .eq('household_id', h.householdId)
+              .maybeSingle();
+    final testMode = device?['test_mode'] as bool? ?? false;
+
+    if (h.status == 'emergency' || h.status == 'alert') {
+      final id = h.openAlertId;
+      final alert = id == null
+          ? null
+          : await _client
+                .from('alerts')
+                .select(_alertColumns)
+                .eq('id', id)
+                .maybeSingle();
+      return presentHome(
+        h,
+        now: now,
+        testMode: testMode,
+        alert: alert == null ? null : AlertRow.fromJson(alert),
+      );
     }
+
+    // 지금 기기를 이 가구에 연결한 시각. 그 전의 소식·시간은 이 가구 것이 아니다 (I3 7절).
+    final assigned = await _client
+        .from('device_assignments')
+        .select('valid_from')
+        .eq('household_id', h.householdId)
+        .isFilter('valid_to', null)
+        .order('valid_from', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    final installedAt = assigned == null
+        ? null
+        : DateTime.parse(assigned['valid_from'] as String);
+    if (h.status == 'offline') {
+      return presentHome(
+        h,
+        now: now,
+        testMode: testMode,
+        installedAt: installedAt,
+      );
+    }
+
+    // 정상은 오늘 0시부터, 확인 중은 최근 24시간을 그린다
+    final todayStart = kstDayStart(now);
+    final recent = now.toUtc().subtract(const Duration(hours: checkingHours));
+    final from = todayStart.isBefore(recent) ? todayStart : recent;
+    final hours = await _client
+        .from('hourly_activity')
+        .select(HourRow.columns)
+        .eq('household_id', h.householdId)
+        .gte('hour', from.toIso8601String());
+    return presentHome(
+      h,
+      now: now,
+      hours: [for (final r in hours) HourRow.fromJson(r)],
+      askTimes: device == null ? const [] : DeviceNow.fromJson(device).askTimes,
+      testMode: testMode,
+      activityPending: device != null && device['activity_at'] == null,
+      installedAt: installedAt,
+    );
   }
 }

@@ -23,12 +23,18 @@ class EnvTrend {
     required this.humidityLabel,
     required this.temperatures,
     required this.humidities,
+    this.staleLabel,
   });
 
   final String temperatureLabel;
   final String humidityLabel;
-  final List<double> temperatures;
-  final List<double> humidities;
+
+  /// 시간별 평균. 기록이 없는 시간은 null.
+  final List<double?> temperatures;
+  final List<double?> humidities;
+
+  /// 오래된 온습도면 언제 값인지 ("09:10 값"), 아니면 null
+  final String? staleLabel;
 }
 
 /// B1 정상
@@ -165,6 +171,8 @@ class OfflineHome extends HomeState {
     required this.escalation,
     required this.checklist,
     required this.lastRecord,
+    this.title = '연결 끊김',
+    this.everSeen = true,
   });
 
   final String offlineLabel;
@@ -174,6 +182,12 @@ class OfflineHome extends HomeState {
   final List<EscalationStep> escalation;
   final List<String> checklist;
   final LastRecord lastRecord;
+
+  /// "연결 끊김" · "기기 없음" · "아직 수신 없음" (I3 10절 11번)
+  final String title;
+
+  /// 이 가구에서 기기 소식을 받은 적이 있는지. 없으면 끊긴 것이 아니다.
+  final bool everSeen;
 
   @override
   HouseholdStatus get status => HouseholdStatus.offline;

@@ -30,7 +30,10 @@ class HomeScreen extends ConsumerWidget {
             HouseholdHeader(
               alias: state.alias,
               subtitle: state.deviceLabel,
-              status: state.status,
+              // 기기가 없거나 아직 받은 것이 없으면 "연결 끊김"이 아니다 (I3 10절 11번)
+              status: state is OfflineHome && !state.everSeen
+                  ? null
+                  : state.status,
             ),
             Expanded(
               child: switch (state) {

@@ -110,13 +110,30 @@ class AsyncBody<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 다시 읽기(1분마다)가 실패해도 받아 둔 화면을 그대로 둔다.
-    // 화면의 "hh:mm 기준"이 언제 값인지 알려 준다.
+    // 다시 읽기(1분마다)가 실패해도 받아 둔 화면을 두고, 옛 값일 수 있다고 알린다.
     // 따로 보일 글이 있는 오류(예: 연결된 가구 없음)는 받아 둔 화면이 이제 틀린 것이라 알린다.
     final error = value.error;
     return value.when(
       skipError: error == null || errorText?.call(error) == null,
-      data: builder,
+      data: (data) => error == null
+          ? builder(data)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  color: AppColors.amber100,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.s20,
+                    vertical: AppSpace.s8,
+                  ),
+                  child: Text(
+                    '새로 불러오지 못했어요. 지금과 다를 수 있어요.',
+                    style: AppText.body13.medium.withColor(AppColors.amber800),
+                  ),
+                ),
+                Expanded(child: builder(data)),
+              ],
+            ),
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(
         child: Padding(

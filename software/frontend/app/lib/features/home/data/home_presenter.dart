@@ -28,6 +28,9 @@ const offlineAgency = Duration(hours: 6);
 /// 서버 갱신이 이보다 늦으면 "서버 갱신 지연"을 함께 보인다 (I3 3절)
 const statusStale = Duration(minutes: 3);
 
+/// 온습도는 1분마다 온다. 이보다 오래됐으면 언제 값인지 함께 보인다 (센서 고장 등)
+const envStale = Duration(minutes: 10);
+
 /// 온도 기준 (15℃ 이하·33℃ 이상)
 const tempLow = 15.0;
 const tempHigh = 33.0;
@@ -42,23 +45,39 @@ HomeState presentHome(
   List<DateTime> askTimes = const [],
   bool testMode = false,
   bool activityPending = false,
+  DateTime? installedAt,
   AlertRow? alert,
 }) {
   return switch (h.status) {
-    'emergency' || 'alert' => _alert(h, alert, now),
-    'offline' => _offline(h, now),
-    'checking' => _checking(h, now, hours, askTimes),
-    _ => _normal(h, now, hours, testMode, activityPending),
+    'emergency' || 'alert' => _alert(h, alert, now, testMode),
+    'offline' => _offline(h, now, testMode, installedAt),
+    'checking' => _checking(
+      h,
+      now,
+      hours,
+      askTimes,
+      testMode,
+      activityPending,
+      installedAt,
+    ),
+    _ => _normal(h, now, hours, testMode, activityPending, installedAt),
   };
 }
 
 String _alias(HouseholdRow h) => h.alias ?? '이름 없는 가구';
 
 /// 가구 이름 아래 줄. 상태와 따로 알려야 하는 것을 함께 보인다 (I3 3절).
-String _device(HouseholdRow h, DateTime now) => [
+String _device(HouseholdRow h, DateTime now, bool testMode) => [
   h.deviceId ?? '등록된 기기 없음',
+  // 정상 홈은 카드 안에 기준 시각과 시험 모드를 보인다
+  if (h.status != 'normal' && h.statusAt != null) _checked(h, now),
+  if (h.status != 'normal' && testMode) '시험 모드',
   if (h.statusAt != null && now.difference(h.statusAt!) > statusStale)
     '서버 갱신 지연',
+  // 알림·비상 중에 끊겨도 상태는 알림이다. 끊긴 것을 따로 알린다 (I3 3절 상태 규칙)
+  if ((h.status == 'emergency' || h.status == 'alert') &&
+      (h.lastSeenAt == null || now.difference(h.lastSeenAt!) > offlineShown))
+    '지금 기기 연결 끊김',
   // 다시 연결된 뒤 남은 끊김 알림은 상태에 나타나지 않는다
   if (h.openAlertCount > 0 && h.status != 'emergency' && h.status != 'alert')
     '열린 알림 ${h.openAlertCount}개',
@@ -92,12 +111,23 @@ List<double?> _bars(List<HourRow> hours, DateTime start, int n) {
 }
 
 /// 그래프 설명. 비어 보이는 까닭(시험 모드·기록 없음)을 알린다 (A1 설계 5.3절).
-String _barsNote(List<HourRow> hours, DateTime start, List<double?> bars) {
+String _barsNote(
+  List<HourRow> hours,
+  DateTime start,
+  List<double?> bars, {
+  required bool pending,
+  DateTime? installedAt,
+}) {
   const base = '시간별 감지 횟수';
+  if (pending) return '$base · 아직 집계 전';
   if (hours.any((h) => !h.hour.isBefore(start) && h.testN > 0)) {
     return '$base · 시험 모드 기록은 빼요';
   }
-  return bars.contains(null) ? '$base · 옅은 칸은 기록 없음' : base;
+  // 지금 시간은 아직 모으는 중이라 기록 없음으로 세지 않는다
+  if (!bars.take(bars.length - 1).contains(null)) return base;
+  return installedAt != null && installedAt.isAfter(start)
+      ? '$base · 옅은 칸은 등록 전이거나 기록 없음'
+      : '$base · 옅은 칸은 기록 없음';
 }
 
 /// [start]부터 [n]칸의 축. 글자는 같은 간격으로 놓이므로 그 자리의 실제 시각을 쓴다.
@@ -127,6 +157,7 @@ NormalHome _normal(
   List<HourRow> hours,
   bool testMode,
   bool activityPending,
+  DateTime? installedAt,
 ) {
   final lastMotion = h.lastMotionAt;
   final quiet = lastMotion == null ? null : now.difference(lastMotion);
@@ -143,12 +174,18 @@ NormalHome _normal(
       : overnight
       ? now.difference(morning)
       : quiet;
+  // 밤 10시까지 8시간이 차지 않으면 오늘은 확인을 시작하지 않는다
+  final from = overnight ? morning : lastMotion;
+  final tooLate =
+      from != null &&
+      !from.add(quietThreshold).isBefore(start.add(const Duration(hours: 22)));
   final n = _hourOf(now).difference(start).inHours + 1;
   final today = [
     for (final x in hours)
       if (!x.hour.isBefore(start)) x,
   ]..sort((a, b) => a.hour.compareTo(b.hour));
   final motion = _bars(today, start, n);
+  final byHour = {for (final x in today) x.hour.toUtc(): x};
 
   HourRow? peak;
   for (final x in today.where((x) => x.covered && x.motion > 0)) {
@@ -160,7 +197,7 @@ NormalHome _normal(
   return NormalHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h, now),
+    deviceLabel: _device(h, now, testMode),
     checkedAt: _checked(h, now),
     quietLabel: quiet == null ? '-' : span(quiet),
     quietFraction: quiet == null || counted == null
@@ -183,27 +220,45 @@ NormalHome _normal(
         ? '방금 기기 소식이 왔어요'
         : '$seenAgo에 기기 소식이 왔어요',
     env: EnvTrend(
+      staleLabel:
+          h.tempC != null &&
+              h.envAt != null &&
+              now.difference(h.envAt!) > envStale
+          ? '${when(h.envAt!, now)} 값'
+          : null,
       temperatureLabel: h.tempC == null
           ? '-'
           : '${h.tempC!.toStringAsFixed(1)}°C${h.envSimulated ? ' (시험)' : ''}',
       humidityLabel: h.humidity == null ? '-' : '${h.humidity!.round()}%',
       temperatures: [
-        for (final x in today)
-          if (x.tempAvg != null) x.tempAvg!,
+        for (var i = 0; i < n; i++)
+          byHour[start.add(Duration(hours: i))]?.tempAvg,
       ],
       humidities: [
-        for (final x in today)
-          if (x.humAvg != null) x.humAvg!,
+        for (var i = 0; i < n; i++)
+          byHour[start.add(Duration(hours: i))]?.humAvg,
       ],
     ),
     todayMotion: motion,
     todayAxis: _axis(start, n),
-    motionNote: _barsNote(today, start, motion),
+    motionNote: _barsNote(
+      today,
+      start,
+      motion,
+      pending: activityPending,
+      installedAt: installedAt,
+    ),
     // 시험 모드의 기기는 시각으로 밤을 정하지 않는다
     quietNote: testMode
         ? '시험 모드라 더 빨리 확인을 시작해요'
         : night
         ? '밤에는 쉬고 아침 7시부터 다시 세요'
+        : counted != null && counted >= quietThreshold
+        // 버튼을 눌렀거나, 알림을 닫았지만 기기는 아직 알림 상태일 수 있다.
+        // 서버가 가르쳐 주지 않으므로 확인을 시작한다고 약속하지 않는다.
+        ? '${span(quietThreshold)}이 지났어요. 전화로 확인해 보세요'
+        : tooLate
+        ? '밤 10시부터 쉬고 아침 7시부터 다시 세요'
         : overnight
         ? '아침 7시부터 ${span(quietThreshold)}이 되면 확인을 시작해요'
         : '${span(quietThreshold)}이 되면 확인을 시작해요',
@@ -211,6 +266,8 @@ NormalHome _normal(
         ? '움직임 기록은 아직 집계 전이에요'
         : peak == null && today.any((x) => x.testN > 0)
         ? '시험 모드라 오늘 움직임을 그래프에 넣지 않았어요'
+        : peak == null && today.any((x) => x.covered)
+        ? '오늘 기록된 시간에는 움직임이 없었어요'
         : peak == null
         ? '오늘 받은 움직임 기록이 아직 없어요'
         : '${kst(peak.hour).hour}시에 가장 많이 움직였어요',
@@ -222,6 +279,9 @@ CheckingHome _checking(
   DateTime now,
   List<HourRow> hours,
   List<DateTime> askTimes,
+  bool testMode,
+  bool activityPending,
+  DateTime? installedAt,
 ) {
   final lastMotion = h.lastMotionAt;
   final quiet = lastMotion == null ? null : now.difference(lastMotion);
@@ -251,12 +311,15 @@ CheckingHome _checking(
   return CheckingHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h, now),
+    deviceLabel: _device(h, now, testMode),
     elapsedLabel: quiet == null ? '-' : span(quiet),
     elapsedCaption: '${span(now.difference(started))}째',
     headline: '가족 목소리로 여쭤보는 중이에요',
     sinceText: lastMotion == null
         ? '움직임 기록이 없어요'
+        : !lastMotion.isBefore(started)
+        // 움직여도 버튼을 누르기 전에는 확인이 끝나지 않는다
+        ? '여쭤보는 중 ${when(lastMotion, now)}에 움직임이 있었어요'
         : '${when(lastMotion, now)} 이후 움직임이 없어요',
     attempts: attempts,
     note:
@@ -265,13 +328,30 @@ CheckingHome _checking(
     motion: motion,
     quietFrom: quietFrom,
     axis: _axis(start, checkingHours),
-    motionNote: _barsNote(hours, start, motion),
+    motionNote: _barsNote(
+      hours,
+      start,
+      motion,
+      pending: activityPending,
+      installedAt: installedAt,
+    ),
     quietBadge: quiet == null ? '기록 없음' : span(quiet),
   );
 }
 
-OfflineHome _offline(HouseholdRow h, DateTime now) {
-  final seen = h.lastSeenAt;
+OfflineHome _offline(
+  HouseholdRow h,
+  DateTime now,
+  bool testMode,
+  DateTime? installedAt,
+) {
+  // 이 가구에 연결하기 전의 소식은 이 가구 것이 아니다. 서버도 연결한 시각부터 센다
+  // (B5 `greatest(last_seen_at, valid_from)`).
+  final last = h.lastSeenAt;
+  final before =
+      last != null && installedAt != null && last.isBefore(installedAt);
+  final seen = before ? installedAt : last;
+  final everSeen = last != null && !before;
   final gone = seen == null ? null : now.difference(seen);
 
   String clock(Duration d) =>
@@ -287,22 +367,64 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
     );
   }
 
+  // 6시간 단계는 이 끊김의 알림이 실제로 어디까지 갔는지로 정한다.
+  // 닫은 알림은 기관으로 가지 않고, 방문을 요청하면 6시간 전에도 간다 (I3 5절).
+  EscalationStep agencyStep() {
+    if (h.staffCount == 0) return step('6시간 · 아직 기관에 연결되지 않음', offlineAgency);
+    final current = h.openAlertOccurredAt == last;
+    if (current && h.openAlertStage == 'agency') {
+      return const EscalationStep(
+        label: '6시간 · 기관에도 표시',
+        time: '표시됨',
+        done: true,
+      );
+    }
+    // 1시간 알림은 1분 작업이 만들므로 조금 기다렸다가 닫힌 것으로 본다
+    if (h.openAlertCount == 0 &&
+        gone! > offlineGuardian + const Duration(minutes: 3)) {
+      return const EscalationStep(
+        label: '알림을 닫아 기관에는 알리지 않아요',
+        time: '',
+        done: false,
+      );
+    }
+    final at = seen!.add(offlineAgency);
+    return EscalationStep(
+      label: '6시간 · 기관에도 표시',
+      time: '${when(at, now)} 예정',
+      done: false,
+    );
+  }
+
+  final envAt = h.envAt;
   final t = h.tempC;
   return OfflineHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h, now),
+    deviceLabel: _device(h, now, testMode),
     offlineLabel: gone == null ? '-' : clock(gone),
     offlineFraction: gone == null
         ? 1
         : (gone.inSeconds / offlineAgency.inSeconds).clamp(0, 1),
-    sinceText: seen != null
+    title: h.deviceId == null
+        ? '기기 없음'
+        : everSeen
+        ? '연결 끊김'
+        : '아직 수신 없음',
+    everSeen: everSeen,
+    sinceText: before
+        ? '${when(installedAt, now)}에 연결한 뒤 기기 소식이 없어요'
+        : seen != null
         ? '${when(seen, now)} 이후 기기 소식이 없어요'
         : h.deviceId == null
         ? '등록된 기기가 없어요'
         : '아직 기기 소식을 받은 적이 없어요',
     // 본인 확인 중에 끊겼으면 함께 보인다 (I3 3절 "확인 중 끊김")
-    note: h.checkStartedAt == null
+    note: h.deviceId == null
+        ? '기기를 등록하면 여기에서 안부를 볼 수 있어요'
+        : !everSeen
+        ? '기기를 켜고 와이파이에 연결해 주세요'
+        : h.checkStartedAt == null
         ? '끊긴 동안은 움직임을 알 수 없어요'
         : '확인 중 끊김 · 어르신께 여쭤보던 중에 끊겼어요',
     escalation: seen == null
@@ -310,16 +432,12 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
         : [
             step('10분 · 끊김 표시', offlineShown),
             step('1시간 · 보호자 알림', offlineGuardian),
-            step(
-              h.staffCount == 0 ? '6시간 · 아직 기관에 연결되지 않음' : '6시간 · 기관에도 표시',
-              offlineAgency,
-            ),
+            agencyStep(),
           ],
-    checklist: const [
-      '어르신께 전화해 보세요',
-      '기기 플러그가 꽂혀 있나요?',
-      '집 와이파이 공유기가 켜져 있나요?',
-      '정전은 아니었나요?',
+    checklist: [
+      if (everSeen) '어르신께 전화해 보세요',
+      if (h.deviceId != null) ...['기기 플러그가 꽂혀 있나요?', '집 와이파이 공유기가 켜져 있나요?'],
+      if (everSeen) '정전은 아니었나요?',
     ],
     lastRecord: LastRecord(
       timeLabel: h.lastMotionAt == null
@@ -328,7 +446,8 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
       envText: t == null
           ? '온습도 기록 없음'
           : '실내 ${t.toStringAsFixed(1)}°C${h.envSimulated ? ' (시험)' : ''}'
-                '${h.humidity == null ? '' : ' · 습도 ${h.humidity!.round()}%'}',
+                '${h.humidity == null ? '' : ' · 습도 ${h.humidity!.round()}%'}'
+                '${envAt == null ? '' : ' · ${when(envAt, now)} 값'}',
       warning: t == null
           ? null
           : t <= tempLow
@@ -340,7 +459,7 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
   );
 }
 
-AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
+AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now, bool testMode) {
   final emergency = h.status == 'emergency';
   final test = a?.testMode ?? false ? '[시험] ' : '';
   final kind = a?.kind ?? (emergency ? 'emergency' : 'alert');
@@ -353,9 +472,6 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
       switch (kind) {
         'emergency' => '비상 버튼을 눌렀어요',
         'no_response' => '대답 없음',
-        'temp_high' => '실내 온도가 높아요',
-        'temp_low' => '실내 온도가 낮아요',
-        'offline' => '기기 소식이 없어요',
         _ => '알림이 있어요',
       };
   final description =
@@ -365,8 +481,6 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
           '어르신이 기기의 큰 버튼을 3초 동안 눌렀어요. '
               '${h.staffCount == 0 ? '아직 기관에 연결되지 않아 보호자에게만 알렸어요.' : '기관에도 같이 알렸어요.'}',
         'no_response' => '오랫동안 움직임이 없어 가족 목소리로 여쭤봤지만 대답이 없었어요.',
-        'temp_high' => '실내 온도가 높은 상태가 이어지고 있어요.',
-        'temp_low' => '실내 온도가 낮은 상태가 이어지고 있어요.',
         _ => '알림 내용을 확인해 주세요.',
       };
 
@@ -375,6 +489,23 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
   final answered = late == null
       ? ''
       : ' ${when(late.createdAt, now)}에 늦게 버튼을 누르셨어요.';
+
+  // 상황이 바뀌었을 수 있으므로 알림 뒤에 받은 값을 함께 보인다
+  final t = h.tempC;
+  final envAt = h.envAt;
+  final reading =
+      a != null && kind.startsWith('temp') && t != null && envAt != null
+      ? ' ${when(envAt, now)}에 잰 온도는 ${t.toStringAsFixed(1)}°C'
+            '${h.envSimulated ? ' (시험)' : ''}예요.'
+      : '';
+  final moved = h.lastMotionAt;
+  final movedAfter =
+      a != null &&
+          kind == 'no_response' &&
+          moved != null &&
+          moved.isAfter(a.shownAt)
+      ? ' 알림 뒤 ${when(moved, now)}에 움직임이 있었어요.'
+      : '';
 
   final parts = <String>[];
   if (a != null) {
@@ -394,12 +525,12 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
   return AlertHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h, now),
+    deviceLabel: _device(h, now, testMode),
     emergency: emergency,
     alertId: a?.id ?? h.openAlertId ?? '',
     title: '$test$title',
     time: a == null ? '' : when(a.shownAt, now),
-    description: '$description$answered',
+    description: '$description$reading$movedAfter$answered',
     progressText: parts.isEmpty ? '알림 탭에서 확인해 주세요' : parts.join(' · '),
   );
 }

@@ -34,45 +34,46 @@ class OfflineHomeView extends StatelessWidget {
                   RingSegment(1 - state.offlineFraction, AppColors.muted),
                 ],
                 ringValue: state.offlineLabel,
-                ringCaption: '끊긴 지',
+                ringCaption: state.everSeen ? '끊긴 지' : '',
                 ringValueStyle: AppText.body16.bold,
-                title: '연결 끊김',
+                title: state.title,
                 titleColor: AppColors.zinc700,
                 line1: state.sinceText,
                 line2: state.note,
               ),
-              const CardDivider(),
+              if (state.escalation.isNotEmpty) const CardDivider(),
               for (final s in state.escalation) _EscalationRow(step: s),
             ],
           ),
         ),
-        AppCard(
-          child: Column(
-            spacing: AppSpace.s6,
-            children: [
-              const CardHeader(
-                title: '이렇게 확인해 보세요',
-                subtitle: '위에서부터 차례로',
-                large: true,
-              ),
-              for (var i = 0; i < state.checklist.length; i++)
-                _ChecklistRow(
-                  number: i + 1,
-                  text: state.checklist[i],
-                  action: i == 0
-                      ? AppButton(
-                          label: '전화',
-                          icon: AppIcons.phone,
-                          size: AppButtonSize.tiny,
-                          expand: false,
-                          onPressed: () => notReady(context),
-                        )
-                      : null,
+        if (state.checklist.isNotEmpty)
+          AppCard(
+            child: Column(
+              spacing: AppSpace.s6,
+              children: [
+                const CardHeader(
+                  title: '이렇게 확인해 보세요',
+                  subtitle: '위에서부터 차례로',
+                  large: true,
                 ),
-            ],
+                for (var i = 0; i < state.checklist.length; i++)
+                  _ChecklistRow(
+                    number: i + 1,
+                    text: state.checklist[i],
+                    action: state.everSeen && i == 0
+                        ? AppButton(
+                            label: '전화',
+                            icon: AppIcons.phone,
+                            size: AppButtonSize.tiny,
+                            expand: false,
+                            onPressed: () => notReady(context),
+                          )
+                        : null,
+                  ),
+              ],
+            ),
           ),
-        ),
-        _LastRecordCard(record: state.lastRecord),
+        if (state.everSeen) _LastRecordCard(record: state.lastRecord),
       ],
     );
   }

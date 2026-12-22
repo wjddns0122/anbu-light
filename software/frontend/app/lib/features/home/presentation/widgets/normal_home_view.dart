@@ -92,24 +92,31 @@ class _EnvRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget column(String label, String value, List<double> data, Color color) =>
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpace.s4,
-            children: [
-              Text(label, style: AppText.caption12.muted),
-              Text(value, style: AppText.title18.medium),
-              FractionallySizedBox(
-                widthFactor: 0.86,
-                child: AppLineChart(
-                  height: AppChart.h26,
-                  series: [LineSeries(values: data, color: color)],
-                ),
-              ),
-            ],
+    Widget column(
+      String label,
+      String value,
+      List<double?> data,
+      Color color,
+    ) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpace.s4,
+        children: [
+          Text(
+            env.staleLabel == null ? label : '$label · ${env.staleLabel}',
+            style: AppText.caption12.muted,
           ),
-        );
+          Text(value, style: AppText.title18.medium),
+          FractionallySizedBox(
+            widthFactor: 0.86,
+            child: AppLineChart(
+              height: AppChart.h26,
+              series: [LineSeries(values: data, color: color)],
+            ),
+          ),
+        ],
+      ),
+    );
     return Row(
       spacing: AppSpace.s12,
       children: [
