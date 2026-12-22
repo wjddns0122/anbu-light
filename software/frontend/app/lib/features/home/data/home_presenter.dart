@@ -48,8 +48,10 @@ HomeState presentHome(
 String _alias(HouseholdRow h) => h.alias ?? '이름 없는 가구';
 
 /// 가구 이름 아래 줄. 상태와 따로 알려야 하는 것을 함께 보인다 (I3 3절).
-String _device(HouseholdRow h) => [
+String _device(HouseholdRow h, DateTime now) => [
   h.deviceId ?? '등록된 기기 없음',
+  if (h.statusAt != null && now.difference(h.statusAt!) > statusStale)
+    '서버 갱신 지연',
   // 다시 연결된 뒤 남은 끊김 알림은 상태에 나타나지 않는다
   if (h.openAlertCount > 0 && h.status != 'emergency' && h.status != 'alert')
     '열린 알림 ${h.openAlertCount}개',
@@ -60,8 +62,7 @@ String _device(HouseholdRow h) => [
 String _checked(HouseholdRow h, DateTime now) {
   final at = h.statusAt;
   if (at == null) return '';
-  final stale = now.difference(at) > statusStale;
-  return '${when(at, now)} 기준${stale ? ' · 서버 갱신 지연' : ''}';
+  return '${when(at, now)} 기준';
 }
 
 /// 오늘 0시(KST)를 UTC로
@@ -81,6 +82,31 @@ List<double?> _bars(List<HourRow> hours, DateTime start, int n) {
       h.hour.toUtc(): h.motion.toDouble(),
   };
   return [for (var i = 0; i < n; i++) byHour[start.add(Duration(hours: i))]];
+}
+
+/// 그래프 설명. 비어 보이는 까닭(시험 모드·기록 없음)을 알린다 (A1 설계 5.3절).
+String _barsNote(List<HourRow> hours, DateTime start, List<double?> bars) {
+  const base = '시간별 감지 횟수';
+  if (hours.any((h) => !h.hour.isBefore(start) && h.testN > 0)) {
+    return '$base · 시험 모드 기록은 빼요';
+  }
+  return bars.contains(null) ? '$base · 옅은 칸은 기록 없음' : base;
+}
+
+/// [start]부터 [n]칸의 축. 글자는 같은 간격으로 놓이므로 그 자리의 실제 시각을 쓴다.
+List<String> _axis(DateTime start, int n) {
+  final parts = n < 4
+      ? 1
+      : n < 12
+      ? 2
+      : n < 18
+      ? 3
+      : 4;
+  return [
+    for (var i = 0; i < parts; i++)
+      '${kst(start.add(Duration(hours: (i * n / parts).round()))).hour}시',
+    '지금',
+  ];
 }
 
 DateTime _hourOf(DateTime now) {
@@ -105,7 +131,6 @@ NormalHome _normal(
       if (!x.hour.isBefore(start)) x,
   ]..sort((a, b) => a.hour.compareTo(b.hour));
   final motion = _bars(today, start, n);
-  final axis = [for (var i = 0; i < n - 3; i += 6) '$i시', '지금'];
 
   HourRow? peak;
   for (final x in today.where((x) => x.covered && x.motion > 0)) {
@@ -117,7 +142,7 @@ NormalHome _normal(
   return NormalHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h),
+    deviceLabel: _device(h, now),
     checkedAt: _checked(h, now),
     quietLabel: quiet == null ? '-' : span(quiet),
     quietFraction: quiet == null
@@ -148,10 +173,13 @@ NormalHome _normal(
       ],
     ),
     todayMotion: motion,
-    todayAxis: axis,
+    todayAxis: _axis(start, n),
+    motionNote: _barsNote(today, start, motion),
     testMode: testMode,
     insight: activityPending
         ? '움직임 기록은 아직 집계 전이에요'
+        : peak == null && today.any((x) => x.testN > 0)
+        ? '시험 모드라 오늘 움직임을 그래프에 넣지 않았어요'
         : peak == null
         ? '오늘 받은 움직임 기록이 아직 없어요'
         : '${kst(peak.hour).hour}시에 가장 많이 움직였어요',
@@ -189,16 +217,10 @@ CheckingHome _checking(
     final i = lastMotion.toUtc().difference(start).inHours + 1;
     quietFrom = i.clamp(0, checkingHours);
   }
-  final axis = [
-    for (var i = 0; i < checkingHours - 3; i += 6)
-      '${kst(start.add(Duration(hours: i))).hour}시',
-    '지금',
-  ];
-
   return CheckingHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h),
+    deviceLabel: _device(h, now),
     elapsedLabel: quiet == null ? '-' : span(quiet),
     elapsedCaption: '${span(now.difference(started))}째',
     headline: '가족 목소리로 여쭤보는 중이에요',
@@ -211,7 +233,8 @@ CheckingHome _checking(
         '$askLimit번 모두 대답이 없으면 알림을 보내요.',
     motion: motion,
     quietFrom: quietFrom,
-    axis: axis,
+    axis: _axis(start, checkingHours),
+    motionNote: _barsNote(hours, start, motion),
     quietBadge: quiet == null ? '기록 없음' : span(quiet),
   );
 }
@@ -237,7 +260,7 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
   return OfflineHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h),
+    deviceLabel: _device(h, now),
     offlineLabel: gone == null ? '-' : clock(gone),
     offlineFraction: gone == null
         ? 1
@@ -340,7 +363,7 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
   return AlertHome(
     householdId: h.householdId,
     alias: _alias(h),
-    deviceLabel: _device(h),
+    deviceLabel: _device(h, now),
     emergency: emergency,
     alertId: a?.id ?? h.openAlertId ?? '',
     title: '$test$title',

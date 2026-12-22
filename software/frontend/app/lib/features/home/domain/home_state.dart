@@ -48,6 +48,7 @@ class NormalHome extends HomeState {
     required this.todayAxis,
     required this.insight,
     this.testMode = false,
+    this.motionNote = '시간별 감지 횟수',
   });
 
   /// "10:05 기준"
@@ -66,6 +67,9 @@ class NormalHome extends HomeState {
 
   /// 기기가 시험 모드인지. 실제 판정값(8시간)을 보이지 않는다 (I3 7절).
   final bool testMode;
+
+  /// 그래프 설명 (시험 모드·기록 없음 안내 포함)
+  final String motionNote;
 
   @override
   HouseholdStatus get status => HouseholdStatus.normal;
@@ -99,6 +103,7 @@ class CheckingHome extends HomeState {
     required this.quietFrom,
     required this.axis,
     required this.quietBadge,
+    this.motionNote = '시간별 감지 횟수',
   });
 
   final String elapsedLabel;
@@ -113,6 +118,9 @@ class CheckingHome extends HomeState {
   final int quietFrom;
   final List<String> axis;
   final String quietBadge;
+
+  /// 그래프 설명 (시험 모드·기록 없음 안내 포함)
+  final String motionNote;
 
   @override
   HouseholdStatus get status => HouseholdStatus.checking;

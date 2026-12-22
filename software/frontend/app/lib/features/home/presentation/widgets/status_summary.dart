@@ -5,6 +5,20 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
 
+/// 줄 오른쪽 끝의 시각. 날짜가 붙거나 글자를 키워 길어지면 줄을 바꾼다.
+class TrailingTime extends StatelessWidget {
+  const TrailingTime(this.text, {super.key, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: AppSize.trailingTime),
+    child: Text(text, style: style, textAlign: TextAlign.end),
+  );
+}
+
 /// 홈 카드 위쪽 공통 모양: 원형 차트(88) + 상태 글자 세 줄
 class StatusSummaryRow extends StatelessWidget {
   const StatusSummaryRow({

@@ -104,7 +104,7 @@ class _EscalationRow extends StatelessWidget {
             style: step.done ? AppText.body13.medium : AppText.body13.muted,
           ),
         ),
-        Text(
+        TrailingTime(
           step.time,
           style: step.done
               ? AppText.body13.medium
@@ -156,7 +156,10 @@ class _LastRecordCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('마지막 기록', style: AppText.body13.semibold)),
-              Text(record.timeLabel, style: AppText.caption12.medium.muted),
+              TrailingTime(
+                record.timeLabel,
+                style: AppText.caption12.medium.muted,
+              ),
             ],
           ),
           Row(

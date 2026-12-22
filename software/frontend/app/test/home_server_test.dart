@@ -59,14 +59,21 @@ HouseholdRow household({
   sensorErrorAt: sensorErrorAt,
 );
 
-HourRow hour(int day, int h, int motion, {int covered = 60, double? temp}) =>
-    HourRow(
-      hour: kstAt(day, h, 0),
-      motion: motion,
-      coveredMin: covered,
-      tempAvg: temp,
-      humAvg: temp == null ? null : 40,
-    );
+HourRow hour(
+  int day,
+  int h,
+  int motion, {
+  int covered = 60,
+  int testN = 0,
+  double? temp,
+}) => HourRow(
+  hour: kstAt(day, h, 0),
+  motion: motion,
+  coveredMin: covered,
+  testN: testN,
+  tempAvg: temp,
+  humAvg: temp == null ? null : 40,
+);
 
 void main() {
   test('담당자가 없는 가구의 홈은 기관에 알렸다고 하지 않는다 (I3 3절)', () {
@@ -80,6 +87,64 @@ void main() {
             as OfflineHome;
     expect(off.escalation.last.label, isNot(contains('기관에도')));
   });
+
+  test('시험 모드 시간은 기록 없음과 갈라 알린다 (A1 설계 5.3절)', () {
+    final home =
+        presentHome(
+              household(),
+              now: now,
+              hours: [hour(20, 9, 0, covered: 0, testN: 12)],
+              testMode: true,
+            )
+            as NormalHome;
+    expect(home.todayMotion[9], isNull);
+    expect(home.motionNote, contains('시험 모드'));
+    expect(home.insight, contains('시험 모드'));
+
+    final empty = presentHome(household(), now: now) as NormalHome;
+    expect(empty.motionNote, contains('옅은 칸은 기록 없음'));
+  });
+
+  test('시간 축 글자는 놓인 자리의 실제 시각이다', () {
+    List<String> axisAt(int h) =>
+        (presentHome(household(), now: kstAt(20, h, 30)) as NormalHome)
+            .todayAxis;
+    expect(axisAt(0), ['0시', '지금']);
+    expect(axisAt(9), ['0시', '5시', '지금']); // 10칸의 가운데
+    expect(axisAt(23), ['0시', '6시', '12시', '18시', '지금']);
+  });
+
+  for (final status in ['normal', 'checking', 'offline']) {
+    testWidgets('글자 2배: 안내가 모두 붙은 홈 $status', (tester) async {
+      final state = presentHome(
+        household(
+          status: status,
+          statusAt: kstAt(19, 9, 50),
+          lastSeenAt: kstAt(19, 9, 50),
+          lastMotionAt: kstAt(19, 9, 40),
+          checkStartedAt: status == 'normal' ? null : kstAt(20, 9, 50),
+          openAlertCount: 1,
+          staffCount: 0,
+          sensorErrorAt: kstAt(20, 9, 0),
+          envSimulated: true,
+        ),
+        now: now,
+        hours: [hour(20, 9, 0, covered: 0, testN: 12)],
+        testMode: true,
+      );
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [homeRepositoryProvider.overrideWithValue(_Fixed(state))],
+        ),
+        signedIn: true,
+        location: Routes.home,
+        textScale: 2,
+      );
+      expect(find.textContaining('센서 점검 필요'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('확인 중에 끊겼으면 연결 끊김과 함께 보인다 (I3 3절)', () {
     final off =
@@ -204,7 +269,8 @@ void main() {
                 testMode: true,
               )
               as NormalHome;
-      expect(home.checkedAt, '09:50 기준 · 서버 갱신 지연');
+      expect(home.checkedAt, '09:50 기준');
+      expect(home.deviceLabel, 'anbu-005 · 서버 갱신 지연');
       expect(home.thresholdLabel, '시험 모드');
       expect(home.env.temperatureLabel, '24.0°C (시험)');
       expect(home.insight, '오늘 받은 움직임 기록이 아직 없어요');
@@ -523,6 +589,14 @@ void main() {
     expect(find.text('10:05 기준'), findsOneWidget);
     expect(find.text('정보를 불러오지 못했어요.'), findsNothing);
   });
+}
+
+class _Fixed implements HomeRepository {
+  _Fixed(this.state);
+  final HomeState state;
+
+  @override
+  Future<HomeState> fetchHome(String? householdId) async => state;
 }
 
 /// [error]를 넣으면 그때부터 실패한다

@@ -89,6 +89,7 @@ class HourRow {
     required this.hour,
     required this.motion,
     required this.coveredMin,
+    this.testN = 0,
     this.tempAvg,
     this.humAvg,
   });
@@ -97,11 +98,12 @@ class HourRow {
     hour: _time(j['hour'])!,
     motion: (j['motion'] as num?)?.toInt() ?? 0,
     coveredMin: (j['covered_min'] as num?)?.toInt() ?? 0,
+    testN: (j['test_n'] as num?)?.toInt() ?? 0,
     tempAvg: _avg(j['temp']),
     humAvg: _avg(j['hum']),
   );
 
-  static const columns = 'hour, motion, covered_min, temp, hum';
+  static const columns = 'hour, motion, covered_min, test_n, temp, hum';
 
   /// 그 시간이 시작되는 순간 (KST 정시)
   final DateTime hour;
@@ -109,6 +111,9 @@ class HourRow {
 
   /// 기록으로 덮인 분. 0이면 "기록 없음"이다 (I3 7절).
   final int coveredMin;
+
+  /// 세지 않은 시험 모드 기록 수 (A1 설계 5.3절 4·6행)
+  final int testN;
   final double? tempAvg;
   final double? humAvg;
 

@@ -37,7 +37,10 @@ class NormalHomeView extends StatelessWidget {
                     ? '시험 모드라 더 빨리 확인을 시작해요'
                     : '8시간이 되면 확인을 시작해요',
                 // "정상"은 언제 기준인지 같이 쓴다 (README 디자인 규칙)
-                trailing: Text(state.checkedAt, style: AppText.body13.medium),
+                trailing: TrailingTime(
+                  state.checkedAt,
+                  style: AppText.body13.medium,
+                ),
               ),
               StatusSummaryRow(
                 ring: [
@@ -61,12 +64,12 @@ class NormalHomeView extends StatelessWidget {
           child: Column(
             spacing: AppSpace.s10,
             children: [
-              const CardHeader(title: '오늘 시간대별 움직임', subtitle: '시간별 감지 횟수'),
+              CardHeader(title: '오늘 시간대별 움직임', subtitle: state.motionNote),
               // 기록이 없는 시간을 0과 가르려고 막대로 그린다 (I3 7절)
               AppBarChart(
                 values: state.todayMotion,
                 height: AppChart.h56,
-                emptyColor: AppColors.muted,
+                emptyColor: AppColors.zinc300,
               ),
               ChartAxis(labels: state.todayAxis),
               HelpLine(text: state.insight, icon: AppIcons.activity),

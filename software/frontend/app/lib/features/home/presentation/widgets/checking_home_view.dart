@@ -65,7 +65,7 @@ class CheckingHomeView extends StatelessWidget {
             children: [
               CardHeader(
                 title: '최근 24시간 움직임',
-                subtitle: '시간별 감지 횟수',
+                subtitle: state.motionNote,
                 large: true,
                 trailing: PillBadge(
                   label: state.quietBadge,
@@ -75,6 +75,7 @@ class CheckingHomeView extends StatelessWidget {
               AppBarChart(
                 values: state.motion,
                 height: AppChart.h64,
+                emptyColor: AppColors.zinc300,
                 bands: [
                   ChartBand(
                     from: state.quietFrom,

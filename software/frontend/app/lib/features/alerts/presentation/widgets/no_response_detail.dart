@@ -73,6 +73,8 @@ class NoResponseDetailView extends StatelessWidget {
               AppBarChart(
                 values: alert.motion,
                 height: AppChart.h70,
+                // 기록이 없는 시간을 0회와 가른다 (I3 7절)
+                emptyColor: AppColors.zinc300,
                 bands: [
                   ChartBand(
                     from: alert.quietFrom,
