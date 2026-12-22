@@ -105,6 +105,40 @@ void main() {
     expect(empty.motionNote, contains('옅은 칸은 기록 없음'));
   });
 
+  test('기기는 밤에 세지 않고 아침 7시부터 다시 센다 (펌웨어 checkNight)', () {
+    NormalHome at(int h, DateTime lastMotion, {bool testMode = false}) =>
+        presentHome(
+              household(lastMotionAt: lastMotion),
+              now: kstAt(20, h, 0),
+              testMode: testMode,
+            )
+            as NormalHome;
+
+    for (final h in [22, 6]) {
+      final night = at(h, kstAt(19, 21, 0));
+      expect(night.quietNote, '밤에는 쉬고 아침 7시부터 다시 세요');
+      expect(night.thresholdLabel, '밤 시간');
+      expect(night.quietFraction, 0);
+    }
+    // 어젯밤 11시부터 11시간이지만 기기는 7시부터 3시간을 셌다
+    final morning = at(10, kstAt(19, 23, 0));
+    expect(morning.quietLabel, '11시간');
+    expect(morning.thresholdLabel, '밤 포함');
+    expect(morning.quietFraction, closeTo(3 / 8, 0.001));
+    expect(morning.quietNote, '아침 7시부터 8시간이 되면 확인을 시작해요');
+
+    final day = at(21, kstAt(20, 17, 0));
+    expect(day.thresholdLabel, '/ 8시간');
+    expect(day.quietFraction, closeTo(4 / 8, 0.001));
+    expect(day.quietNote, '8시간이 되면 확인을 시작해요');
+
+    // 시험 모드의 기기는 시각으로 밤을 정하지 않는다
+    expect(
+      at(23, kstAt(20, 22, 0), testMode: true).quietNote,
+      contains('시험 모드'),
+    );
+  });
+
   test('시간 축 글자는 놓인 자리의 실제 시각이다', () {
     List<String> axisAt(int h) =>
         (presentHome(household(), now: kstAt(20, h, 30)) as NormalHome)

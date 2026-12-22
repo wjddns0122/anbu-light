@@ -47,7 +47,7 @@ class NormalHome extends HomeState {
     required this.todayMotion,
     required this.todayAxis,
     required this.insight,
-    this.testMode = false,
+    this.quietNote = '8시간이 되면 확인을 시작해요',
     this.motionNote = '시간별 감지 횟수',
   });
 
@@ -65,8 +65,8 @@ class NormalHome extends HomeState {
   final List<String> todayAxis;
   final String insight;
 
-  /// 기기가 시험 모드인지. 실제 판정값(8시간)을 보이지 않는다 (I3 7절).
-  final bool testMode;
+  /// 언제 본인 확인을 시작하는지. 밤과 시험 모드에는 다르다.
+  final String quietNote;
 
   /// 그래프 설명 (시험 모드·기록 없음 안내 포함)
   final String motionNote;

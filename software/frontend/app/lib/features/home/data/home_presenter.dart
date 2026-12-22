@@ -10,6 +10,13 @@ import 'home_rows.dart';
 /// 무동작 판정값. A2 전까지 앱 상수로 둔다 (I3 7절 끝).
 const quietThreshold = Duration(hours: 8);
 
+/// 기기의 밤 시간 (KST 22~7시). 이때는 움직임이 없어도 본인 확인을 시작하지 않는다
+/// (펌웨어 `night`, I3 7절). 아침 7시가 되면 기기는 시간을 처음부터 다시 센다.
+bool isNight(DateTime now) {
+  final hour = kst(now).hour;
+  return hour >= 22 || hour < 7;
+}
+
 /// 본인 확인에서 여쭤보는 횟수 (5분 간격 3번)
 const askLimit = 3;
 
@@ -125,6 +132,17 @@ NormalHome _normal(
   final quiet = lastMotion == null ? null : now.difference(lastMotion);
 
   final start = kstDayStart(now);
+  // 고리는 기기가 센 시간으로 채운다. 밤에는 세지 않고 아침 7시부터 다시 센다.
+  // 가운데 글자는 실제로 움직임이 없던 시간 그대로다.
+  final night = !testMode && isNight(now);
+  final morning = start.add(const Duration(hours: 7));
+  final overnight =
+      !testMode && !night && lastMotion != null && lastMotion.isBefore(morning);
+  final counted = night
+      ? Duration.zero
+      : overnight
+      ? now.difference(morning)
+      : quiet;
   final n = _hourOf(now).difference(start).inHours + 1;
   final today = [
     for (final x in hours)
@@ -145,11 +163,17 @@ NormalHome _normal(
     deviceLabel: _device(h, now),
     checkedAt: _checked(h, now),
     quietLabel: quiet == null ? '-' : span(quiet),
-    quietFraction: quiet == null
+    quietFraction: quiet == null || counted == null
         ? 0
-        : (quiet.inSeconds / quietThreshold.inSeconds).clamp(0, 1),
+        : (counted.inSeconds / quietThreshold.inSeconds).clamp(0, 1),
     // 시험 모드면 실제 판정값 대신 시험 모드임을 보인다 (I3 7절 끝)
-    thresholdLabel: testMode ? '시험 모드' : '/ ${span(quietThreshold)}',
+    thresholdLabel: testMode
+        ? '시험 모드'
+        : night
+        ? '밤 시간'
+        : overnight
+        ? '밤 포함'
+        : '/ ${span(quietThreshold)}',
     lastMotionText: lastMotion == null
         ? '아직 움직임 기록이 없어요'
         : '${when(lastMotion, now)}에 움직임이 있었어요',
@@ -175,7 +199,14 @@ NormalHome _normal(
     todayMotion: motion,
     todayAxis: _axis(start, n),
     motionNote: _barsNote(today, start, motion),
-    testMode: testMode,
+    // 시험 모드의 기기는 시각으로 밤을 정하지 않는다
+    quietNote: testMode
+        ? '시험 모드라 더 빨리 확인을 시작해요'
+        : night
+        ? '밤에는 쉬고 아침 7시부터 다시 세요'
+        : overnight
+        ? '아침 7시부터 ${span(quietThreshold)}이 되면 확인을 시작해요'
+        : '${span(quietThreshold)}이 되면 확인을 시작해요',
     insight: activityPending
         ? '움직임 기록은 아직 집계 전이에요'
         : peak == null && today.any((x) => x.testN > 0)
