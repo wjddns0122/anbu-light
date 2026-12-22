@@ -126,7 +126,7 @@ void main() {
     expect(locationOf(router), Routes.alertClosed(_a102));
   });
 
-  testWidgets('확인 요청 중에 고른 닫기는 보내지 않고 상세에 남는다', (tester) async {
+  testWidgets('확인 요청 중에 닫기를 고르면 확인이 끝난 뒤 닫는다', (tester) async {
     final slow = _SlowAcknowledgeRepository();
     final router = await pumpApp(
       tester,
@@ -145,6 +145,8 @@ void main() {
     expect(locationOf(router), Routes.alertDetail(_a102));
     slow.ack.complete();
     await tester.pumpAndSettle();
+    expect(slow.closed, [(_a102, CloseReason.falseAlarm)]);
+    expect(locationOf(router), Routes.alertClosed(_a102));
   });
 
   testWidgets('C1 "답 고르고 닫기"가 알림을 닫고 B8로 간다', (tester) async {

@@ -55,9 +55,13 @@ class AlertMoreActions extends StatelessWidget {
     super.key,
     required this.state,
     required this.handlers,
+    this.staffed = true,
   });
 
   final AlertState state;
+
+  /// 담당자가 없으면 방문 요청을 볼 사람이 없어 누르지 못하게 한다 (I3 3절)
+  final bool staffed;
   final AlertHandlers handlers;
 
   @override
@@ -73,12 +77,21 @@ class AlertMoreActions extends StatelessWidget {
     final visitRequested = state == AlertState.visitRequested;
     return Column(
       children: [
-        TextAction(
-          label: visitRequested ? '기관에 방문을 요청했어요' : '기관 담당자에게 방문 요청',
-          style: AppText.body14.medium,
-          trailingIcon: visitRequested ? AppIcons.check : AppIcons.chevronRight,
-          onPressed: visitRequested ? null : handlers.onRequestVisit,
-        ),
+        if (!staffed)
+          TextAction(
+            label: '아직 기관에 연결되지 않아 방문을 요청할 수 없어요',
+            style: AppText.body14.medium,
+            onPressed: null,
+          )
+        else
+          TextAction(
+            label: visitRequested ? '기관에 방문을 요청했어요' : '기관 담당자에게 방문 요청',
+            style: AppText.body14.medium,
+            trailingIcon: visitRequested
+                ? AppIcons.check
+                : AppIcons.chevronRight,
+            onPressed: visitRequested ? null : handlers.onRequestVisit,
+          ),
         TextAction(
           label: '외출·병원 등 답 고르고 알림 닫기',
           style: AppText.body14.medium,

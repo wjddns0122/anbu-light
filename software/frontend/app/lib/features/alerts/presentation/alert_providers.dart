@@ -16,21 +16,19 @@ final alertListProvider = FutureProvider<AlertList>((ref) {
   return ref.watch(alertRepositoryProvider).fetchAlerts();
 });
 
-final alertDetailProvider = FutureProvider.family<AlertDetail, String>((
-  ref,
-  id,
-) {
-  ref.watch(authSessionProvider);
-  return ref.watch(alertRepositoryProvider).fetchDetail(id);
-});
+// 상세와 처리 완료는 화면을 떠나면 버려서, 다시 열 때 서버에서 새로 읽는다.
 
-final closedAlertProvider = FutureProvider.family<ClosedAlert, String>((
-  ref,
-  id,
-) {
-  ref.watch(authSessionProvider);
-  return ref.watch(alertRepositoryProvider).fetchClosed(id);
-});
+final alertDetailProvider = FutureProvider.autoDispose
+    .family<AlertDetail, String>((ref, id) {
+      ref.watch(authSessionProvider);
+      return ref.watch(alertRepositoryProvider).fetchDetail(id);
+    });
+
+final closedAlertProvider = FutureProvider.autoDispose
+    .family<ClosedAlert, String>((ref, id) {
+      ref.watch(authSessionProvider);
+      return ref.watch(alertRepositoryProvider).fetchClosed(id);
+    });
 
 /// 알림 처리 (PRD F4: 확인함, 방문 요청, 종료 + 사유).
 /// 처리한 뒤 목록·상세를 다시 불러오게 한다.

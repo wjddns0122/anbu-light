@@ -132,7 +132,11 @@ class NoResponseDetailView extends StatelessWidget {
             ),
           ],
         ),
-        AlertMoreActions(state: alert.state, handlers: handlers),
+        AlertMoreActions(
+          state: alert.state,
+          staffed: alert.staffed,
+          handlers: handlers,
+        ),
       ],
     );
   }

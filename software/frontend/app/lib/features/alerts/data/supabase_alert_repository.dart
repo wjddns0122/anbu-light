@@ -37,7 +37,27 @@ class SupabaseAlertRepository implements AlertRepository {
         .select(_alertColumns)
         .or('state.neq.closed,closed_at.gte.$since')
         .order('created_at', ascending: false);
-    return presentList([for (final r in rows) AlertRow.fromJson(r)], now);
+    final staff = await _client
+        .from('household_status')
+        .select('household_id, staff_count');
+    return presentList(
+      [for (final r in rows) AlertRow.fromJson(r)],
+      now,
+      unstaffed: {
+        for (final r in staff)
+          if (r['staff_count'] == 0) r['household_id'] as String,
+      },
+    );
+  }
+
+  /// 담당자가 배정된 가구인지. 없으면 기관 안내를 보이지 않는다 (I3 3절 "기관 연결").
+  Future<bool> _staffed(String householdId) async {
+    final row = await _client
+        .from('household_status')
+        .select('staff_count')
+        .eq('household_id', householdId)
+        .maybeSingle();
+    return row?['staff_count'] != 0;
   }
 
   Future<AlertRow> _alert(String alertId) async => AlertRow.fromJson(
@@ -55,7 +75,8 @@ class SupabaseAlertRepository implements AlertRepository {
     final device = await _client
         .from('device_status')
         .select(
-          'last_seen_at, last_motion_at, temp_c, humidity, env_at, ask_times',
+          'last_seen_at, last_motion_at, temp_c, humidity, env_at, env_simulated, '
+          'ask_times',
         )
         .eq('household_id', alert.householdId)
         .order('last_seen_at', ascending: false)
@@ -63,7 +84,9 @@ class SupabaseAlertRepository implements AlertRepository {
         .maybeSingle();
     var hours = const <HourMotion>[];
     if (alert.kind == 'no_response') {
-      final from = now
+      // 닫힌 알림은 닫을 때까지의 24시간을 보인다
+      final until = alert.closedAt ?? now;
+      final from = until
           .subtract(const Duration(hours: 24))
           .toUtc()
           .toIso8601String();
@@ -72,6 +95,7 @@ class SupabaseAlertRepository implements AlertRepository {
           .select('hour, motion, covered_min')
           .eq('household_id', alert.householdId)
           .gte('hour', from)
+          .lte('hour', until.toUtc().toIso8601String())
           .order('hour', ascending: true);
       hours = [for (final r in rows) HourMotion.fromJson(r)];
     }
@@ -80,6 +104,7 @@ class SupabaseAlertRepository implements AlertRepository {
       now: now,
       device: device == null ? null : DeviceNow.fromJson(device),
       hours: hours,
+      staffed: await _staffed(alert.householdId),
     );
   }
 
@@ -113,8 +138,10 @@ class SupabaseAlertRepository implements AlertRepository {
   }
 
   @override
-  Future<ClosedAlert> fetchClosed(String alertId) async =>
-      presentClosed(await _alert(alertId));
+  Future<ClosedAlert> fetchClosed(String alertId) async {
+    final alert = await _alert(alertId);
+    return presentClosed(alert, staffed: await _staffed(alert.householdId));
+  }
 
   /// 개발용 화면 목록의 B4 미리 보기. 서버 데이터가 아니다.
   @override

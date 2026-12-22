@@ -51,6 +51,7 @@ sealed class AlertDetail {
     required this.time,
     required this.description,
     this.state = AlertState.open,
+    this.staffed = true,
   });
 
   final String id;
@@ -60,6 +61,10 @@ sealed class AlertDetail {
 
   /// 지금 처리 단계. "확인했어요"·"방문 요청"을 이미 했는지 보여 준다.
   final AlertState state;
+
+  /// 이 가구에 배정된 기관 담당자가 있는지 (I3 3절 `staff_count`).
+  /// 없으면 방문을 요청해도 볼 사람이 없다.
+  final bool staffed;
 
   AlertDetail withState(AlertState state);
 }
@@ -79,6 +84,7 @@ class NoResponseAlert extends AlertDetail {
     required this.axis,
     required this.quietNote,
     super.state,
+    super.staffed,
   });
 
   @override
@@ -96,6 +102,7 @@ class NoResponseAlert extends AlertDetail {
     axis: axis,
     quietNote: quietNote,
     state: state,
+    staffed: staffed,
   );
 
   final String deadlineTitle;
@@ -135,6 +142,7 @@ class EmergencyAlert extends AlertDetail {
     required this.timeline,
     required this.env,
     super.state,
+    super.staffed,
   });
 
   @override
@@ -150,6 +158,7 @@ class EmergencyAlert extends AlertDetail {
     timeline: timeline,
     env: env,
     state: state,
+    staffed: staffed,
   );
 
   final String elapsedLabel;
@@ -174,6 +183,7 @@ class InfoAlert extends AlertDetail {
     required this.timeline,
     this.env,
     super.state,
+    super.staffed,
   });
 
   @override
@@ -187,6 +197,7 @@ class InfoAlert extends AlertDetail {
     timeline: timeline,
     env: env,
     state: state,
+    staffed: staffed,
   );
 
   final InfoKind kind;

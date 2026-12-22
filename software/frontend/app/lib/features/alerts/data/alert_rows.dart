@@ -67,8 +67,19 @@ class AlertRow {
   /// 시각 순
   final List<ActionRow> actions;
 
-  /// 화면에 보일 발생 시각 (I3 5절: `occurred_at`이 있으면 그것)
-  DateTime get shownAt => occurredAt ?? createdAt;
+  /// 화면에 보일 발생 시각 (I3 5절: `occurred_at`이 있으면 그것).
+  /// 기기 시계가 틀렸으면(받기 72시간 전 ~ 5분 뒤 밖) 서버처럼 받은 시각을 쓴다 (I3 4절).
+  /// `offline`의 값은 서버가 적은 마지막 수신 시각이라 그대로 믿는다.
+  DateTime get shownAt {
+    final at = occurredAt;
+    if (at == null) return createdAt;
+    if (kind == 'offline') return at;
+    final early = createdAt.difference(at);
+    return early > const Duration(hours: 72) ||
+            early < const Duration(minutes: -5)
+        ? createdAt
+        : at;
+  }
 
   /// 사람이 처음 확인·방문 요청·종료한 기록 (확인까지 걸린 시간, I3 5절)
   ActionRow? get firstHumanResponse {
@@ -95,6 +106,15 @@ class AlertRow {
       }
     }
     return null;
+  }
+
+  /// [type]의 마지막 기록 (예: `reconnected`, `temp_normal`)
+  ActionRow? last(String type) {
+    ActionRow? found;
+    for (final a in actions) {
+      if (a.type == type) found = a;
+    }
+    return found;
   }
 
   /// 사람이 처음 확인한 기록
@@ -155,6 +175,7 @@ class DeviceNow {
     this.tempC,
     this.humidity,
     this.envAt,
+    this.envSimulated = false,
     this.askTimes = const [],
   });
 
@@ -164,6 +185,7 @@ class DeviceNow {
     tempC: (j['temp_c'] as num?)?.toDouble(),
     humidity: (j['humidity'] as num?)?.toDouble(),
     envAt: _time(j['env_at']),
+    envSimulated: j['env_simulated'] as bool? ?? false,
     askTimes: [
       for (final t in (j['ask_times'] as List<dynamic>? ?? const [])) _time(t)!,
     ],
@@ -174,6 +196,9 @@ class DeviceNow {
   final double? tempC;
   final double? humidity;
   final DateTime? envAt;
+
+  /// 흉내 온도(시험 명령)인지. 화면은 "시험"으로 표시한다 (I3 4절)
+  final bool envSimulated;
   final List<DateTime> askTimes;
 }
 

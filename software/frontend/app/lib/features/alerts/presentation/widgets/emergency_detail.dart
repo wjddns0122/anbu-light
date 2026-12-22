@@ -108,7 +108,11 @@ class EmergencyDetailView extends StatelessWidget {
           ),
         ),
         EnvNowCard(env: alert.env),
-        AlertMoreActions(state: alert.state, handlers: handlers),
+        AlertMoreActions(
+          state: alert.state,
+          staffed: alert.staffed,
+          handlers: handlers,
+        ),
       ],
     );
   }

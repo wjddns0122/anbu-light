@@ -52,6 +52,7 @@ AlertRow alert({
   DateTime? closedAt,
   String? closeReason,
   DateTime? lastMotionAt,
+  DateTime? checkStartedAt,
   List<ActionRow> actions = const [],
 }) => AlertRow(
   id: id,
@@ -67,6 +68,7 @@ AlertRow alert({
   closedAt: closedAt,
   closeReason: closeReason,
   lastMotionAt: lastMotionAt,
+  checkStartedAt: checkStartedAt,
   actions: actions,
 );
 
@@ -417,6 +419,364 @@ void main() {
     expect(d.motion[22], 0); // 9시
   });
 
+  group('서버가 만들 수 있는 상태마다 문장이 사실과 맞다', () {
+    // 종류 × 단계 × 상태 × 처리한 사람 × 상황이 끝났는지
+    for (final kind in [
+      'emergency',
+      'no_response',
+      'temp_high',
+      'temp_low',
+      'offline',
+    ]) {
+      for (final stage in ['guardian', 'agency']) {
+        if (kind == 'emergency' && stage == 'guardian') continue; // 처음부터 기관
+        for (final (state, type, role) in [
+          ('open', null, null),
+          for (final role in ['guardian', 'staff']) ...[
+            ('acknowledged', 'acknowledged', role),
+            if (stage == 'agency') ('visit_requested', 'visit_requested', role),
+            ('closed', 'closed', role),
+          ],
+          ('closed', null, null), // 시스템이 닫음
+        ]) {
+          final auto = state == 'closed' && type == null;
+          final canEnd = kind == 'offline' || kind.startsWith('temp');
+          if (auto && (!canEnd || (kind == 'offline' && stage == 'agency'))) {
+            continue;
+          }
+          for (final ended in [false, true]) {
+            if (ended && !canEnd) continue;
+            if (auto && !ended) continue;
+            // 저절로 닫히는 조건이면 끝난 채로 열려 있지 않다
+            final autoCloses =
+                state == 'open' && !(kind == 'offline' && stage == 'agency');
+            if (ended && autoCloses) continue;
+            final name = '$kind/$stage/$state/${role ?? '-'}/끝남=$ended';
+            test(name, () {
+              final row = alert(
+                kind: kind,
+                stage: stage,
+                state: state,
+                createdAt: kstAt(19, 22, 0),
+                closedAt: state == 'closed' ? kstAt(19, 23, 0) : null,
+                closeReason: state == 'closed' ? 'normal' : null,
+                actions: [
+                  if (type != null)
+                    member(type, kstAt(19, 22, 10), role: role!),
+                  if (ended)
+                    system(
+                      kind == 'offline' ? 'reconnected' : 'temp_normal',
+                      kstAt(19, 22, 30),
+                    ),
+                  if (auto) system('closed', kstAt(19, 22, 30)),
+                ],
+              );
+              final d = presentDetail(row, now: now);
+              final log = switch (d) {
+                EmergencyAlert() => d.timeline,
+                InfoAlert() => d.timeline,
+                NoResponseAlert() => const <TimelineEntry>[],
+              };
+              final text = [
+                d.title,
+                d.description,
+                if (d is EmergencyAlert) d.escalationNote,
+                if (d is NoResponseAlert) ...[d.deadlineTitle, d.deadlineNote],
+                if (d is InfoAlert) d.guide,
+                for (final e in log) e.label,
+                for (final o in presentList([row], now).ongoing) o.statusText,
+              ].join('\n');
+
+              // 어제 일은 날짜가 붙는다
+              expect(d.time, '12.19 22:00');
+              for (final e in log) {
+                if (e.label != '확인 대기 중') expect(e.time, startsWith('12.19'));
+              }
+              if (type != null || state == 'closed') {
+                expect(text, isNot(contains('아무도 확인하지 않았어요')));
+                expect(text, isNot(contains('확인 대기 중')));
+                expect(text, isNot(contains('확인 전')));
+              }
+              if (state == 'closed' || ended) {
+                expect(text, isNot(contains('이어지고 있어요')));
+                expect(text, isNot(contains('소식이 오지 않아요')));
+              }
+              if (stage == 'agency' || role == 'staff') {
+                expect(text, isNot(contains('넘어가지 않아요')));
+              }
+              expect(
+                text.contains('저절로 닫혀요'),
+                canEnd && autoCloses,
+                reason: '서버가 저절로 닫는 알림에만 그렇게 안내한다',
+              );
+              if (type == 'visit_requested') {
+                expect(text, contains('방문'));
+                expect(text, isNot(contains('에 확인했어요')));
+              }
+            });
+          }
+        }
+      }
+    }
+
+    test('비상: 닫힌 뒤에는 지난 시간이 더 늘지 않는다', () {
+      final d =
+          presentDetail(
+                alert(
+                  kind: 'emergency',
+                  stage: 'agency',
+                  state: 'closed',
+                  createdAt: kstAt(19, 22, 0),
+                  closedAt: kstAt(19, 22, 12),
+                  actions: [member('closed', kstAt(19, 22, 12))],
+                ),
+                now: now,
+              )
+              as EmergencyAlert;
+      expect(d.elapsedLabel, '12분');
+      expect(d.escalationNote, contains('보호자2가 12.19 22:12에 알림을 닫았어요'));
+    });
+
+    test('대답 없음: 뒤늦게 버튼을 누르셨으면 알린다', () {
+      final d = presentDetail(
+        alert(
+          createdAt: kstAt(20, 9, 30),
+          actions: [system('check_ok_late', kstAt(20, 9, 42))],
+        ),
+        now: now,
+      );
+      expect(d.description, endsWith('09:42에 늦게 버튼을 누르셨어요.'));
+    });
+
+    test('확인 중에 끊긴 알림은 그렇다고 보인다 (I3 5절)', () {
+      final d = presentDetail(
+        alert(
+          kind: 'offline',
+          createdAt: kstAt(20, 9, 0),
+          occurredAt: kstAt(20, 8, 0),
+          checkStartedAt: kstAt(20, 7, 58),
+        ),
+        now: now,
+      );
+      expect(d.description, contains('여쭤보던 중에 끊겼어요'));
+    });
+  });
+
+  group('담당자가 없는 가구 (I3 3절 "기관 연결")', () {
+    test('기관에 알렸다고 하지 않는다', () {
+      for (final (kind, stage, created) in [
+        ('emergency', 'agency', kstAt(20, 9, 50)),
+        ('no_response', 'guardian', kstAt(20, 9, 50)),
+        ('no_response', 'agency', kstAt(20, 9, 0)),
+        ('offline', 'agency', kstAt(20, 1, 0)),
+      ]) {
+        final row = alert(
+          kind: kind,
+          stage: stage,
+          createdAt: created,
+          actions: [if (stage == 'agency') system('notified_agency', created)],
+        );
+        final d = presentDetail(row, now: now, staffed: false);
+        final text = [
+          if (d is EmergencyAlert) ...[
+            d.escalationTitle,
+            d.escalationNote,
+            for (final e in d.timeline) e.label,
+          ],
+          if (d is NoResponseAlert) ...[d.deadlineTitle, d.deadlineNote],
+          if (d is InfoAlert) ...[d.guide, for (final e in d.timeline) e.label],
+          presentList([row], now, unstaffed: {'h1'}).ongoing.single.statusText,
+        ].join('\n');
+        for (final wrong in ['기관에도', '기관에 같이', '넘어갔어요', '넘어가요', '기관에 알림']) {
+          expect(text, isNot(contains(wrong)), reason: '$kind/$stage');
+        }
+      }
+    });
+  });
+
+  group('늦게 도착하거나 닫힌 알림', () {
+    test('비상: 지난 시간은 누른 때부터 세고 늦게 받았다고 알린다', () {
+      final d =
+          presentDetail(
+                alert(
+                  kind: 'emergency',
+                  stage: 'agency',
+                  occurredAt: kstAt(20, 5, 0),
+                  createdAt: kstAt(20, 9, 59),
+                ),
+                now: now,
+              )
+              as EmergencyAlert;
+      expect(d.time, '05:00');
+      expect(d.elapsedLabel, '5시간');
+      expect(d.description, contains('09:59에 늦게 도착했어요'));
+    });
+
+    test('대답 없음: 움직임 없던 시간은 일이 생긴 때까지, 마감은 받은 때부터 센다', () {
+      final d =
+          presentDetail(
+                alert(
+                  occurredAt: kstAt(20, 8, 0),
+                  createdAt: kstAt(20, 9, 50),
+                  lastMotionAt: kstAt(20, 0, 0),
+                ),
+                now: now,
+              )
+              as NoResponseAlert;
+      expect(d.description, contains('8시간 동안 움직임이 없어'));
+      expect(d.deadlineTitle, '보호자 확인 마감 10:20');
+    });
+
+    test('기기 시계가 틀리면 받은 시각을 보인다', () {
+      final d = presentDetail(
+        alert(
+          kind: 'emergency',
+          stage: 'agency',
+          occurredAt: DateTime.utc(1970),
+          createdAt: kstAt(20, 9, 59),
+        ),
+        now: now,
+      );
+      expect(d.time, '09:59');
+      expect(d.description, isNot(contains('늦게 도착')));
+    });
+
+    test('닫힌 대답 없음은 지금 움직임이 아니라 알림 때 값을 보인다', () {
+      final d =
+          presentDetail(
+                alert(
+                  state: 'closed',
+                  createdAt: kstAt(18, 9, 0),
+                  closedAt: kstAt(18, 9, 20),
+                  closeReason: 'normal',
+                  lastMotionAt: kstAt(18, 1, 0),
+                  actions: [member('closed', kstAt(18, 9, 20))],
+                ),
+                now: now,
+                device: DeviceNow(lastMotionAt: kstAt(20, 9, 55)),
+                hours: [HourMotion(kstAt(18, 1, 0), 5)],
+              )
+              as NoResponseAlert;
+      expect(d.quietNote, '12.18 01:00부터 알림까지 8시간 움직임 없음');
+      expect(d.motion[15], 5); // 18일 1시, 마지막 칸이 9시
+      expect(d.axis.last, '닫음');
+    });
+
+    test('처리 완료에도 시험 알림 표시가 있고, 흉내 온도에는 시험이라고 붙는다', () {
+      final row = alert(
+        testMode: true,
+        state: 'closed',
+        createdAt: kstAt(20, 9, 0),
+        closedAt: kstAt(20, 9, 5),
+      );
+      expect(presentClosed(row).summary, startsWith('[시험] '));
+      final d =
+          presentDetail(
+                alert(
+                  kind: 'emergency',
+                  stage: 'agency',
+                  createdAt: kstAt(20, 9, 0),
+                ),
+                now: now,
+                device: DeviceNow(tempC: 35, envAt: now, envSimulated: true),
+              )
+              as EmergencyAlert;
+      expect(d.env.temperature, '35.0°C (시험)');
+    });
+  });
+
+  test('서버가 주는 모양 그대로 읽는다 (처리 기록·기기 상태·시간별 움직임·담당자 수)', () async {
+    final row = {
+      'id': 'a1',
+      'alert_no': 7,
+      'household_id': 'h1',
+      'household': {'alias': '중계동 B'},
+      'kind': 'no_response',
+      'stage': 'guardian',
+      'state': 'acknowledged',
+      'test_mode': false,
+      'occurred_at': '2026-12-20T00:30:00+00:00',
+      'created_at': '2026-12-20T00:30:01+00:00',
+      'closed_at': null,
+      'close_reason': null,
+      'last_motion_at': '2026-12-19T16:30:00+00:00',
+      'check_started_at': '2026-12-20T00:15:00+00:00',
+      'alert_actions': [
+        {
+          'actor': 'member',
+          'type': 'acknowledged',
+          'created_at': '2026-12-20T00:41:00+00:00',
+          'member_id': 'm1',
+          'member': {'display_name': '보호자2', 'role': 'guardian'},
+        },
+        {
+          'actor': 'system',
+          'type': 'notified_guardian',
+          'created_at': '2026-12-20T00:30:02+00:00',
+          'member_id': null,
+          'member': null,
+        },
+      ],
+    };
+    final requests = <http.Request>[];
+    final repo = SupabaseAlertRepository(
+      SupabaseClient(
+        'https://example.supabase.co',
+        'sb_publishable_test',
+        httpClient: MockClient((req) async {
+          requests.add(req);
+          final one = (req.headers['Accept'] ?? '').contains('object');
+          final Object body = switch (req.url.path.split('/').last) {
+            'alerts' => one ? row : [row],
+            'device_status' => [
+              {
+                'last_seen_at': '2026-12-20T00:59:00+00:00',
+                'last_motion_at': '2026-12-19T16:30:00+00:00',
+                'temp_c': 21.4,
+                'humidity': 38,
+                'env_at': '2026-12-20T00:59:00+00:00',
+                'env_simulated': false,
+                'ask_times': ['2026-12-20T00:15:00+00:00'],
+              },
+            ],
+            'hourly_activity' => [
+              {
+                'hour': '2026-12-19T16:00:00+00:00',
+                'motion': 5,
+                'covered_min': 60,
+              },
+            ],
+            _ => [
+              {'household_id': 'h1', 'staff_count': 0},
+            ],
+          };
+          return http.Response(
+            jsonEncode(body),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: req,
+          );
+        }),
+      ),
+      clock: () => now,
+    );
+    final d = await repo.fetchDetail('a1') as NoResponseAlert;
+    expect(d.deadlineTitle, '보호자2가 09:41에 확인했어요');
+    expect(d.staffed, isFalse);
+    expect(d.quietNote, '01:30 이후 8시간 30분 움직임 없음');
+    expect(d.motion.whereType<double>(), [5]);
+    final hourly = requests
+        .firstWhere((r) => r.url.path.endsWith('/hourly_activity'))
+        .url;
+    expect(hourly.queryParametersAll['hour'], [
+      'gte.2026-12-19T01:00:00.000Z',
+      'lte.2026-12-20T01:00:00.000Z',
+    ]);
+
+    final closed = await repo.fetchClosed('a1');
+    expect(closed.stats.first.value, '10분');
+  });
+
   group('처리 기록과 처리 완료(B8)', () {
     test('지운 사용자·다른 가구로 간 사람·이름 없는 담당자를 가른다', () {
       expect(
@@ -548,7 +908,8 @@ void main() {
     test('목록은 열린 알림과 최근 알림을 가구 별칭·처리 기록과 함께 읽는다', () async {
       final list = await repo.fetchAlerts();
       expect(list.ongoing.single.alias, '중계동 B');
-      final q = requests.single.url.queryParameters;
+      expect(requests.last.url.path, endsWith('/household_status'));
+      final q = requests.first.url.queryParameters;
       expect(q['select'], contains('household:households(alias)'));
       expect(q['select'], contains('alert_actions(actor'));
       expect(q['or'], startsWith('(state.neq.closed,closed_at.gte.'));
@@ -560,6 +921,7 @@ void main() {
       expect(requests.map((r) => r.url.path.split('/').last), [
         'alerts',
         'device_status',
+        'household_status',
       ]);
       expect(requests[1].url.queryParameters['household_id'], 'eq.h1');
     });
@@ -759,6 +1121,26 @@ void main() {
       expect(find.text('완료'), findsOneWidget);
       expect(find.text('남음'), findsNothing);
       expect(find.textContaining('예시'), findsNothing);
+    });
+
+    testWidgets('담당자가 없는 가구에서는 방문 요청을 누를 수 없다', (tester) async {
+      final repo = _FakeRepo(
+        presentDetail(
+          alert(createdAt: kstAt(20, 9, 50)),
+          now: now,
+          staffed: false,
+        ),
+      );
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [alertRepositoryProvider.overrideWithValue(repo)],
+        ),
+        signedIn: true,
+        location: Routes.alertDetail('a1'),
+      );
+      expect(find.text('기관 담당자에게 방문 요청'), findsNothing);
+      expect(find.textContaining('방문을 요청할 수 없어요'), findsOneWidget);
     });
 
     testWidgets('서버가 답한 오류는 그 글을 보인다', (tester) async {
