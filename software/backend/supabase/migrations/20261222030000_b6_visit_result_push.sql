@@ -1,19 +1,19 @@
 -- B6 방문 결과 푸시 (2026-12-22, I3 9절). 담당자가 "보호자에게 알림"을 켜고 방문 결과를 저장하면
 -- 그 알림 가구의 보호자에게 푸시를 보낸다. 알림 푸시(20261216120000_b6_push.sql)와 같은 길을 쓴다.
 -- 1. visit_result_pushes: 방문 결과마다 푸시를 보낸 시각. 한 결과에 한 번만 보내려고 둔다. 앱에 열지 않는다.
--- 2. visit_results에 넣거나 고칠 때 notify_guardian이 참이고 아직 보내지 않았으면
+-- 2. visit_results에 넣거나 notify_guardian 열을 적을 때 그 값이 참이고 아직 보내지 않았으면
 --    트리거가 pg_net으로 Edge Function `push`를 부른다.
 -- submit_visit_result는 다시 정의하지 않는다 (visit_results의 트리거로 붙인다).
 
 -- 1. 보낸 기록. 행이 있으면 그 결과의 푸시를 보냈다는 뜻이다.
 -- 발송 함수가 보내기 직전에 넣고(같은 결과를 두 번 보내지 않게 자리를 잡는다), 한 명에게도 못 보냈으면 지운다.
--- 그래서 보내지 못한 결과는 다시 저장하면 다시 시도한다.
+-- 그래서 보내지 못한 결과는 submit_visit_result로 다시 저장하면 다시 시도한다.
 create table public.visit_result_pushes (
   alert_id uuid primary key references public.visit_results (alert_id) on delete cascade,
   sent_at timestamptz not null default now()
 );
 
--- 앱은 읽지 않는다. 보냈는지는 처리 기록(alert_actions의 notified_guardian)으로 본다.
+-- 앱은 읽지 않는다. 앱·대시보드는 처리 기록(alert_actions)에서 visit_result 뒤에 온 notified_guardian으로 본다.
 alter table public.visit_result_pushes enable row level security;
 revoke all on table public.visit_result_pushes from public, anon, authenticated, service_role;
 grant select, insert, delete on table public.visit_result_pushes to service_role;
@@ -79,6 +79,8 @@ $$;
 revoke all on function private.request_visit_result_push() from public;
 
 create trigger visit_results_request_push
-after insert or update on public.visit_results
+-- update는 notify_guardian을 적을 때만 돈다 (submit_visit_result는 다시 저장할 때 늘 적는다).
+-- 담당자 계정을 지워 member_id가 null이 되는 수정(on delete set null)으로는 옛 결과를 보내지 않는다.
+after insert or update of notify_guardian on public.visit_results
 for each row
 execute function private.request_visit_result_push();

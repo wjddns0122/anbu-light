@@ -388,6 +388,18 @@ Deno.test("방문 결과: 한 명에게도 못 보냈으면 보낸 기록을 지
   assertEquals(f.actions, [[ALERT.id, "notified_guardian"]]);
 });
 
+Deno.test("방문 결과: 일부 토큰만 성공해도 보낸 기록을 남기고 다시 보내지 않는다", async () => {
+  const f = fakeDeps({ tokens: ["ok", "bad"], responses: { bad: [fcmError(401, "THIRD_PARTY_AUTH_ERROR")] } });
+  const res = await handle(visitWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await res.json(), { alert_id: ALERT.id, sent: 1, removed: 0, failed: 1 });
+  assertEquals(f.claims, [ALERT.id], "자리를 지우지 않는다");
+  assertEquals(f.actions, [[ALERT.id, "notified_guardian"]]);
+
+  const again = await handle(visitWebhook(ALERT.id, "UPDATE"), f.deps, SECRET);
+  assertEquals((await again.json()).skipped, "already_sent");
+  assertEquals(f.calls.length, 2);
+});
+
 Deno.test("방문 결과: 토큰이 없으면 FCM 설정 없이 200으로 끝내고, 토큰이 있는데 설정이 없으면 500", async () => {
   const none = fakeDeps({ tokens: [], fcm: false });
   const res = await handle(visitWebhook(ALERT.id), none.deps, SECRET);

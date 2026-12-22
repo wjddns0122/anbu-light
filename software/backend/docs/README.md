@@ -263,7 +263,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] 새 알림마다 트리거(`alerts_request_push`)가 pg_net으로 함수를 부른다. 주소와 호출 비밀값은 Vault에서 읽고, 없으면 부르지 않는다. 실패해도 알림 생성은 실패하지 않는다
 - [x] 그 가구의 보호자 토큰마다 보내고, 무효 토큰을 지우고, 보냈으면 `notified_guardian` 처리 기록을 남긴다
 - [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
-- [x] 방문 결과 푸시 (2026-12-22): "보호자에게 알림"을 켠 방문 결과가 저장되면 트리거(`visit_results_request_push`)가 같은 함수를 부른다. 보낸 기록 `visit_result_pushes`로 한 결과에 한 번만 보내고, 한 명에게도 못 보냈으면 다시 저장할 때 다시 시도한다. 메시지는 `data.type`(`alert`·`visit_result`)으로 가른다 (B6 문서 2.1절)
+- [x] 방문 결과 푸시 (2026-12-22): "보호자에게 알림"을 켠 방문 결과가 저장되면 트리거(`visit_results_request_push`)가 같은 함수를 부른다. 보낸 기록 `visit_result_pushes`로 한 결과에 한 번만 보내고, 한 명에게도 못 보냈으면 다시 저장할 때 다시 시도한다 (지금 대시보드 화면에서는 다시 저장할 수 없다. B6 문서 7절). 메시지는 `data.type`(`alert`·`visit_result`)으로 가른다 (B6 문서 2.1절)
 - [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
 
 트리거 함수 `private.request_alert_push`와 `private.request_visit_result_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.

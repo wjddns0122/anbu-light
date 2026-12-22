@@ -5,7 +5,7 @@
 -- 이 시험은 실제로 요청을 보내지 않는다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(49);
+select plan(52);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 A, 기기 b6-dev-a / 보호자 B는 다른 가구 / 사용자 X는 members 행이 없다
@@ -336,6 +336,24 @@ select lives_ok(
   'Vault의 주소가 틀려도 방문 결과 저장은 실패하지 않는다'
 );
 reset role;
+
+-- 담당자 계정을 지우면 옛 결과의 member_id가 null로 바뀐다 (on delete set null). 이 수정으로는 보내지 않는다.
+-- 06f2의 결과는 보호자에게 알림이 켜져 있고 보낸 기록이 없다. 주소를 되돌려, 트리거가 돌면 요청이 생기게 둔다.
+select vault.update_secret(id, 'http://push.test/') from vault.secrets where name = 'project_url';
+select lives_ok(
+  $$ delete from auth.users where id = '00000000-0000-0000-0000-0000000006c1' $$,
+  '담당자 A의 계정을 지운다'
+);
+select results_eq(
+  $$ select member_id, notify_guardian from public.visit_results where alert_id = '20000000-0000-0000-0000-0000000006f2' $$,
+  $$ values (null::uuid, true) $$,
+  '지운 담당자의 방문 결과는 남고 member_id만 null이 된다'
+);
+select is(
+  (select count(*) from pg_temp.b6_visit_requests('20000000-0000-0000-0000-0000000006f2')),
+  1::bigint,
+  '담당자를 지워 member_id가 null이 되어도 푸시 요청이 생기지 않는다'
+);
 
 select * from finish();
 rollback;
