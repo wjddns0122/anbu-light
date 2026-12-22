@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/app_router.dart';
 import 'core/router/routes.dart';
 import 'core/theme/app_theme.dart';
+import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/push/presentation/push_providers.dart';
 
@@ -40,6 +41,9 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
   /// 로그인 전이면 열지 않는다 (열면 라우터가 로그인 화면을 한 장 더 쌓는다).
   void _openAlert(String alertId) {
     if (!ref.read(authSessionProvider)) return;
+    // 전에 열어 본 알림이어도 푸시로 열 때는 서버에서 다시 읽는다 (I3 1절 5번)
+    ref.invalidate(alertDetailProvider(alertId));
+    ref.invalidate(alertListProvider);
     final router = ref.read(appRouterProvider);
     final delegate = router.routerDelegate;
     void open() => router.push(Routes.alertDetail(alertId));
