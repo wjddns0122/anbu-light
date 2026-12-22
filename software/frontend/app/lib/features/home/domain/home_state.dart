@@ -47,6 +47,7 @@ class NormalHome extends HomeState {
     required this.todayMotion,
     required this.todayAxis,
     required this.insight,
+    this.testMode = false,
   });
 
   /// "10:05 기준"
@@ -62,6 +63,9 @@ class NormalHome extends HomeState {
   final List<double?> todayMotion;
   final List<String> todayAxis;
   final String insight;
+
+  /// 기기가 시험 모드인지. 실제 판정값(8시간)을 보이지 않는다 (I3 7절).
+  final bool testMode;
 
   @override
   HouseholdStatus get status => HouseholdStatus.normal;

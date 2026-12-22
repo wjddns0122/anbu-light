@@ -11,13 +11,12 @@ final alertRepositoryProvider = Provider<AlertRepository>(
 );
 
 // 알림은 사람마다 다르므로 로그인 상태가 바뀌면 모두 다시 불러온다.
+// 화면을 떠나면 버려서 다음에 로그인한 사람에게 앞사람의 알림이 남지 않는다.
 
-final alertListProvider = FutureProvider<AlertList>((ref) {
+final alertListProvider = FutureProvider.autoDispose<AlertList>((ref) {
   ref.watch(authSessionProvider);
   return ref.watch(alertRepositoryProvider).fetchAlerts();
 });
-
-// 상세와 처리 완료는 화면을 떠나면 버려서, 다시 열 때 서버에서 새로 읽는다.
 
 final alertDetailProvider = FutureProvider.autoDispose
     .family<AlertDetail, String>((ref, id) {

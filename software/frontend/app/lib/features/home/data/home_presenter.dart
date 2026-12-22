@@ -26,7 +26,7 @@ const tempLow = 15.0;
 const tempHigh = 33.0;
 
 /// 확인 중 화면의 움직임 막대 수 (최근 n시간)
-const checkingHours = 16;
+const checkingHours = 24;
 
 HomeState presentHome(
   HouseholdRow h, {
@@ -34,19 +34,28 @@ HomeState presentHome(
   List<HourRow> hours = const [],
   List<DateTime> askTimes = const [],
   bool testMode = false,
+  bool activityPending = false,
   AlertRow? alert,
 }) {
   return switch (h.status) {
     'emergency' || 'alert' => _alert(h, alert, now),
     'offline' => _offline(h, now),
     'checking' => _checking(h, now, hours, askTimes),
-    _ => _normal(h, now, hours, testMode),
+    _ => _normal(h, now, hours, testMode, activityPending),
   };
 }
 
 String _alias(HouseholdRow h) => h.alias ?? '이름 없는 가구';
 
-String _device(HouseholdRow h) => h.deviceId ?? '등록된 기기 없음';
+/// 가구 이름 아래 줄. 상태와 따로 알려야 하는 것을 함께 보인다 (I3 3절).
+String _device(HouseholdRow h) => [
+  h.deviceId ?? '등록된 기기 없음',
+  // 다시 연결된 뒤 남은 끊김 알림은 상태에 나타나지 않는다
+  if (h.openAlertCount > 0 && h.status != 'emergency' && h.status != 'alert')
+    '열린 알림 ${h.openAlertCount}개',
+  if (h.sensorErrorAt != null) '센서 점검 필요',
+  if (h.staffCount == 0) '아직 기관에 연결되지 않음',
+].join(' · ');
 
 String _checked(HouseholdRow h, DateTime now) {
   final at = h.statusAt;
@@ -84,6 +93,7 @@ NormalHome _normal(
   DateTime now,
   List<HourRow> hours,
   bool testMode,
+  bool activityPending,
 ) {
   final lastMotion = h.lastMotionAt;
   final quiet = lastMotion == null ? null : now.difference(lastMotion);
@@ -139,7 +149,10 @@ NormalHome _normal(
     ),
     todayMotion: motion,
     todayAxis: axis,
-    insight: peak == null
+    testMode: testMode,
+    insight: activityPending
+        ? '움직임 기록은 아직 집계 전이에요'
+        : peak == null
         ? '오늘 받은 움직임 기록이 아직 없어요'
         : '${kst(peak.hour).hour}시에 가장 많이 움직였어요',
   );
@@ -234,7 +247,10 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
         : h.deviceId == null
         ? '등록된 기기가 없어요'
         : '아직 기기 소식을 받은 적이 없어요',
-    note: '끊긴 동안은 움직임을 알 수 없어요',
+    // 본인 확인 중에 끊겼으면 함께 보인다 (I3 3절 "확인 중 끊김")
+    note: h.checkStartedAt == null
+        ? '끊긴 동안은 움직임을 알 수 없어요'
+        : '확인 중 끊김 · 어르신께 여쭤보던 중에 끊겼어요',
     escalation: seen == null
         ? const []
         : [
@@ -257,7 +273,7 @@ OfflineHome _offline(HouseholdRow h, DateTime now) {
           : '${when(h.lastMotionAt!, now)} 움직임',
       envText: t == null
           ? '온습도 기록 없음'
-          : '실내 ${t.toStringAsFixed(1)}°C'
+          : '실내 ${t.toStringAsFixed(1)}°C${h.envSimulated ? ' (시험)' : ''}'
                 '${h.humidity == null ? '' : ' · 습도 ${h.humidity!.round()}%'}',
       warning: t == null
           ? null
@@ -300,6 +316,12 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
         _ => '알림 내용을 확인해 주세요.',
       };
 
+  // 알림 뒤에 버튼을 누르셨으면 보호자가 가장 먼저 알아야 한다 (알림 상세와 같게)
+  final late = kind == 'no_response' ? a?.last('check_ok_late') : null;
+  final answered = late == null
+      ? ''
+      : ' ${when(late.createdAt, now)}에 늦게 버튼을 누르셨어요.';
+
   final parts = <String>[];
   if (a != null) {
     final ack = a.firstAcknowledged;
@@ -309,6 +331,7 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
     parts.add(switch (a.state) {
       'visit_requested' => '방문 요청함',
       'acknowledged' => '처리 중',
+      'closed' => '방금 닫힌 알림이에요',
       _ => '아직 아무도 확인하지 않았어요',
     });
   }
@@ -322,7 +345,7 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now) {
     alertId: a?.id ?? h.openAlertId ?? '',
     title: '$test$title',
     time: a == null ? '' : when(a.shownAt, now),
-    description: description,
+    description: '$description$answered',
     progressText: parts.isEmpty ? '알림 탭에서 확인해 주세요' : parts.join(' · '),
   );
 }

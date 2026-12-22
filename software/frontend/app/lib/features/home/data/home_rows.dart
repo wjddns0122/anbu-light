@@ -22,6 +22,7 @@ class HouseholdRow {
     this.checkStartedAt,
     this.askCount = 0,
     this.staffCount = 1,
+    this.sensorErrorAt,
   });
 
   factory HouseholdRow.fromJson(Map<String, dynamic> j) => HouseholdRow(
@@ -42,13 +43,15 @@ class HouseholdRow {
     checkStartedAt: _time(j['check_started_at']),
     askCount: (j['ask_count'] as num?)?.toInt() ?? 0,
     staffCount: (j['staff_count'] as num?)?.toInt() ?? 1,
+    sensorErrorAt: _time(j['sensor_error_at']),
   );
 
   static const columns =
       'household_id, alias, status, status_rank, status_at, '
       'open_alert_id, open_alert_count, device_id, last_seen_at, '
       'last_motion_at, temp_c, humidity, env_at, env_simulated, '
-      'check_started_at, ask_count, staff_count';
+      'check_started_at, ask_count, staff_count, '
+      'sensor_error_at';
 
   final String householdId;
   final String? alias;
@@ -75,6 +78,9 @@ class HouseholdRow {
 
   /// 배정된 담당자 수. 0이면 기관 안내를 보이지 않는다 (I3 3절 "기관 연결")
   final int staffCount;
+
+  /// 온습도 센서 오류가 이어지고 있으면 그 시작 시각 (I3 3절 "센서 점검")
+  final DateTime? sensorErrorAt;
 }
 
 /// `hourly_activity`의 한 시간 칸 (A1, I3 7절)

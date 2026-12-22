@@ -25,7 +25,10 @@ final selectedHouseholdProvider = NotifierProvider<SelectedHousehold, String?>(
   SelectedHousehold.new,
 );
 
-final homeStateProvider = FutureProvider<HomeState>((ref) {
+// 로그인이 바뀌면 다시 읽고, 화면을 떠나면 버린다. 다음에 로그인한 사람에게
+// 앞사람의 홈이 보이지 않게 한다.
+final homeStateProvider = FutureProvider.autoDispose<HomeState>((ref) {
+  ref.watch(authSessionProvider);
   final id = ref.watch(selectedHouseholdProvider);
   return ref.watch(homeRepositoryProvider).fetchHome(id);
 });

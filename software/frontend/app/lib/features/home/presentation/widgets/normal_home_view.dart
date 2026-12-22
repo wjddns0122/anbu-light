@@ -33,7 +33,9 @@ class NormalHomeView extends StatelessWidget {
             children: [
               CardHeader(
                 title: '움직임 없는 시간',
-                subtitle: '8시간이 되면 확인을 시작해요',
+                subtitle: state.testMode
+                    ? '시험 모드라 더 빨리 확인을 시작해요'
+                    : '8시간이 되면 확인을 시작해요',
                 // "정상"은 언제 기준인지 같이 쓴다 (README 디자인 규칙)
                 trailing: Text(state.checkedAt, style: AppText.body13.medium),
               ),

@@ -58,7 +58,7 @@ class SupabaseHomeRepository implements HomeRepository {
       case 'offline':
         return presentHome(h, now: now);
       default:
-        // 정상은 오늘 0시부터, 확인 중은 최근 16시간을 그린다
+        // 정상은 오늘 0시부터, 확인 중은 최근 24시간을 그린다
         final todayStart = kstDayStart(now);
         final recent = now.toUtc().subtract(
           const Duration(hours: checkingHours),
@@ -73,7 +73,7 @@ class SupabaseHomeRepository implements HomeRepository {
             ? null
             : await _client
                   .from('device_status')
-                  .select('ask_times, test_mode')
+                  .select('ask_times, test_mode, activity_at')
                   .eq('device_id', h.deviceId!)
                   .eq('household_id', h.householdId)
                   .maybeSingle();
@@ -85,6 +85,7 @@ class SupabaseHomeRepository implements HomeRepository {
               ? const []
               : DeviceNow.fromJson(device).askTimes,
           testMode: device?['test_mode'] as bool? ?? false,
+          activityPending: device != null && device['activity_at'] == null,
         );
     }
   }

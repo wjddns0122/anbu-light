@@ -112,8 +112,10 @@ class AsyncBody<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     // 다시 읽기(1분마다)가 실패해도 받아 둔 화면을 그대로 둔다.
     // 화면의 "hh:mm 기준"이 언제 값인지 알려 준다.
+    // 따로 보일 글이 있는 오류(예: 연결된 가구 없음)는 받아 둔 화면이 이제 틀린 것이라 알린다.
+    final error = value.error;
     return value.when(
-      skipError: true,
+      skipError: error == null || errorText?.call(error) == null,
       data: builder,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(

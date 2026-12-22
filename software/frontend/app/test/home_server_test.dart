@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/data/alert_rows.dart';
+import 'package:anbu_guardian/features/auth/presentation/auth_providers.dart';
 import 'package:anbu_guardian/features/home/data/home_presenter.dart';
 import 'package:anbu_guardian/features/home/data/home_rows.dart';
 import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
@@ -38,6 +39,7 @@ HouseholdRow household({
   bool envSimulated = false,
   DateTime? checkStartedAt,
   int staffCount = 1,
+  DateTime? sensorErrorAt,
 }) => HouseholdRow(
   householdId: id,
   alias: '하계동 E',
@@ -54,6 +56,7 @@ HouseholdRow household({
   envSimulated: envSimulated,
   checkStartedAt: checkStartedAt,
   staffCount: staffCount,
+  sensorErrorAt: sensorErrorAt,
 );
 
 HourRow hour(int day, int h, int motion, {int covered = 60, double? temp}) =>
@@ -76,6 +79,56 @@ void main() {
         presentHome(household(status: 'offline', staffCount: 0), now: now)
             as OfflineHome;
     expect(off.escalation.last.label, isNot(contains('기관에도')));
+  });
+
+  test('확인 중에 끊겼으면 연결 끊김과 함께 보인다 (I3 3절)', () {
+    final off =
+        presentHome(
+              household(
+                status: 'offline',
+                lastSeenAt: kstAt(20, 9, 30),
+                checkStartedAt: kstAt(20, 9, 28),
+                envSimulated: true,
+              ),
+              now: now,
+            )
+            as OfflineHome;
+    expect(off.note, startsWith('확인 중 끊김'));
+    expect(off.lastRecord.envText, contains('°C (시험)'));
+  });
+
+  test('다시 연결된 뒤 남은 열린 알림을 정상 홈에서도 알린다', () {
+    final home = presentHome(household(openAlertCount: 1), now: now);
+    expect(home, isA<NormalHome>());
+    expect(home.deviceLabel, 'anbu-005 · 열린 알림 1개');
+  });
+
+  test('대답 없음 뒤에 늦게 버튼을 누르셨으면 홈에서도 알린다', () {
+    final home =
+        presentHome(
+              household(status: 'alert', openAlertId: 'a1'),
+              now: now,
+              alert: AlertRow(
+                id: 'a1',
+                alertNo: 1,
+                householdId: 'h1',
+                alias: null,
+                kind: 'no_response',
+                stage: 'guardian',
+                state: 'open',
+                testMode: false,
+                createdAt: kstAt(20, 9, 30),
+                actions: [
+                  ActionRow(
+                    actor: 'system',
+                    type: 'check_ok_late',
+                    createdAt: kstAt(20, 9, 42),
+                  ),
+                ],
+              ),
+            )
+            as AlertHome;
+    expect(home.description, endsWith('09:42에 늦게 버튼을 누르셨어요.'));
   });
 
   test('다시 연결됐지만 닫지 않은 끊김 알림은 다시 연결됐다고 보인다', () {
@@ -179,12 +232,12 @@ void main() {
       ('2번째 · 09:55', '지금 여쭤보는 중', true),
       ('3번째', '기다리는 중', false),
     ]);
-    // 최근 16시간: 19일 19시 ~ 20일 10시
+    // 최근 24시간: 19일 11시 ~ 20일 10시
     expect(home.motion, hasLength(checkingHours));
-    expect(home.motion[4], 6); // 23시
-    expect(home.motion[6], 3); // 1시
-    expect(home.quietFrom, 7);
-    expect(home.axis, ['19시', '1시', '7시', '지금']);
+    expect(home.motion[12], 6); // 23시
+    expect(home.motion[14], 3); // 1시
+    expect(home.quietFrom, 15);
+    expect(home.axis, ['11시', '17시', '23시', '5시', '지금']);
   });
 
   group('연결 끊김(B3)', () {
@@ -295,6 +348,7 @@ void main() {
               {
                 'ask_times': ['2026-12-20T00:55:00+00:00'],
                 'test_mode': false,
+                'activity_at': null,
               },
             ];
           }
@@ -343,6 +397,8 @@ void main() {
       'env_simulated': false,
       'check_started_at': null,
       'ask_count': 0,
+      'staff_count': 0,
+      'sensor_error_at': '2026-12-20T00:50:00+00:00',
     };
 
     setUp(() => requests = []);
@@ -366,8 +422,14 @@ void main() {
       expect(paths, ['household_status', 'hourly_activity', 'device_status']);
       final hours = requests[1].url.queryParameters;
       expect(hours['household_id'], 'eq.h1');
-      // 오늘 0시(KST)와 16시간 전 가운데 이른 쪽부터
-      expect(hours['hour'], 'gte.2026-12-19T09:00:00.000Z');
+      // 오늘 0시(KST)와 24시간 전 가운데 이른 쪽부터
+      expect(hours['hour'], 'gte.2026-12-19T01:00:00.000Z');
+      expect(
+        requests.first.url.queryParameters['select'],
+        allOf(contains('staff_count'), contains('sensor_error_at')),
+      );
+      expect(home.deviceLabel, 'anbu-h1 · 센서 점검 필요 · 아직 기관에 연결되지 않음');
+      expect((home as NormalHome).insight, contains('집계 전'));
       final device = requests[2].url.queryParameters;
       expect(device['device_id'], 'eq.anbu-h1');
       expect(device['household_id'], 'eq.h1');
@@ -391,6 +453,46 @@ void main() {
     );
     await pumpApp(tester, container, signedIn: true, location: Routes.home);
     expect(find.text('연결된 가구가 없어요.\n기기를 등록하면 여기에 보여요.'), findsOneWidget);
+  });
+
+  testWidgets('다른 사람이 로그인하면 앞사람의 홈을 보이지 않는다', (tester) async {
+    final repo = _Switching();
+    final container = ProviderContainer(
+      overrides: [homeRepositoryProvider.overrideWithValue(repo)],
+    );
+    final router = await pumpApp(
+      tester,
+      container,
+      signedIn: true,
+      location: Routes.home,
+    );
+    expect(find.text('10:05 기준'), findsOneWidget);
+
+    await container.read(authSessionProvider.notifier).signOut();
+    await tester.pumpAndSettle();
+    repo.error = const NoHouseholdException();
+    container.read(authSessionProvider.notifier).signIn();
+    router.go(Routes.home);
+    await tester.pumpAndSettle();
+    expect(find.text('10:05 기준'), findsNothing);
+    expect(find.textContaining('연결된 가구가 없어요'), findsOneWidget);
+  });
+
+  testWidgets('보던 중에 가구 연결이 끊기면 옛 홈을 남기지 않는다', (tester) async {
+    final repo = _Switching();
+    await pumpApp(
+      tester,
+      ProviderContainer(
+        overrides: [homeRepositoryProvider.overrideWithValue(repo)],
+      ),
+      signedIn: true,
+      location: Routes.home,
+    );
+    repo.error = const NoHouseholdException();
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('10:05 기준'), findsNothing);
+    expect(find.textContaining('연결된 가구가 없어요'), findsOneWidget);
   });
 
   testWidgets('로그인해 있으면 홈을 1분마다 서버에서 다시 읽는다', (tester) async {
@@ -421,6 +523,17 @@ void main() {
     expect(find.text('10:05 기준'), findsOneWidget);
     expect(find.text('정보를 불러오지 못했어요.'), findsNothing);
   });
+}
+
+/// [error]를 넣으면 그때부터 실패한다
+class _Switching implements HomeRepository {
+  Object? error;
+
+  @override
+  Future<HomeState> fetchHome(String? householdId) async {
+    if (error case final e?) throw e;
+    return const MockHomeRepository().fetchHome(householdId);
+  }
 }
 
 class _FailsLater implements HomeRepository {
