@@ -263,9 +263,10 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] 새 알림마다 트리거(`alerts_request_push`)가 pg_net으로 함수를 부른다. 주소와 호출 비밀값은 Vault에서 읽고, 없으면 부르지 않는다. 실패해도 알림 생성은 실패하지 않는다
 - [x] 그 가구의 보호자 토큰마다 보내고, 무효 토큰을 지우고, 보냈으면 `notified_guardian` 처리 기록을 남긴다
 - [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
+- [x] 방문 결과 푸시 (2026-12-22): "보호자에게 알림"을 켠 방문 결과가 저장되면 트리거(`visit_results_request_push`)가 같은 함수를 부른다. 보낸 기록 `visit_result_pushes`로 한 결과에 한 번만 보내고, 한 명에게도 못 보냈으면 다시 저장할 때 다시 시도한다. 메시지는 `data.type`(`alert`·`visit_result`)으로 가른다 (B6 문서 2.1절)
 - [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
 
-트리거 함수 `private.request_alert_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.
+트리거 함수 `private.request_alert_push`와 `private.request_visit_result_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.
 
 함수 단위 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/push-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 
@@ -287,7 +288,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
   - `visit_results`는 알림마다 한 행이고, 그 가구의 보호자와 배정된 담당자가 읽는다 (I3 10절 2번)
   - `request_visit`: `open`·`acknowledged`이면 `visit_requested`로 바꾸고, 보호자 단계이면 기관 단계로 올리며 시스템 `notified_agency`를 남긴다. 이미 방문 요청한 알림은 그대로 돌려주고, 닫힌 알림은 `alert_already_closed`다
   - `submit_visit_result`: 담당자만 부른다 (`not_staff`). 열린 알림은 그 사유로 닫고, 닫힌 알림은 `close_reason`을 바꾸지 않는다. 다시 넣으면 결과를 마지막 입력으로 바꾼다
-  - `notify_guardian`은 값만 저장한다. 보호자에게 가는 "방문 결과" 푸시는 B6 발송 함수를 넓힐 때 붙인다 (B6 문서 7절). 푸시 모양(I3 9절)을 정해야 한다
+  - `notify_guardian`이 참이면 보호자에게 "방문 결과" 푸시를 보낸다 (2026-12-22). `visit_results`의 트리거 `visit_results_request_push`가 B6 발송 함수를 부르고, 한 결과에 한 번만 보낸다. 흐름은 [B6 문서](B6_푸시.md) 2.1절, 메시지 모양은 I3 9절에 있다. 시험은 `tests/database/b6_push.test.sql` 4번과 `functions/tests/push-test.ts`
 
 시험은 `tests/database/i3_member_alert_rpc.test.sql`이다. 함수는 B2 규칙대로 `public`의 invoker 함수가 `private`의 definer 함수를 부르고, definer 함수가 `private.member_household_ids()`로 호출자의 가구를 확인한다. 트리거 함수 `private.create_member_for_user`는 호출자 확인이 없는 B2 규칙의 예외다 (앱이 부를 수 없다). 시험 자료는 트리거가 만든 `members` 행의 역할만 바꾼다 (`on conflict do update`).
 - [ ] 프론트에 `software/frontend/mock/data.json`을 I3 이름(표·뷰·열)으로 바꾸도록 요청한다 (I3 제안 11절)

@@ -1,4 +1,4 @@
-// B6 push 함수 단위 시험. FCM·DB는 흉내 낸다 (네트워크, 비밀값 없이 돈다).
+// B6 push 함수 단위 시험 (알림 푸시와 방문 결과 푸시). FCM·DB는 흉내 낸다 (네트워크, 비밀값 없이 돈다).
 // 실행 (저장소 루트): deno test software/backend/supabase/functions/tests/push-test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
@@ -6,11 +6,14 @@ import {
   ANDROID_CHANNEL_ID,
   bearerMatches,
   buildMessage,
+  buildVisitResultMessage,
   classifyFcmError,
   handle,
   parseAlertId,
   parseServiceAccount,
+  parseVisitResultAlertId,
   type PushDeps,
+  type VisitResult,
 } from "../push/push.ts";
 
 const ALERT: Alert = {
@@ -24,12 +27,20 @@ const ALERT: Alert = {
   created_at: "2026-12-17T01:00:05+00:00",
   occurred_at: "2026-12-17T01:00:00+00:00",
 };
+// 방문 결과를 넣으면 알림은 닫힌다. 그래도 결과 푸시는 보낸다.
+const VISIT: VisitResult = {
+  alert: { ...ALERT, state: "closed" },
+  reason: "hospital",
+  visited_at: "2026-12-17T02:30:00+00:00",
+  notify_guardian: true,
+};
 const SECRET = "test-webhook-secret";
 
 type Call = { url: string; token: string; body: ReturnType<typeof buildMessage>; auth: string };
 
 function fakeDeps(opts: {
   alert?: Alert | null;
+  visit?: VisitResult | null;
   tokens?: string[];
   responses?: Record<string, Response[]>; // 토큰별로 차례로 돌려줄 응답. 없으면 200
   fcm?: boolean;
@@ -38,9 +49,21 @@ function fakeDeps(opts: {
   const deleted: string[][] = [];
   const actions: [string, string][] = [];
   const sleeps: number[] = [];
+  const claims: string[] = [];
   const queues = opts.responses ?? {};
   const deps: PushDeps = {
     loadAlert: (id) => Promise.resolve(opts.alert === undefined ? { ...ALERT, id } : opts.alert),
+    loadVisitResult: () => Promise.resolve(opts.visit === undefined ? VISIT : opts.visit),
+    // visit_result_pushes 흉내: 알림 ID가 이미 있으면 자리를 잡지 못한다.
+    claimVisitResultPush: (id) => {
+      if (claims.includes(id)) return Promise.resolve(false);
+      claims.push(id);
+      return Promise.resolve(true);
+    },
+    releaseVisitResultPush: (id) => {
+      claims.splice(claims.indexOf(id), 1);
+      return Promise.resolve();
+    },
     loadGuardianTokens: () => Promise.resolve(opts.tokens ?? []),
     deleteTokens: (t) => {
       deleted.push(t);
@@ -62,7 +85,7 @@ function fakeDeps(opts: {
       return Promise.resolve();
     },
   };
-  return { deps, calls, deleted, actions, sleeps };
+  return { deps, calls, deleted, actions, sleeps, claims };
 }
 
 const fcmError = (status: number, code: string, field?: string, headers?: HeadersInit) =>
@@ -93,6 +116,7 @@ Deno.test("메시지: 제목·본문·data·Android 우선순위와 채널", () 
   assertEquals(m.notification.title, "비상 버튼");
   assert(m.notification.body.includes("상계동 A"));
   assertEquals(m.data, {
+    type: "alert",
     alert_id: ALERT.id,
     household_id: ALERT.household_id,
     kind: "emergency",
@@ -258,5 +282,143 @@ Deno.test("요청 거절: 비밀값 틀림 401, GET 405, 본문 오류 400, 없�
   assertEquals((await handle(broken, f.deps, SECRET)).status, 400);
   const missing = fakeDeps({ alert: null });
   assertEquals((await handle(webhook(ALERT.id), missing.deps, SECRET)).status, 404);
+  assertEquals(f.calls, []);
+});
+
+// 방문 결과 푸시 (I3 9절). 본문은 {type: INSERT·UPDATE, table: visit_results, record: {alert_id}}.
+const visitWebhook = (alertId: string, type = "INSERT") =>
+  new Request("http://localhost/functions/v1/push", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${SECRET}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ type, table: "visit_results", schema: "public", record: { alert_id: alertId } }),
+  });
+
+Deno.test("방문 결과 메시지: 제목·본문·data, 메모는 없고 알림 푸시와 같은 Android 틀", () => {
+  const m = buildVisitResultMessage(VISIT, "tok-1").message;
+  assertEquals(m.token, "tok-1");
+  assertEquals(m.notification, { title: "방문 결과", body: "상계동 A: 담당자가 방문했습니다. 결과: 병원" });
+  assertEquals(m.data, {
+    type: "visit_result",
+    alert_id: ALERT.id,
+    household_id: ALERT.household_id,
+    reason: "hospital",
+    test_mode: "false",
+    visited_at: VISIT.visited_at,
+  });
+  assertEquals(m.android, buildMessage(ALERT, "tok-1").message.android);
+});
+
+Deno.test("방문 결과 메시지: 사유마다 본문이 있고, 모르는 사유도 보내며, 시험 알림의 결과는 [시험]을 붙인다", () => {
+  const bodies = ["normal", "outing", "hospital", "ems", "device_issue", "false_alarm", "unknown"].map((reason) =>
+    buildVisitResultMessage({ ...VISIT, reason }, "t").message.notification.body.replace("상계동 A: ", "")
+  );
+  assertEquals(bodies, [
+    "담당자가 방문했습니다. 결과: 정상",
+    "담당자가 방문했습니다. 결과: 외출",
+    "담당자가 방문했습니다. 결과: 병원",
+    "담당자가 방문했습니다. 결과: 119 이송",
+    "담당자가 방문했습니다. 결과: 기기 문제",
+    "담당자가 방문했습니다. 결과: 오작동",
+    "담당자가 방문 결과를 남겼습니다.",
+  ]);
+  const test = buildVisitResultMessage({ ...VISIT, alert: { ...ALERT, test_mode: true } }, "t").message;
+  assertEquals(test.notification.title, "[시험] 방문 결과");
+  assertEquals(test.data.test_mode, "true");
+  for (const v of Object.values(test.data)) assertEquals(typeof v, "string");
+});
+
+Deno.test("본문: 방문 결과 저장(INSERT·UPDATE)에서 알림 ID를 꺼낸다", () => {
+  const record = { alert_id: ALERT.id };
+  assertEquals(parseVisitResultAlertId({ type: "INSERT", table: "visit_results", record }), ALERT.id);
+  assertEquals(parseVisitResultAlertId({ type: "UPDATE", table: "visit_results", record }), ALERT.id);
+  assertEquals(parseVisitResultAlertId({ type: "DELETE", table: "visit_results", record }), null);
+  assertEquals(parseVisitResultAlertId({ type: "INSERT", table: "alerts", record }), null);
+  assertEquals(parseVisitResultAlertId({ type: "INSERT", table: "visit_results", record: { id: ALERT.id } }), null);
+  assertEquals(parseVisitResultAlertId({ type: "INSERT", table: "visit_results", record: { alert_id: "x" } }), null);
+  assertEquals(parseAlertId({ type: "INSERT", table: "visit_results", record: { id: ALERT.id } }), null);
+});
+
+Deno.test("방문 결과: 닫힌 알림이어도 보호자 토큰마다 보내고, 보낸 기록과 notified_guardian을 남긴다", async () => {
+  const f = fakeDeps({ tokens: ["tok-1", "tok-2", "tok-1"] });
+  const res = await handle(visitWebhook(ALERT.id, "UPDATE"), f.deps, SECRET);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { alert_id: ALERT.id, sent: 2, removed: 0, failed: 0 });
+  assertEquals(f.calls.map((c) => c.token).sort(), ["tok-1", "tok-2"]);
+  for (const c of f.calls) {
+    assertEquals(c.url, "https://fcm.googleapis.com/v1/projects/anbu-test/messages:send");
+    assertEquals(c.body.message.notification.title, "방문 결과");
+    assertEquals(c.body.message.data.type, "visit_result");
+  }
+  assertEquals(f.claims, [ALERT.id]);
+  assertEquals(f.actions, [[ALERT.id, "notified_guardian"]]);
+});
+
+Deno.test("방문 결과: 이미 보낸 결과는 다시 저장해도 보내지 않는다", async () => {
+  const f = fakeDeps({ tokens: ["tok-1"] });
+  assertEquals((await (await handle(visitWebhook(ALERT.id), f.deps, SECRET)).json()).sent, 1);
+  const again = await handle(visitWebhook(ALERT.id, "UPDATE"), f.deps, SECRET);
+  assertEquals(await again.json(), { alert_id: ALERT.id, skipped: "already_sent", sent: 0, removed: 0, failed: 0 });
+  assertEquals(f.calls.length, 1);
+  assertEquals(f.actions.length, 1);
+});
+
+Deno.test("방문 결과: 보호자에게 알림이 꺼져 있으면 보내지 않고 자리도 잡지 않는다", async () => {
+  const f = fakeDeps({ visit: { ...VISIT, notify_guardian: false }, tokens: ["tok-1"] });
+  const res = await handle(visitWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await res.json(), { alert_id: ALERT.id, skipped: "not_requested", sent: 0, removed: 0, failed: 0 });
+  assertEquals(f.calls, []);
+  assertEquals(f.claims, []);
+});
+
+Deno.test("방문 결과: 한 명에게도 못 보냈으면 보낸 기록을 지워 다시 저장할 때 다시 보낸다", async () => {
+  const f = fakeDeps({
+    tokens: ["gone", "bad"],
+    responses: { gone: [fcmError(404, "UNREGISTERED")], bad: [fcmError(401, "THIRD_PARTY_AUTH_ERROR")] },
+  });
+  const res = await handle(visitWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await res.json(), { alert_id: ALERT.id, sent: 0, removed: 1, failed: 1 });
+  assertEquals(f.deleted, [["gone"]]);
+  assertEquals(f.claims, [], "자리를 지운다");
+  assertEquals(f.actions, []);
+
+  // 다시 저장하면 (남은 토큰이 이번에는 된다) 그때 보낸다
+  const retry = await handle(visitWebhook(ALERT.id, "UPDATE"), f.deps, SECRET);
+  assertEquals((await retry.json()).sent, 2);
+  assertEquals(f.claims, [ALERT.id]);
+  assertEquals(f.actions, [[ALERT.id, "notified_guardian"]]);
+});
+
+Deno.test("방문 결과: 토큰이 없으면 FCM 설정 없이 200으로 끝내고, 토큰이 있는데 설정이 없으면 500", async () => {
+  const none = fakeDeps({ tokens: [], fcm: false });
+  const res = await handle(visitWebhook(ALERT.id), none.deps, SECRET);
+  assertEquals(await res.json(), { alert_id: ALERT.id, skipped: "no_tokens", sent: 0, removed: 0, failed: 0 });
+  assertEquals(none.claims, []);
+
+  const noFcm = fakeDeps({ tokens: ["tok-1"], fcm: false });
+  const failed = await handle(visitWebhook(ALERT.id), noFcm.deps, SECRET);
+  assertEquals(failed.status, 500);
+  assertEquals(await failed.json(), { error: "fcm_config" });
+  assertEquals(noFcm.claims, [], "보내지 못했으면 자리를 잡지 않는다");
+});
+
+Deno.test("방문 결과: 시험 알림의 결과는 [시험]을 붙여 보내고, 보내지 않기로 하면 건너뛴다", async () => {
+  const visit = { ...VISIT, alert: { ...ALERT, test_mode: true } };
+  const on = fakeDeps({ visit, tokens: ["tok-1"] });
+  on.deps.sendTestModeAlerts = true;
+  assertEquals((await (await handle(visitWebhook(ALERT.id), on.deps, SECRET)).json()).sent, 1);
+  assertEquals(on.calls[0].body.message.notification.title, "[시험] 방문 결과");
+
+  const off = fakeDeps({ visit, tokens: ["tok-1"] });
+  off.deps.sendTestModeAlerts = false;
+  assertEquals((await (await handle(visitWebhook(ALERT.id), off.deps, SECRET)).json()).skipped, "test_mode");
+  assertEquals(off.calls, []);
+  assertEquals(off.claims, []);
+});
+
+Deno.test("방문 결과: 없는 결과는 404", async () => {
+  const f = fakeDeps({ visit: null, tokens: ["tok-1"] });
+  const res = await handle(visitWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(res.status, 404);
+  assertEquals(await res.json(), { error: "visit_result_not_found" });
   assertEquals(f.calls, []);
 });
