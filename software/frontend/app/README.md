@@ -2,7 +2,7 @@
 
 담당: 김용현. 디자인 기준: Figma "R2 shadcn 차트 · 전체 화면" 페이지의 A1~A8, B1~B8, C1~C5.
 
-로그인(F2)은 Supabase Auth 이메일 6자리 코드로 연결했다. 나머지 데이터는 아직 기능마다 `data/mock_*_repository.dart`가 준다 (I3 확정 뒤 바꾼다, `software/backend/docs/I3_조회_제안.md`). 푸시(F5)는 FCM으로 받는다. 카메라·녹음은 연결하지 않았다.
+로그인(F2)은 Supabase Auth 이메일 6자리 코드로, 알림(F4: 목록·상세·확인·방문 요청·닫기·처리 완료)은 I3의 `alerts`·`alert_actions`·`device_status`·`hourly_activity`와 함수로 연결했다 (`features/alerts/data/supabase_alert_repository.dart`, 서버 값 → 화면 글자는 `alert_presenter.dart`). 나머지 데이터는 아직 기능마다 `data/mock_*_repository.dart`가 준다 (I3 확정 뒤 바꾼다, `software/backend/docs/I3_조회_제안.md`). 푸시(F5)는 FCM으로 받는다. 카메라·녹음은 연결하지 않았다.
 아직 연결하지 않은 버튼은 누르면 "아직 준비 중인 기능이에요"가 뜬다 (`notReady(` 로 찾는다). 119 전화는 실제 전화 앱을 연다.
 나중에 Supabase(I3)로 바꿀 때는 `domain/*_repository.dart` 인터페이스의 새 구현을 만들고 `presentation/*_providers.dart`의 Provider만 바꾸면 된다.
 
@@ -63,7 +63,7 @@ lib/
     auth(F2) onboarding(F5) device_registration(F10) home(F3)
     push(F5) alerts(F4) activity(F8) voice(F9) settings dev
 assets/icons/     Figma icon/* (lucide) SVG
-test/             로그인(F2), 푸시(F5), 화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
+test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
 ```
 
 색·글자 크기·간격은 `core/theme`의 값만 쓴다.

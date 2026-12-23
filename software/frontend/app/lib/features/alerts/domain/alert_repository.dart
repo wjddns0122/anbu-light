@@ -18,3 +18,14 @@ abstract interface class AlertRepository {
 
   Future<List<PushPreview>> fetchPushPreviews();
 }
+
+/// 서버가 받았지만 처리하지 못한 요청. [message]를 그대로 보인다.
+/// 서버에 닿지 못한 경우(인터넷)는 이 예외가 아니다.
+class AlertActionException implements Exception {
+  const AlertActionException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'AlertActionException: $message';
+}

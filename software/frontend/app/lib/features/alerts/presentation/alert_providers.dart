@@ -16,21 +16,19 @@ final alertListProvider = FutureProvider<AlertList>((ref) {
   return ref.watch(alertRepositoryProvider).fetchAlerts();
 });
 
-final alertDetailProvider = FutureProvider.family<AlertDetail, String>((
-  ref,
-  id,
-) {
-  ref.watch(authSessionProvider);
-  return ref.watch(alertRepositoryProvider).fetchDetail(id);
-});
+// 상세와 처리 완료는 화면을 떠나면 버려서, 다시 열 때 서버에서 새로 읽는다.
 
-final closedAlertProvider = FutureProvider.family<ClosedAlert, String>((
-  ref,
-  id,
-) {
-  ref.watch(authSessionProvider);
-  return ref.watch(alertRepositoryProvider).fetchClosed(id);
-});
+final alertDetailProvider = FutureProvider.autoDispose
+    .family<AlertDetail, String>((ref, id) {
+      ref.watch(authSessionProvider);
+      return ref.watch(alertRepositoryProvider).fetchDetail(id);
+    });
+
+final closedAlertProvider = FutureProvider.autoDispose
+    .family<ClosedAlert, String>((ref, id) {
+      ref.watch(authSessionProvider);
+      return ref.watch(alertRepositoryProvider).fetchClosed(id);
+    });
 
 /// 알림 처리 (PRD F4: 확인함, 방문 요청, 종료 + 사유).
 /// 처리한 뒤 목록·상세를 다시 불러오게 한다.
@@ -44,19 +42,27 @@ class AlertActions {
   AlertRepository get _repo => _ref.read(alertRepositoryProvider);
 
   Future<void> acknowledge(String alertId) async {
-    await _repo.acknowledge(alertId);
-    _refresh(alertId);
+    await _send(alertId, _repo.acknowledge(alertId));
   }
 
   Future<void> requestVisit(String alertId) async {
-    await _repo.requestVisit(alertId);
-    _refresh(alertId);
+    await _send(alertId, _repo.requestVisit(alertId));
   }
 
   Future<void> close(String alertId, CloseReason reason) async {
-    await _repo.close(alertId, reason);
-    _refresh(alertId);
+    await _send(alertId, _repo.close(alertId, reason));
     _ref.invalidate(closedAlertProvider(alertId));
+  }
+
+  /// 서버가 거절했으면 받아 둔 화면이 옛것일 수 있어(예: 그사이 닫힘) 그때도 다시 읽는다.
+  Future<void> _send(String alertId, Future<void> request) async {
+    try {
+      await request;
+    } on AlertActionException {
+      _refresh(alertId);
+      rethrow;
+    }
+    _refresh(alertId);
   }
 
   void _refresh(String alertId) {

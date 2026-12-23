@@ -47,7 +47,8 @@ class NoResponseDetailView extends StatelessWidget {
                 color: AppColors.chart1,
                 center: RingCenterLabel(
                   value: alert.remainingLabel,
-                  caption: '남음',
+                  // 확인했으면 "확인 완료"
+                  caption: alert.state == AlertState.open ? '남음' : '완료',
                 ),
               ),
               Expanded(
@@ -68,10 +69,7 @@ class NoResponseDetailView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: AppSpace.s10,
             children: [
-              const CardHeader(
-                title: '최근 24시간 움직임',
-                subtitle: '시간별 감지 횟수 · 예시',
-              ),
+              const CardHeader(title: '최근 24시간 움직임', subtitle: '시간별 감지 횟수'),
               AppBarChart(
                 values: alert.motion,
                 height: AppChart.h70,
@@ -134,7 +132,11 @@ class NoResponseDetailView extends StatelessWidget {
             ),
           ],
         ),
-        AlertMoreActions(state: alert.state, handlers: handlers),
+        AlertMoreActions(
+          state: alert.state,
+          staffed: alert.staffed,
+          handlers: handlers,
+        ),
       ],
     );
   }

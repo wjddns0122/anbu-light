@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/supabase_config.dart';
+import 'features/alerts/data/supabase_alert_repository.dart';
+import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/push/data/fcm_push_messaging.dart';
@@ -38,6 +40,11 @@ Future<void> main() async {
         if (SupabaseConfig.isSet)
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),
+          ),
+        // 알림(F4)은 서버에서 읽는다. 홈·활동 등은 아직 가짜 데이터다.
+        if (SupabaseConfig.isSet)
+          alertRepositoryProvider.overrideWithValue(
+            SupabaseAlertRepository(Supabase.instance.client),
           ),
         if (SupabaseConfig.isSet)
           pushTokenRegistryProvider.overrideWithValue(

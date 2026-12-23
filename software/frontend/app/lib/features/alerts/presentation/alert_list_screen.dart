@@ -17,6 +17,7 @@ import '../../../core/widgets/layout.dart';
 import '../../../core/widgets/segmented_tabs.dart';
 import '../domain/alert_models.dart';
 import 'alert_providers.dart';
+import 'widgets/alert_actions.dart';
 import 'widgets/choose_answer_sheet.dart';
 
 /// C1 알림 목록 (알림 탭 첫 화면)
@@ -112,7 +113,7 @@ class _ResponseCard extends StatelessWidget {
         children: [
           CardHeader(
             title: '최근 30일',
-            subtitle: '확인까지 걸린 시간 · 예시',
+            subtitle: '보호자 확인까지 걸린 시간',
             large: true,
             trailing: Text(
               data.responseAverage,
@@ -174,9 +175,16 @@ class _OngoingCard extends ConsumerWidget {
                   onPressed: () async {
                     final reason = await showChooseAnswerSheet(context);
                     if (reason == null || !context.mounted) return;
-                    await ref
-                        .read(alertActionsProvider)
-                        .close(alert.id, reason);
+                    try {
+                      await ref
+                          .read(alertActionsProvider)
+                          .close(alert.id, reason);
+                    } catch (e) {
+                      if (context.mounted) {
+                        showAppMessage(context, actionErrorText(e));
+                      }
+                      return;
+                    }
                     if (context.mounted) {
                       context.go(Routes.alertClosed(alert.id));
                     }
