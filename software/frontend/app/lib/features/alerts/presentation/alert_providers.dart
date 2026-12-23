@@ -16,7 +16,10 @@ final alertRepositoryProvider = Provider<AlertRepository>(
 
 final alertListProvider = FutureProvider.autoDispose<AlertList>((ref) {
   ref.watch(authSessionProvider);
-  return ref.watch(alertRepositoryProvider).fetchAlerts().timeout(readTimeout);
+  return ref
+      .watch(alertRepositoryProvider)
+      .fetchAlerts()
+      .timeout(serverTimeout);
 }, retry: noRetry);
 
 final alertDetailProvider = FutureProvider.autoDispose
@@ -25,7 +28,7 @@ final alertDetailProvider = FutureProvider.autoDispose
       return ref
           .watch(alertRepositoryProvider)
           .fetchDetail(id)
-          .timeout(readTimeout);
+          .timeout(serverTimeout);
     }, retry: noRetry);
 
 final closedAlertProvider = FutureProvider.autoDispose
@@ -34,7 +37,7 @@ final closedAlertProvider = FutureProvider.autoDispose
       return ref
           .watch(alertRepositoryProvider)
           .fetchClosed(id)
-          .timeout(readTimeout);
+          .timeout(serverTimeout);
     }, retry: noRetry);
 
 /// 알림 처리 (PRD F4: 확인함, 방문 요청, 종료 + 사유).
@@ -61,15 +64,14 @@ class AlertActions {
     _ref.invalidate(closedAlertProvider(alertId));
   }
 
-  /// 서버가 거절했으면 받아 둔 화면이 옛것일 수 있어(예: 그사이 닫힘) 그때도 다시 읽는다.
+  /// 실패해도 다시 읽는다. 받아 둔 화면이 옛것이거나(예: 그사이 닫힘), 대답만 받지 못하고
+  /// 서버에서는 처리됐을 수 있다.
   Future<void> _send(String alertId, Future<void> request) async {
     try {
-      await request;
-    } on AlertActionException {
+      await request.timeout(serverTimeout);
+    } finally {
       _refresh(alertId);
-      rethrow;
     }
-    _refresh(alertId);
   }
 
   void _refresh(String alertId) {

@@ -974,7 +974,7 @@ void main() {
     );
     repo.hang = true;
     await tester.pump(const Duration(minutes: 1));
-    await tester.pump(readTimeout + const Duration(seconds: 1));
+    await tester.pump(serverTimeout + const Duration(seconds: 1));
     await tester.pump();
     expect(find.text('10:05 기준'), findsOneWidget);
     expect(find.textContaining('새로 불러오지 못했어요'), findsOneWidget);

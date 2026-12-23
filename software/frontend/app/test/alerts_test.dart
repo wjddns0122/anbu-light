@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/core/server_read.dart';
 import 'package:anbu_guardian/features/alerts/data/mock_alert_repository.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
@@ -145,6 +146,29 @@ void main() {
     expect(locationOf(router), Routes.alertDetail(_a102));
     slow.ack.complete();
     await tester.pumpAndSettle();
+    expect(slow.closed, [(_a102, CloseReason.falseAlarm)]);
+    expect(locationOf(router), Routes.alertClosed(_a102));
+  });
+
+  testWidgets('서버가 대답하지 않으면 알리고 다시 누를 수 있다', (tester) async {
+    final slow = _SlowAcknowledgeRepository();
+    final router = await pumpApp(
+      tester,
+      ProviderContainer(
+        overrides: [alertRepositoryProvider.overrideWithValue(slow)],
+      ),
+      signedIn: true,
+      location: Routes.alertDetail(_a102),
+    );
+    await tap(tester, find.text('확인했어요')); // 대답이 오지 않는다
+    await tester.pump(serverTimeout + const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.textContaining('인터넷 연결을 확인'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    await tap(tester, find.text('외출·병원 등 답 고르고 알림 닫기'));
+    await tap(tester, find.text('잘못 울린 알림이에요'));
+    await tap(tester, find.text('이 답으로 알림 닫기'));
     expect(slow.closed, [(_a102, CloseReason.falseAlarm)]);
     expect(locationOf(router), Routes.alertClosed(_a102));
   });

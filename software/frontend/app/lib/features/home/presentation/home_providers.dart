@@ -31,5 +31,5 @@ final selectedHouseholdProvider = NotifierProvider<SelectedHousehold, String?>(
 final homeStateProvider = FutureProvider.autoDispose<HomeState>((ref) {
   ref.watch(authSessionProvider);
   final id = ref.watch(selectedHouseholdProvider);
-  return ref.watch(homeRepositoryProvider).fetchHome(id).timeout(readTimeout);
+  return ref.watch(homeRepositoryProvider).fetchHome(id).timeout(serverTimeout);
 }, retry: noRetry);
