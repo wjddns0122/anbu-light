@@ -17,6 +17,7 @@
 // 시리얼 시험 명령 (TEST_MODE일 때만, 한 글자)
 //   i 무동작 확인 바로 시작   h 더움 흉내   c 추움 흉내   x 흉내 해제
 //   n 야간 전환               r 보호자 확인(알림 종료)    s 현재 상태
+//   a 음량 점검: 링을 켠 채 확인 음성을 6000 / 10000 / 14000 / 20000 크기로 차례로 (약 16초)
 #include <ESP_I2S.h>
 #include <Wire.h>
 #include "uplink.h"
@@ -48,13 +49,14 @@ const uint32_t ENV_PERIOD_MS = TEST_MODE ? 5000UL : 60000UL;
 const uint32_t ENV_RECORD_MS = 60000;  // 원본 기록에는 온습도를 1분마다 남긴다
 const uint32_t LONG_PRESS_MS = 3000;
 const uint32_t DEBOUNCE_MS = 30;
+const uint32_t RELEASE_MS = 200;  // 길게 누르는 중 접촉이 잠깐 끊겨도 뗀 것으로 보지 않는다 (2026.12.03 진단)
 const uint32_t OK_LIGHT_MS = 3000;
 
 const int LED_COUNT = 16;
 const uint8_t BRIGHT = 60;  // 255의 약 24%. 30%(76)를 넘기지 않는다.
 const uint8_t DIM = 10;
 const int SAMPLE_RATE = 16000;  // voice.h와 같아야 한다
-const int VOICE_PEAK = 6000;    // 최대 32767. 사인파 8000에서는 소리가 깨졌다.
+const int VOICE_PEAK = 20000;   // 최대 32767. 팀장 확인으로 20000 (2026.12.18, 음량 점검 a에서 링 켠 채 brownout 0회)
 
 enum State { NORMAL, CHECKING, ALERT_NO_RESPONSE, ALERT_EMERGENCY };
 enum TempState { TEMP_OK, TEMP_HOT, TEMP_COLD };
@@ -62,7 +64,7 @@ enum TempState { TEMP_OK, TEMP_HOT, TEMP_COLD };
 rmt_data_t symbols[LED_COUNT * 24];
 I2SClass i2s;
 bool ringReady = false;
-bool audioReady = false;
+bool audioOn = false;  // I2S 클럭이 도는 중. 말하지 않을 때는 꺼서 앰프를 쉬게 한다 (대기 잡음 방지)
 uint8_t shtAddress = 0;
 
 State state = NORMAL;
@@ -119,14 +121,36 @@ void updateRing() {
 }
 
 // ---- 음성: 조금씩 나눠 보내 버튼이 계속 반응하게 한다 ----
+bool audioStart() {
+  if (audioOn) return true;
+  i2s.setPins(PIN_BCLK, PIN_LRC, PIN_DIN);
+  audioOn = i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+  if (!audioOn) Serial.println("event=error part=audio");
+  return audioOn;
+}
+
+void audioStop() {
+  i2s.end();
+  audioOn = false;
+  for (int pin : {PIN_BCLK, PIN_LRC, PIN_DIN}) {  // 떠 있는 선이 잡음을 만들지 않게 LOW로 둔다
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+}
+
 void say(const int16_t *data, size_t length) {
+  if (!audioStart()) return;
   voiceData = data;
   voiceLeft = length;
   tailLeft = SAMPLE_RATE / 5;
 }
 
 void pumpAudio() {
-  if (!audioReady || (voiceLeft == 0 && tailLeft == 0)) return;
+  if (!audioOn) return;
+  if (voiceLeft == 0 && tailLeft == 0) {  // 끝의 무음까지 보냈으면 클럭을 멈춘다
+    audioStop();
+    return;
+  }
   static int16_t block[256 * 2];
   int frames = 0;
   while (frames < 256 && (voiceLeft > 0 || tailLeft > 0)) {
@@ -205,7 +229,7 @@ void checkButton() {
     raw = now;
     changedAt = millis();
   }
-  if (raw != stable && millis() - changedAt >= DEBOUNCE_MS) {
+  if (raw != stable && millis() - changedAt >= (raw == HIGH ? RELEASE_MS : DEBOUNCE_MS)) {
     stable = raw;
     uplinkPush(REC_BUTTON, stable == LOW ? 1 : 0);
     if (stable == LOW) {
@@ -345,6 +369,46 @@ void checkNight() {
 }
 
 // ---- 시험 명령 ----
+// ---- 소리 점검 (시험 명령 a): 조건만 바꿔 같은 음성을 차례로 들려준다 ----
+void playBlocking(const int16_t *data, size_t length, int peak, int toneHz = 0) {
+  if (!audioStart()) return;
+  static int16_t block[256 * 2];
+  size_t left = length;
+  size_t n = 0;
+  int tail = SAMPLE_RATE / 5;
+  while (left > 0 || tail > 0) {
+    int frames = 0;
+    while (frames < 256 && (left > 0 || tail > 0)) {
+      int16_t v = 0;
+      if (left > 0) {
+        int32_t raw = toneHz ? (int32_t)(32767 * sinf(2 * PI * toneHz * n++ / SAMPLE_RATE)) : *data++;
+        v = (int16_t)(raw * peak / 32767);
+        left--;
+      } else {
+        tail--;
+      }
+      block[frames * 2] = block[frames * 2 + 1] = v;
+      frames++;
+    }
+    i2s.write((const uint8_t *)block, frames * 4);
+  }
+  audioStop();
+}
+
+void audioTest() {
+  voiceLeft = 0;
+  tailLeft = 0;
+  ringFill(BRIGHT, BRIGHT * 2 / 3, 0);  // 실제 확인 요청 때처럼 링을 켠 채로 (전원 부담이 가장 큼)
+  const int peaks[] = {6000, 10000, 14000, 20000};
+  for (int i = 0; i < 4; i++) {
+    Serial.printf("audiotest step=%d voice peak=%d\n", i + 1, peaks[i]);
+    playBlocking(VOICE_CHECK, VOICE_CHECK_LEN, peaks[i]);
+    delay(1500);
+  }
+  updateRing();
+  Serial.println("audiotest done");
+}
+
 void checkCommands() {
   if (!TEST_MODE || !Serial.available()) return;
   switch (Serial.read()) {
@@ -368,6 +432,7 @@ void checkCommands() {
         updateRing();
       }
       break;
+    case 'a': audioTest(); break;
     case 's':
       Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu\n", state, tempState,
                     night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000));
@@ -390,10 +455,7 @@ void setup() {
   logEvent("boot", TEST_MODE ? 1 : 0);
   delay(1500);
 
-  i2s.setPins(PIN_BCLK, PIN_LRC, PIN_DIN);
-  audioReady = i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
-  if (!audioReady) Serial.println("event=error part=audio");
-  else say(VOICE_OK, 0);  // 무음만 보내 출력을 비운다
+  say(VOICE_OK, 0);  // 시작 점검: 무음만 보내고 클럭을 멈춘다
 
   updateRing();
 }
