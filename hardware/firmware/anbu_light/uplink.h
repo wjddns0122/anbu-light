@@ -89,7 +89,7 @@ static bool sendBatch() {
   json.reserve(count * 150 + 200);
   char head[200];
   snprintf(head, sizeof(head),
-           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.3.0\",\"test_mode\":%s,\"dropped\":%lu,\"records\":[",
+           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.4.0\",\"test_mode\":%s,\"dropped\":%lu,\"records\":[",
            DEVICE_ID, (unsigned long)bootId, uplinkTestMode ? "true" : "false", (unsigned long)dropped);
   json += head;
   for (int i = 0; i < count; i++) {
@@ -145,20 +145,11 @@ static void uplinkTask(void *) {
   }
 }
 
+// Wi-Fi 연결은 wifi_setup.h가 맡는다. wifiBegin()으로 무선을 켠 뒤에 부른다.
+// (USB 전원에서 무선을 켜면 전압이 떨어져 재부팅이 반복됐다. 그래서 wifi_setup.h는 송신 출력을 8.5dBm으로 낮춘다.)
 void uplinkBegin(bool testMode) {
   uplinkTestMode = testMode;
   queueLock = xSemaphoreCreateMutex();
-  if (String(WIFI_SSID).startsWith("여기에")) {
-    Serial.println("uplink disabled: secrets.h에 Wi-Fi 이름과 비밀번호를 적으세요");
-    bootId = esp_random() & 0x7fffffff;
-    return;
-  }
-  WiFi.mode(WIFI_STA);
-  // USB 전원에서 무선을 켜면 전압이 떨어져 재부팅이 반복됐다. 송신 출력을 낮춰 전류를 줄인다.
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);
   bootId = esp_random() & 0x7fffffff;  // 무선을 켠 뒤라야 난수가 고르다
   configTime(9 * 3600, 0, "kr.pool.ntp.org", "time.google.com");
   xTaskCreatePinnedToCore(uplinkTask, "uplink", 12288, nullptr, 1, nullptr, 0);

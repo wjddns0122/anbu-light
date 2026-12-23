@@ -9,6 +9,7 @@
 //   초록(밝게)    버튼 확인 직후
 //   노랑          무동작 확인 요청, 고온·저온
 //   빨강          무응답 또는 비상 (알림 상태)
+//   보라          Wi-Fi 설정 모드: 임시 Wi-Fi "AnbuLight-<기기 ID>"에 휴대폰으로 접속해 집 Wi-Fi를 넣는다 (wifi_setup.h)
 //   (연결 끊김 표시는 서버 연동 때 추가)
 //
 // 버튼: 짧게 = "괜찮아요", 3초 길게 = 비상. 비상은 기기에서 취소할 수 없다.
@@ -18,10 +19,12 @@
 //   i 무동작 확인 바로 시작   h 더움 흉내   c 추움 흉내   x 흉내 해제
 //   n 야간 전환               r 보호자 확인(알림 종료)    s 현재 상태
 //   a 음량 점검: 링을 켠 채 확인 음성을 6000 / 10000 / 14000 / 20000 크기로 차례로 (약 16초)
+//   w Wi-Fi 설정 모드 열기 (저장된 값은 새 값이 연결될 때까지 그대로)
 #include <ESP_I2S.h>
 #include <Wire.h>
 #include "uplink.h"
 #include "voice.h"
+#include "wifi_setup.h"
 
 // 시험할 때 true: 대기 시간이 몇 초로 줄고 시험 명령을 받는다.
 const bool TEST_MODE = true;
@@ -109,11 +112,12 @@ void ringFill(uint8_t r, uint8_t g, uint8_t b) {
   delayMicroseconds(300);
 }
 
-// 우선순위: 알림 > 확인 요청 > 온도 > 버튼 확인 > 예열 > 정상
+// 우선순위: 알림 > 확인 요청 > 버튼 확인 > Wi-Fi 설정 > 온도 > 예열 > 야간 > 정상
 void updateRing() {
   if (state == ALERT_EMERGENCY || state == ALERT_NO_RESPONSE) ringFill(BRIGHT, 0, 0);
   else if (state == CHECKING) ringFill(BRIGHT, BRIGHT * 2 / 3, 0);
   else if (okLightUntil != 0) ringFill(0, BRIGHT, 0);
+  else if (wifiSetupActive()) ringFill(BRIGHT / 2, 0, BRIGHT / 2);
   else if (tempState != TEMP_OK) ringFill(BRIGHT, BRIGHT * 2 / 3, 0);
   else if (!pirReady) ringFill(0, 0, DIM * 2);
   else if (night) ringFill(0, 0, 0);
@@ -368,6 +372,24 @@ void checkNight() {
   }
 }
 
+// ---- Wi-Fi 설정 모드 (wifi_setup.h) ----
+void checkWifi() {
+  switch (wifiTick()) {
+    case WIFI_EV_SETUP_ON:
+      logEvent("wifi_setup", wifiSetupReason());  // 1 저장값 없음, 2 시험 명령, 3 켠 뒤 1분 연결 실패
+      Serial.printf("wifi setup ap=%s url=http://192.168.4.1\n", wifiSetupName().c_str());
+      updateRing();
+      break;
+    case WIFI_EV_SAVED: logEvent("wifi_saved"); break;
+    case WIFI_EV_TRY_FAILED: logEvent("wifi_try_failed"); break;
+    case WIFI_EV_SETUP_OFF:
+      logEvent("wifi_setup_done");
+      updateRing();
+      break;
+    default: break;
+  }
+}
+
 // ---- 시험 명령 ----
 // ---- 소리 점검 (시험 명령 a): 조건만 바꿔 같은 음성을 차례로 들려준다 ----
 void playBlocking(const int16_t *data, size_t length, int peak, int toneHz = 0) {
@@ -433,9 +455,11 @@ void checkCommands() {
       }
       break;
     case 'a': audioTest(); break;
+    case 'w': wifiStartSetup(); break;
     case 's':
-      Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu\n", state, tempState,
-                    night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000));
+      Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d\n", state,
+                    tempState, night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000),
+                    WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0);
       break;
   }
 }
@@ -451,6 +475,7 @@ void setup() {
   if (!ringReady) Serial.println("event=error part=ring");
   ringFill(0, 0, 0);  // 재시작 때 남은 불빛을 끄고, 전류가 적은 상태에서 무선을 켠다
   delay(200);
+  wifiBegin();  // 저장된 집 Wi-Fi로 붙거나, 없으면 설정 모드 (wifi_setup.h)
   uplinkBegin(TEST_MODE);
   logEvent("boot", TEST_MODE ? 1 : 0);
   delay(1500);
@@ -468,6 +493,7 @@ void loop() {
   updateCheck();
   checkEnv();
   checkCommands();
+  checkWifi();
   if (okLightUntil != 0 && (int32_t)(millis() - okLightUntil) >= 0) {
     okLightUntil = 0;
     updateRing();
