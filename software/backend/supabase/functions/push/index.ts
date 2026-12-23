@@ -1,9 +1,10 @@
-// B6 보호자 앱 푸시. 새 알림이 생기면 DB 트리거(private.request_alert_push)가 pg_net으로 부른다.
+// B6 보호자 앱 푸시. 새 알림이 생기거나(private.request_alert_push) "보호자에게 알림"을 켠 방문 결과가
+// 저장되면(private.request_visit_result_push) DB 트리거가 pg_net으로 부른다.
 // Supabase JWT 검사는 끄고(verify_jwt=false) Vault와 같은 비밀값 PUSH_WEBHOOK_SECRET으로 호출자를 확인한다.
 // 비밀값: FCM_SERVICE_ACCOUNT(서비스 계정 JSON 전체), PUSH_WEBHOOK_SECRET. 설계는 software/backend/docs/B6_푸시.md
 import { createClient } from "@supabase/supabase-js";
 import { JWT } from "google-auth-library";
-import { type Alert, FCM_SCOPE, handle, parseServiceAccount, type PushDeps } from "./push.ts";
+import { type Alert, FCM_SCOPE, handle, parseServiceAccount, type PushDeps, type VisitResult } from "./push.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -24,6 +25,34 @@ const deps: PushDeps = {
     if (!data) return null;
     const { households, ...alert } = data as unknown as Omit<Alert, "alias"> & { households: { alias: string } };
     return { ...alert, alias: households.alias };
+  },
+  async loadVisitResult(alertId) {
+    // 메모(memo)는 읽지 않는다. 푸시에 넣지 않는다.
+    const { data, error } = await db
+      .from("visit_results")
+      .select(
+        "reason, visited_at, notify_guardian, alerts(id, household_id, kind, stage, state, test_mode, created_at, occurred_at, households(alias))",
+      )
+      .eq("alert_id", alertId)
+      .maybeSingle();
+    if (error) throw new Error(`visit_results: ${error.code}`);
+    if (!data) return null;
+    const { alerts, ...visit } = data as unknown as Omit<VisitResult, "alert"> & {
+      alerts: Omit<Alert, "alias"> & { households: { alias: string } };
+    };
+    const { households, ...alert } = alerts;
+    return { ...visit, alert: { ...alert, alias: households.alias } };
+  },
+  async claimVisitResultPush(alertId) {
+    const { error } = await db.from("visit_result_pushes").insert({ alert_id: alertId });
+    // 23505(기본 키 중복)이면 이미 보냈거나 다른 호출이 보내는 중이다.
+    if (error?.code === "23505") return false;
+    if (error) throw new Error(`visit_result_pushes: ${error.code}`);
+    return true;
+  },
+  async releaseVisitResultPush(alertId) {
+    const { error } = await db.from("visit_result_pushes").delete().eq("alert_id", alertId);
+    if (error) console.error("visit_result_pushes delete", error.code);
   },
   async loadGuardianTokens(householdId) {
     const members = await db
