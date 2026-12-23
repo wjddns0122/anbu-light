@@ -112,6 +112,7 @@ software/backend/
     ├── config.jsonc        로컬 스택 설정. ingest는 JWT 검사를 끄고 기기 토큰으로 인증
     ├── functions/ingest/   수신 함수. ingest.ts가 처리, index.ts가 연결
     ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
+    ├── functions/weather/  기상청 특보 조회 함수 (B10). kma.ts가 응답 읽기, weather.ts가 처리, index.ts가 연결
     ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
@@ -230,7 +231,7 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 - 기기 큐(2,000개)가 넘치면 오래된 기록부터 버려진다. 버려진 비상·무응답 기록으로는 알림이 생기지 않는다. 사건 기록을 버리지 않는 펌웨어 변경을 I2 제안서 8절에 적었다. 수신 함수는 묶음의 `dropped`를 아직 저장하지 않는다. 기기 상태(B5·B7)에 보일지 그때 정한다.
 - 가구에 등록되지 않은 기기(B9 전)의 사건과, 배정 전에 생긴 기록으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때는 이전 가구의 열린 알림을 사람이 처리한 뒤 옮긴다 (2026.12.17 결정, I3 10절 21번). 이동 함수 `private.move_device`(B9)는 이전 가구에 그 기기의 열린 알림이 있으면 거절한다.
 
-### B4·B5 예약 작업 (1분)
+### B4·B5·B10 예약 작업
 
 예약 작업은 Supabase Cron(`pg_cron`)으로 만든다. 확장과 실행 기록 정리 작업(`cron-delete-run-details`, 7일 보관)은 A1 마이그레이션(`20261205061200_a1_hourly_activity.sql`)이 만들었으므로 같은 것을 쓴다. 명령에는 키·토큰을 넣지 않는다 (실행 기록에 남는다, [A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8절).
 
@@ -238,14 +239,16 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 |---|---|---|
 | `b4-escalate-no-response` | 1분 | `private.escalate_no_response_alerts()` |
 | `b5-refresh-device-status` | 1분 | `private.refresh_device_status()` |
+| `b10-escalate-temperature` | 1분 | `private.escalate_temperature_alerts()` |
+| `b10-fetch-weather-warnings` | 10분 | `private.request_weather_fetch()` (Edge Function `weather`를 부른다) |
 
-- [x] B4: 보호자 단계 무응답 알림을 30분 동안 아무도 확인하지 않으면 기관 단계로 올리고 시스템 `notified_agency`를 남긴다 (PRD S2-1). 보호자든 담당자든 확인(`acknowledged`)하면 멈춘다 (2026.12.17 결정, I3 10절 17번). 온도는 올리지 않는다 (I3 10절 13번). 시험 모드 알림도 같은 경로다
+- [x] B4: 보호자 단계 무응답 알림을 30분 동안 아무도 확인하지 않으면 기관 단계로 올리고 시스템 `notified_agency`를 남긴다 (PRD S2-1). 보호자든 담당자든 확인(`acknowledged`)하면 멈춘다 (2026.12.17 결정, I3 10절 17번). 온도는 B4가 올리지 않고, 특보 중일 때만 B10이 올린다 (I3 10절 13번, [B10 문서](B10_특보.md)). 시험 모드 알림도 같은 경로다
 - [x] B5: 기기마다 지금 상태를 `device_status`에 계산한다 (I3 4절). 마지막 수신, 마지막 움직임, 온습도, 센서 오류(`sensor_error_at`, 2026.12.17 결정), 확인 중, 펌웨어, 시험 모드, 지금 배정 가구(`household_id`, 읽기 정책), A1 작업의 마지막 성공 시각(`activity_at`, `cron.job_run_details`에서 옮겨 적는다)
 - [x] B5: 끊긴 지 10분부터 끊긴 구간을 `device_offline_spans`에 기록한다 (2026.12.17 결정, I3 10절 24번). 대시보드 D7 연결 띠가 읽는다
 - [x] B5: 끊긴 지 1시간이면 보호자 단계, 6시간이면 기관 단계 `offline` 알림 (PRD D5). 확인 도중 끊겨도 이 규칙만 따른다 (I3 5절). `occurred_at`은 끊기기 전 마지막 수신이고, 확인 중에 끊겼으면 그 확인의 시작 시각을 `check_started_at`에 남긴다 (확인 중 끊김, 2026.12.17 결정)
 - [x] B5: 다시 연결되면 `reconnected` 기록을 남기고, 보호자 단계의 `open` 알림만 사유 `device_issue`로 닫고 시스템 `closed`를 남긴다. 기관 단계까지 간 알림과 사람이 처리 중인 알림은 사람이 닫는다 (2026.12.17 결정)
 
-예약 작업이 실패하면 화면은 "서버 갱신 지연"만 보인다 (`household_status.status_at`, I3 3절). 원인은 운영자가 `cron.job_run_details`에서 본다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8.2절). 두 작업은 따로 돌아서 한쪽이 실패해도 다른 쪽은 멈추지 않는다.
+예약 작업이 실패하면 화면은 "서버 갱신 지연"만 보인다 (`household_status.status_at`, I3 3절). 원인은 운영자가 `cron.job_run_details`에서 본다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8.2절). 작업은 따로 돌아서 하나가 실패해도 다른 작업은 멈추지 않는다.
 
 시험은 `tests/database/b5_device_status.test.sql`(I3 4절 끊김 기록의 시험 기준 1~5 포함)과 `b4_escalation.test.sql`이다. 시각은 `now()` 기준으로 기록의 받은 시각을 앞으로 당겨 만든다.
 
@@ -276,7 +279,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 
 - [x] I3 제안을 확정한다 (PR #28, 2026-12-17 병합. 승인 요건은 12.16 회의 합의로 갈음). 12.17 보완은 PR #36이다
 - [x] 가구 상태 뷰 `household_status`를 만든다 (I3 3절, `security_invoker`). 상태 규칙 `emergency` > `alert` > `offline` > `checking` > `normal`과 `status_rank`, 대표 알림, `agency_alert_count`, 담당자 수 `staff_count`(I3 10절 19번), 기기 열(`device_status`, `sensor_error_at` 포함)을 준다. 시험은 `tests/database/b7_household_status.test.sql`
-- [x] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (`household_status.agency_alert_count`. 비상은 처음부터 기관 단계, 무응답은 B4, 끊김은 B5)
+- [x] 기관 단계(`agency`) 알림은 만들어지는 즉시 대시보드에 위험으로 보인다 (`household_status.agency_alert_count`. 비상은 처음부터 기관 단계, 무응답은 B4, 끊김은 B5, 특보 중 온도는 B10)
 - [x] 로그인 뒤 `members` 행: `auth.users` 트리거(`on_auth_user_created_create_member`)가 보호자 행을 만든다 (I3 6절)
 - [x] `members.display_name`과 `update_my_profile` (30자 이내, 빈 값이면 지움)
 - [x] `member_phones`와 `update_my_phone`: 보호자 본인과 그 가구에 배정된 담당자만 읽는다 (I3 10절 1번의 (가)(나)(다))
@@ -316,7 +319,8 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 
 ### P1·P2
 
-- [ ] B10: 기상청 특보 연동
+- [x] B10: 기상청 특보 연동. 폭염·한파 특보 중이면 온도 알림을 기관 단계로 올린다. 규칙, 운영 질의, 시연 방법은 [B10_특보.md](B10_특보.md)에 있다. 시험은 `tests/database/b10_weather.test.sql`과 `functions/tests/weather-test.ts`
+- [ ] B10 후속: 기상청 키를 넣고 실제 응답과 대시보드 표시를 확인한다 (B10 문서 8절)
 - [ ] B11: 통계 (월 알림 수, 확인까지 걸린 시간, 오탐 비율)
 - [ ] B12: 원본 보관 기간과 삭제 (기간은 동의서 작성 때 확정. 그때까지는 지우지 않는다, 2026.12.16 결정)
 
