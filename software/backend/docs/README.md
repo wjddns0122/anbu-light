@@ -248,7 +248,7 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 - [x] B5: 끊긴 지 1시간이면 보호자 단계, 6시간이면 기관 단계 `offline` 알림 (PRD D5). 확인 도중 끊겨도 이 규칙만 따른다 (I3 5절). `occurred_at`은 끊기기 전 마지막 수신이고, 확인 중에 끊겼으면 그 확인의 시작 시각을 `check_started_at`에 남긴다 (확인 중 끊김, 2026.12.17 결정)
 - [x] B5: 다시 연결되면 `reconnected` 기록을 남기고, 보호자 단계의 `open` 알림만 사유 `device_issue`로 닫고 시스템 `closed`를 남긴다. 기관 단계까지 간 알림과 사람이 처리 중인 알림은 사람이 닫는다 (2026.12.17 결정)
 
-예약 작업이 실패하면 화면은 "서버 갱신 지연"만 보인다 (`household_status.status_at`, I3 3절). 원인은 운영자가 `cron.job_run_details`에서 본다 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8.2절). 작업은 따로 돌아서 하나가 실패해도 다른 작업은 멈추지 않는다.
+B5와 A1의 예약 작업이 실패하면 화면은 "서버 갱신 지연"만 보인다 (`household_status.status_at`, I3 3절). B4와 B10의 실패는 화면에 보이지 않는다. 원인은 운영자가 `cron.job_run_details`에서 보고 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8.2절), 특보 조회의 실패는 `weather_fetch_status`에서 본다 ([B10 문서](B10_특보.md) 5절). 작업은 따로 돌아서 하나가 실패해도 다른 작업은 멈추지 않는다.
 
 시험은 `tests/database/b5_device_status.test.sql`(I3 4절 끊김 기록의 시험 기준 1~5 포함)과 `b4_escalation.test.sql`이다. 시각은 `now()` 기준으로 기록의 받은 시각을 앞으로 당겨 만든다.
 

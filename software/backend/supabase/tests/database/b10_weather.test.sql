@@ -149,6 +149,10 @@ select pg_temp.b10_env('before-late', 20, now() - interval '61 minutes', 99, p_r
 -- 기기를 껐다 켠 뒤 (부팅 2, seq는 다시 작은 수부터) 잰 온도는 시각으로 앞뒤를 가른다
 select pg_temp.b10_case('reboot-normal');
 select pg_temp.b10_env('reboot-normal', 20, now() - interval '10 minutes', 1, 2);
+-- 재부팅 뒤 시각을 모르는 정상 온도, 시각을 아는 위험 온도가 차례로 쌓였다가 한 묶음으로 늦게 왔다. 나중 것은 seq로 정한다
+select pg_temp.b10_case('reboot-mixed');
+select pg_temp.b10_env('reboot-mixed', 20, now() - interval '10 minutes', 1, 2, p_clock => false);
+select pg_temp.b10_env('reboot-mixed', 14, now() - interval '20 minutes', 2, 2, p_received_at => now() - interval '10 minutes');
 select pg_temp.b10_case('old-boot');
 select pg_temp.b10_env('old-boot', 20, now() - interval '2 hours', 500, 7);
 -- 센서 오류: 온도 값이 없는 기록과 범위를 벗어난 값은 온도로 보지 않는다
@@ -190,6 +194,7 @@ select results_eq(
     ('normal', 'guardian', 'open'),
     ('old-boot', 'agency', 'open'),
     ('opposite', 'guardian', 'open'),
+    ('reboot-mixed', 'agency', 'open'),
     ('reboot-normal', 'guardian', 'open'),
     ('sensor-error', 'agency', 'open'),
     ('still-cold', 'agency', 'open'),
@@ -210,7 +215,7 @@ select results_eq(
 );
 select is(
   (select count(*) from public.alert_actions x join b10_cases c on c.alert_id = x.alert_id where x.type = 'notified_agency'),
-  12::bigint, '올리지 않은 알림에는 기록이 없다'
+  13::bigint, '올리지 않은 알림에는 기록이 없다'
 );
 select is(
   (select count(*) from net.http_request_queue), (select n from b10_push_before), '올려도 보호자 푸시 요청이 늘지 않는다'
@@ -259,20 +264,20 @@ select results_eq(
     ('TEST0001', 'heat', 'advisory', '2026-12-24 00:00+09') $$,
   '저장된 특보를 응답으로 통째로 바꾼다. 사라진 특보는 없어지고 시험 코드의 특보는 남는다'
 );
--- 함수가 실패를 적는 것과 같은 수정
-update public.weather_fetch_status set last_attempt_at = now(), last_error = '키 없음' where id;
+-- 1시간 전에 성공하고 지금 실패한 상태로 둔다. 거절된 저장이 이 상태를 바꾸지 않는지 본다
+update public.weather_fetch_status set last_attempt_at = now(), last_success_at = now() - interval '1 hour', last_error = '키 없음' where id;
 select throws_ok($$ select public.save_weather_warnings(null) $$, 'P0001', 'invalid_input', 'null은 특보 없음으로 저장하지 않는다');
 select throws_ok($$ select public.save_weather_warnings('{}') $$, 'P0001', 'invalid_input', '배열이 아닌 값은 특보 없음으로 저장하지 않는다');
 select results_eq(
   $$ select last_success_at, last_error, (select count(*) from public.weather_warnings) from public.weather_fetch_status $$,
-  $$ values (now(), '키 없음', 2::bigint) $$,
-  '실패하면 이유만 남고 마지막 성공 시각과 저장된 특보는 그대로다'
+  $$ values (now() - interval '1 hour', '키 없음', 2::bigint) $$,
+  '거절된 저장은 마지막 성공 시각, 실패 이유, 저장된 특보를 바꾸지 않는다'
 );
 select public.save_weather_warnings('[]');
 select results_eq(
   $$ select last_success_at, last_error, (select count(*) from public.weather_warnings where region_code like 'L%') from public.weather_fetch_status $$,
   $$ values (now(), null::text, 0::bigint) $$,
-  '빈 정상 응답이면 특보가 없어지고 실패 이유가 지워진다'
+  '빈 정상 응답이면 특보가 없어지고 성공 시각이 바뀌고 실패 이유가 지워진다'
 );
 reset role;
 

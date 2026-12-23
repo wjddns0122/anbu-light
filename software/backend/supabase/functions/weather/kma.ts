@@ -14,7 +14,8 @@ export type Warning = {
 export class WarningSourceError extends Error {}
 
 const URL_BASE = "https://apihub.kma.go.kr/api/typ01/url/wrn_now_data.php";
-const TIMEOUT_MS = 20_000;
+// pg_net은 한 묶음의 요청이 모두 끝나야 다음 묶음을 보낸다. 보호자 푸시가 오래 밀리지 않게 짧게 둔다.
+const TIMEOUT_MS = 8_000;
 // 앞의 9개만 확인한다. 열 번째 ED_TM은 한글 문구이고 쉼표가 들어갈 수 있어 쓰지 않는다.
 const FIELDS = ["REG_UP", "REG_UP_KO", "REG_ID", "REG_KO", "TM_FC", "TM_EF", "WRN", "LVL", "CMD"];
 const KINDS: Record<string, Warning["kind"]> = { "폭염": "heat", "한파": "cold" };
@@ -22,7 +23,8 @@ const HANGUL = /^[가-힣]+$/;
 
 export async function fetchWarnings(fetcher: typeof fetch, apiKey: string): Promise<Warning[]> {
   // fe=e: 발효시각 기준 (기본값 f는 발표시각 기준). tm을 비우면 지금이다. disp=0: 쉼표 텍스트.
-  const query = new URLSearchParams({ fe: "e", disp: "0", help: "0", authKey: apiKey });
+  // help=1: 공개된 실제 응답에서 머리글이 확인된 값이다 (# 설명 줄이 함께 온다).
+  const query = new URLSearchParams({ fe: "e", disp: "0", help: "1", authKey: apiKey });
   let bytes: ArrayBuffer;
   try {
     const res = await fetcher(`${URL_BASE}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -63,8 +65,9 @@ export function parseWarnings(text: string): Warning[] {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
   if (!lines[0]?.startsWith("#START7777")) throw badFormat("시작 표시 없음");
   // 자료 행이 없을 때 진짜 "특보 없음"인지 머리글로 확인한다. 열 순서가 바뀐 것도 여기서 잡는다.
+  // 이름 뒤에 폭을 맞추는 줄표가 붙을 수 있다 (예: REG_KO-------).
   const hasHeader = lines.some((l) => {
-    const names = l.replace(/^#/, "").split(/[\s,]+/).filter((n) => n !== "");
+    const names = l.replace(/^#/, "").split(/[\s,]+/).filter((n) => n !== "").map((n) => n.replace(/-+$/, ""));
     return l.startsWith("#") && FIELDS.every((f, i) => names[i] === f);
   });
   if (!hasHeader) throw badFormat("머리글");
@@ -80,7 +83,11 @@ function parseRow(line: string): Warning[] {
   // 종류가 한글이 아니면(코드 값, 깨진 글자) 폭염·한파를 놓칠 수 있으므로 실패로 본다.
   if (!HANGUL.test(wrn)) throw badFormat("특보 종류");
   const kind = KINDS[wrn];
-  if (!kind) return []; // 호우·강풍·열대야 등
+  if (!kind) {
+    // "폭염중대경보"처럼 모르는 표기는 버리지 않는다. 버리면 "특보 없음"으로 저장된다.
+    if (/폭염|한파/.test(wrn)) throw badFormat("특보 종류");
+    return []; // 호우·강풍·열대야 등
+  }
 
   if (!/^L\d{7}$/.test(region)) throw badFormat("구역 코드");
   if (!HANGUL.test(cmd)) throw badFormat("발표 구분");

@@ -5,7 +5,8 @@
 -- 3. 조회 예약: 10분마다 pg_net으로 `weather`를 부른다. 기상청 키는 함수 비밀값에만 있고 DB는 기상청을 직접 부르지 않는다
 -- 4. 올림 예약: 1분마다 저장된 특보와 열린 온도 알림을 비교한다
 -- 수신 트리거(create_alert_from_record), B4 함수, household_status 뷰는 바꾸지 않는다.
--- 조회나 올림이 실패해도 기기 수신과 보호자 알림에는 영향이 없다.
+-- 조회나 올림이 실패해도 기기 수신과 보호자 알림 생성은 그대로다. 다만 pg_net은 한 묶음의 요청이 모두 끝나야
+-- 다음 묶음을 보내므로, 기상청이 응답하지 않으면 그때 생긴 보호자 푸시가 최대 10초쯤 늦을 수 있다.
 
 -- 1. 표. 앱(anon·authenticated)에는 열지 않는다.
 
@@ -113,7 +114,7 @@ begin
       'Authorization', 'Bearer ' || webhook_secret
     ),
     body := '{}'::jsonb,
-    timeout_milliseconds := 30000
+    timeout_milliseconds := 10000
   );
 end;
 $$;
@@ -131,6 +132,7 @@ revoke all on function private.request_weather_fetch() from public;
 --   알림 뒤에 잰 온도가 없으면(끊김, 센서 오류) 정상으로 보지 않고 올린다.
 --   알림 뒤인지는 같은 부팅이면 seq로, 다른 부팅이면 잰 시각으로 정한다. 시각이 없는 기록이 한꺼번에 늦게 와도
 --   알림보다 먼저 잰 온도를 뒤에 잰 것으로 보지 않는다.
+--   마지막 온도도 같은 부팅에서는 seq가 가장 큰 기록이고, 부팅끼리는 그 기록의 잰 시각으로 고른다.
 -- - 특보가 해제돼도 이미 올린 알림은 기관 단계로 둔다.
 -- 푸시 트리거는 새 알림에만 돌므로 보호자에게 다시 보내지 않는다.
 create function private.escalate_temperature_alerts()
@@ -158,7 +160,7 @@ as $$
         select 1 from public.alert_actions x where x.alert_id = a.id and x.type = 'temp_normal'
       )
       and not coalesce((
-        select r.temp_c > 15.5 and r.temp_c < 32.5
+        select b.temp_c > 15.5 and b.temp_c < 32.5
         from (
           -- 알림의 발생 시각. 기기 시각이 범위(B3 record_event_at과 같다)를 벗어나면 받은 시각을 쓴다.
           select case
@@ -167,13 +169,18 @@ as $$
             else a.created_at
           end as at
         ) raised
-        cross join public.records r
-        cross join lateral (select private.device_record_at('env', r) as at) measured
-        where r.device_id = a.device_id
-          and r.received_at >= raised.at - interval '5 minutes'
-          and measured.at is not null
-          and case when r.boot_id = a.boot_id then r.seq > a.seq else measured.at > raised.at end
-        order by measured.at desc, r.received_at desc, r.seq desc
+        cross join lateral (
+          -- 부팅마다 마지막으로 잰 온도
+          select distinct on (r.boot_id) r.boot_id, r.seq, r.temp_c, r.received_at, measured.at
+          from public.records r
+          cross join lateral (select private.device_record_at('env', r) as at) measured
+          where r.device_id = a.device_id
+            and r.received_at >= raised.at - interval '5 minutes'
+            and measured.at is not null
+          order by r.boot_id, r.seq desc
+        ) b
+        where case when b.boot_id = a.boot_id then b.seq > a.seq else b.at > raised.at end
+        order by b.at desc, b.received_at desc
         limit 1
       ), false)
     returning a.id

@@ -115,6 +115,20 @@ Deno.test("끝 표시가 없거나 머리글이 공백으로 나뉘어도 읽는
   assertEquals(parseWarnings(["#START7777", HEADER.replaceAll(",", " "), row()].join("\r\n")), [COLD]);
 });
 
+Deno.test("줄표가 붙은 머리글과 # 설명 줄이 있는 응답(help=1)을 읽는다", () => {
+  const help = [
+    "#START7777",
+    "#--------------------------------------------------",
+    "#  특보현황 조회",
+    "#  1. REG_UP    : 상위 특보구역코드",
+    "#  2. REG_UP_KO : 상위 특보구역명",
+    "#--------------------------------------------------",
+    "# REG_UP, REG_UP_KO-------, REG_ID--, REG_KO-------, TM_FC-------, TM_EF-------, WRN--, LVL--, CMD--, ED_TM",
+  ];
+  assertEquals(parseWarnings([...help, row(), "#7777END"].join("\n")), [COLD]);
+  assertEquals(parseWarnings([...help, "#7777END"].join("\n")), []);
+});
+
 Deno.test("머리글이 있고 자료 행이 없으면 특보 없음이다", () => {
   assertEquals(parseWarnings(page()), []);
 });
@@ -129,6 +143,8 @@ Deno.test("예상한 형식이 아니면 실패로 본다", () => {
     "잘린 행": page(row().slice(0, -1)),
     "모자란 열": page("L1100000, 서울특별시, L1100200="),
     "코드로 온 종류": page(row({ wrn: "C" })),
+    "모르는 폭염 표기": page(row({ wrn: "폭염중대경보" })),
+    "모르는 한파 표기": page(row(), row({ wrn: "한파주의보" })),
     "모르는 단계": page(row({ lvl: "2" })),
     "빈 발표 구분": page(row({ cmd: "" })),
     "틀린 구역 코드": page(row({ id: "서울" })),
