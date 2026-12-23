@@ -152,7 +152,7 @@ String responded(ActionRow r, DateTime now) {
   }
   return closed
       ? ('실내 온도가 $level았어요', '실내 온도가 $level은 상태가 이어졌어요.')
-      : ('실내 온도가 $level아요', '실내 온도가 $level은 상태가 이어지고 있어요.');
+      : ('실내 온도가 $level아요', '실내 온도가 $level은 상태가 이어져 알림이 왔어요.');
 }
 
 String _alias(AlertRow a) => a.alias ?? '이름 없는 가구';

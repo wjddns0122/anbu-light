@@ -17,6 +17,9 @@ class NoopPushMessaging implements PushMessaging {
   Stream<String> get openedAlertIds => const Stream.empty();
 
   @override
+  Stream<void> get received => const Stream.empty();
+
+  @override
   Future<String?> takeInitialAlertId() async => null;
 }
 

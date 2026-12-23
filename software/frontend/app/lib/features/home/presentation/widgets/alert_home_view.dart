@@ -15,13 +15,15 @@ import '../../domain/home_state.dart';
 /// 홈 · 알림/비상 진행 중 (F3 "알림 → 알림으로 이동").
 /// Figma에 따로 없어서 알림 상세(B5·B6)의 요약 카드를 다시 쓴다.
 class AlertHomeView extends StatelessWidget {
-  const AlertHomeView({super.key, required this.state});
+  const AlertHomeView({super.key, required this.state, this.header});
 
   final AlertHome state;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     return ScrollBody(
+      header: header,
       spacing: AppSpace.s12,
       children: [
         AlertNoticeCard(

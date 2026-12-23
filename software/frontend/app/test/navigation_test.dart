@@ -135,10 +135,7 @@ void main() {
     await tap(tester, find.text('로그아웃'));
     expect(container.read(authSessionProvider), isFalse);
     expect(locationOf(router), Routes.login);
-    expect(
-      container.read(selectedHouseholdProvider),
-      MockHomeRepository.normalId,
-    );
+    expect(container.read(selectedHouseholdProvider), isNull);
 
     // 로그인 뒤 화면은 열 수 없다
     for (final path in [

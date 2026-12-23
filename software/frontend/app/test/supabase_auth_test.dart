@@ -1,4 +1,5 @@
 // Supabase Auth 응답을 앱의 로그인 결과로 바꾸는지 (실제 gotrue 라이브러리, 가짜 HTTP)
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:anbu_guardian/features/auth/data/supabase_auth_repository.dart';
@@ -71,6 +72,15 @@ Future<Object> _verify(SupabaseAuthRepository repo) async {
 }
 
 void main() {
+  test('서버가 대답하지 않으면 기다리다 인터넷 문제로 알린다', () async {
+    final repo = SupabaseAuthRepository(
+      _client(() => Completer<http.Response>().future),
+      timeout: const Duration(milliseconds: 20),
+    );
+    expect(await _requestFailure(repo), AuthFailureKind.network);
+    expect(await _verify(repo), AuthFailureKind.network);
+  });
+
   test('코드 요청이 성공하면 아무것도 던지지 않는다', () async {
     final repo = _repo(() async => http.Response('{}', 200));
     expect(await _requestFailure(repo), isNull);

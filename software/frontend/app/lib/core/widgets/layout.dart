@@ -14,8 +14,11 @@ class ScrollBody extends StatelessWidget {
     required this.children,
     this.padding = AppSpace.screenTab,
     this.spacing = AppSpace.s12,
+    this.header,
   });
 
+  /// 본문과 함께 스크롤되는 머리. 글자를 키운 작은 폰에서 본문 자리를 뺏지 않는다.
+  final Widget? header;
   final List<Widget> children;
   final EdgeInsets padding;
   final double spacing;
@@ -24,6 +27,7 @@ class ScrollBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomScrollView(
       slivers: [
+        if (header case final h?) SliverToBoxAdapter(child: h),
         SliverPadding(
           padding: padding,
           sliver: SliverFillRemaining(
@@ -92,24 +96,74 @@ class AppPage extends StatelessWidget {
   }
 }
 
+/// 줄 안의 시각 (보통 오른쪽 끝). 날짜가 붙거나 글자를 키워 길어지면 줄을 바꾼다.
+class TrailingTime extends StatelessWidget {
+  const TrailingTime(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textAlign = TextAlign.end,
+  });
+
+  final String text;
+  final TextStyle style;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: AppSize.trailingTime),
+    child: Text(text, style: style, textAlign: textAlign),
+  );
+}
+
 /// mock 저장소의 Future 결과를 보여 준다.
 /// 디자인에 로딩·에러 화면이 없어서 가장 단순한 형태로 둔다.
 class AsyncBody<T> extends StatelessWidget {
-  const AsyncBody({super.key, required this.value, required this.builder});
+  const AsyncBody({
+    super.key,
+    required this.value,
+    required this.builder,
+    this.errorText,
+  });
 
   final AsyncValue<T> value;
   final Widget Function(T data) builder;
 
+  /// 오류마다 보일 글. null을 돌려주면 기본 글을 보인다.
+  final String? Function(Object error)? errorText;
+
   @override
   Widget build(BuildContext context) {
+    // 다시 읽기(1분마다)가 실패해도 받아 둔 화면을 두고, 옛 값일 수 있다고 알린다.
+    // 따로 보일 글이 있는 오류(예: 연결된 가구 없음)는 받아 둔 화면이 이제 틀린 것이라 알린다.
+    final error = value.error;
     return value.when(
-      data: builder,
+      skipError: error == null || errorText?.call(error) == null,
+      data: (data) => error == null
+          ? builder(data)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  color: AppColors.amber100,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.s20,
+                    vertical: AppSpace.s8,
+                  ),
+                  child: Text(
+                    '새로 불러오지 못했어요. 지금과 다를 수 있어요.',
+                    style: AppText.body13.medium.withColor(AppColors.amber800),
+                  ),
+                ),
+                Expanded(child: builder(data)),
+              ],
+            ),
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.s24),
           child: Text(
-            '정보를 불러오지 못했어요.',
+            errorText?.call(e) ?? '정보를 불러오지 못했어요.',
             style: AppText.body14.muted,
             textAlign: TextAlign.center,
           ),

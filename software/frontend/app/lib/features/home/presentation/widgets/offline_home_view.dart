@@ -15,13 +15,15 @@ import 'status_summary.dart';
 
 /// B3 홈 · 연결 끊김 (10분 / 1시간 / 6시간 단계)
 class OfflineHomeView extends StatelessWidget {
-  const OfflineHomeView({super.key, required this.state});
+  const OfflineHomeView({super.key, required this.state, this.header});
 
   final OfflineHome state;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     return ScrollBody(
+      header: header,
       spacing: AppSpace.s10,
       children: [
         AppCard(
@@ -34,45 +36,46 @@ class OfflineHomeView extends StatelessWidget {
                   RingSegment(1 - state.offlineFraction, AppColors.muted),
                 ],
                 ringValue: state.offlineLabel,
-                ringCaption: '끊긴 지',
+                ringCaption: state.everSeen ? '끊긴 지' : '',
                 ringValueStyle: AppText.body16.bold,
-                title: '연결 끊김',
+                title: state.title,
                 titleColor: AppColors.zinc700,
                 line1: state.sinceText,
                 line2: state.note,
               ),
-              const CardDivider(),
+              if (state.escalation.isNotEmpty) const CardDivider(),
               for (final s in state.escalation) _EscalationRow(step: s),
             ],
           ),
         ),
-        AppCard(
-          child: Column(
-            spacing: AppSpace.s6,
-            children: [
-              const CardHeader(
-                title: '이렇게 확인해 보세요',
-                subtitle: '위에서부터 차례로',
-                large: true,
-              ),
-              for (var i = 0; i < state.checklist.length; i++)
-                _ChecklistRow(
-                  number: i + 1,
-                  text: state.checklist[i],
-                  action: i == 0
-                      ? AppButton(
-                          label: '전화',
-                          icon: AppIcons.phone,
-                          size: AppButtonSize.tiny,
-                          expand: false,
-                          onPressed: () => notReady(context),
-                        )
-                      : null,
+        if (state.checklist.isNotEmpty)
+          AppCard(
+            child: Column(
+              spacing: AppSpace.s6,
+              children: [
+                const CardHeader(
+                  title: '이렇게 확인해 보세요',
+                  subtitle: '위에서부터 차례로',
+                  large: true,
                 ),
-            ],
+                for (var i = 0; i < state.checklist.length; i++)
+                  _ChecklistRow(
+                    number: i + 1,
+                    text: state.checklist[i],
+                    action: state.everSeen && i == 0
+                        ? AppButton(
+                            label: '전화',
+                            icon: AppIcons.phone,
+                            size: AppButtonSize.tiny,
+                            expand: false,
+                            onPressed: () => notReady(context),
+                          )
+                        : null,
+                  ),
+              ],
+            ),
           ),
-        ),
-        _LastRecordCard(record: state.lastRecord),
+        if (state.everSeen) _LastRecordCard(record: state.lastRecord),
       ],
     );
   }
@@ -104,7 +107,7 @@ class _EscalationRow extends StatelessWidget {
             style: step.done ? AppText.body13.medium : AppText.body13.muted,
           ),
         ),
-        Text(
+        TrailingTime(
           step.time,
           style: step.done
               ? AppText.body13.medium
@@ -156,7 +159,10 @@ class _LastRecordCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('마지막 기록', style: AppText.body13.semibold)),
-              Text(record.timeLabel, style: AppText.caption12.medium.muted),
+              TrailingTime(
+                record.timeLabel,
+                style: AppText.caption12.medium.muted,
+              ),
             ],
           ),
           Row(
