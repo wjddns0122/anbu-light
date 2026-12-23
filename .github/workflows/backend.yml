@@ -42,8 +42,8 @@ jobs:
       - name: pgTAP 시험
         run: supabase test db --workdir software/backend
 
-  # 함수 단위 시험 (DB·FCM은 흉내 낸다). B6 push, I2 수신(ingest)
-  # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts
+  # 함수 단위 시험 (DB·FCM·기상청은 흉내 낸다). B6 push, I2 수신(ingest), B10 특보(weather)
+  # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts
   function-test:
     name: 함수 시험 (Deno)
     runs-on: ubuntu-latest
@@ -59,9 +59,10 @@ jobs:
         run: |
           deno check --config software/backend/supabase/functions/push/deno.json software/backend/supabase/functions/push/index.ts
           deno check --config software/backend/supabase/functions/ingest/deno.json software/backend/supabase/functions/ingest/index.ts
+          deno check --config software/backend/supabase/functions/weather/deno.json software/backend/supabase/functions/weather/index.ts
 
       - name: 단위 시험
-        run: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts
+        run: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts
 
   changes:
     name: 반영할 변경 확인
