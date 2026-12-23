@@ -18,13 +18,15 @@ import 'status_summary.dart';
 
 /// B1 홈 · 정상 (R2 ① 원본)
 class NormalHomeView extends StatelessWidget {
-  const NormalHomeView({super.key, required this.state});
+  const NormalHomeView({super.key, required this.state, this.header});
 
   final NormalHome state;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     return ScrollBody(
+      header: header,
       spacing: AppSpace.s10,
       children: [
         AppCard(

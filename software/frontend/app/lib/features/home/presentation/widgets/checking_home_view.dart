@@ -19,13 +19,15 @@ import 'status_summary.dart';
 /// B2 홈 · 확인 중 (가족 목소리로 5분 간격 3번).
 /// 색은 상태 배지와 같은 노랑 (README 디자인 규칙: 노랑 확인 요청).
 class CheckingHomeView extends StatelessWidget {
-  const CheckingHomeView({super.key, required this.state});
+  const CheckingHomeView({super.key, required this.state, this.header});
 
   final CheckingHome state;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     return ScrollBody(
+      header: header,
       spacing: AppSpace.s12,
       children: [
         AppCard(

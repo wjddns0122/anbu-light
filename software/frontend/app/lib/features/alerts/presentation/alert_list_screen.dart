@@ -141,6 +141,9 @@ class _OngoingCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 글자를 크게 키우면 배지·별칭·시각이 한 줄에 들어가지 않아 별칭을 아래 줄에 둔다
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    final alias = Text(alert.alias, style: AppText.body15.semibold);
     // 진행 중 알림은 상태 배지와 같은 빨강 (README 디자인 규칙: 빨강 알림·비상)
     return AppCard(
       color: AppColors.red50,
@@ -156,11 +159,19 @@ class _OngoingCard extends ConsumerWidget {
             children: [
               StatusBadge(alert.status),
               Expanded(
-                child: Text(alert.alias, style: AppText.body15.semibold),
+                child: large
+                    ? Text(
+                        alert.time,
+                        style: AppText.caption12.muted,
+                        textAlign: TextAlign.end,
+                      )
+                    : alias,
               ),
-              Text(alert.time, style: AppText.caption12.muted),
+              if (!large)
+                TrailingTime(alert.time, style: AppText.caption12.muted),
             ],
           ),
+          if (large) alias,
           Text(
             alert.statusText,
             style: AppText.body14.withColor(AppColors.red700),

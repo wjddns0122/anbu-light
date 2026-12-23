@@ -962,6 +962,93 @@ void main() {
     expect(find.textContaining('새로 불러오지 못했어요'), findsNothing);
   });
 
+  group('작은 폰과 큰 글자에서도 넘치지 않는다', () {
+    HomeState worst(String status, {String? kind}) => presentHome(
+      household(
+        status: status,
+        openAlertId: kind == null ? null : 'a1',
+        openAlertCount: 2,
+        statusAt: kstAt(19, 9, 50),
+        lastSeenAt: kstAt(19, 9, 50),
+        lastMotionAt: kstAt(20, 9, 58),
+        checkStartedAt: status == 'checking' ? kstAt(20, 9, 50) : null,
+        staffCount: 0,
+        sensorErrorAt: kstAt(20, 9, 0),
+        envAt: kstAt(19, 9, 0),
+        envSimulated: true,
+      ),
+      now: now,
+      testMode: true,
+      hours: [hour(20, 9, 0, covered: 0, testN: 12)],
+      askTimes: [kstAt(20, 9, 50), kstAt(20, 9, 55)],
+      alert: kind == null
+          ? null
+          : AlertRow(
+              id: 'a1',
+              alertNo: 1,
+              householdId: 'h1',
+              alias: null,
+              kind: kind,
+              stage: 'agency',
+              state: 'acknowledged',
+              testMode: true,
+              createdAt: kstAt(19, 9, 0),
+              actions: [
+                ActionRow(
+                  actor: 'member',
+                  type: 'acknowledged',
+                  createdAt: kstAt(19, 9, 5),
+                  memberId: 'm1',
+                  memberLoaded: true,
+                  displayName: '보호자1',
+                ),
+                ActionRow(
+                  actor: 'system',
+                  type: 'check_ok_late',
+                  createdAt: kstAt(19, 9, 6),
+                ),
+              ],
+            ),
+    );
+    final states = {
+      '정상': worst('normal'),
+      '확인 중': worst('checking'),
+      '끊김': worst('offline'),
+      '비상': worst('emergency', kind: 'emergency'),
+      '대답 없음': worst('alert', kind: 'no_response'),
+      '온도': worst('alert', kind: 'temp_low'),
+    };
+    for (final size in const [Size(360, 640), Size(320, 568)]) {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (final MapEntry(key: name, value: state) in states.entries) {
+          testWidgets('$name ${size.width.toInt()}×${size.height.toInt()} '
+              '글자 $scale배', (tester) async {
+            final repo = _Switching()..state = state;
+            await pumpApp(
+              tester,
+              ProviderContainer(
+                overrides: [homeRepositoryProvider.overrideWithValue(repo)],
+              ),
+              signedIn: true,
+              location: Routes.home,
+              textScale: scale,
+            );
+            tester.view.physicalSize = size;
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+
+            // 읽기에 실패해 안내 띠가 붙었을 때
+            repo.error = Exception('network');
+            await tester.pump(const Duration(minutes: 1));
+            await tester.pumpAndSettle();
+            expect(find.textContaining('새로 불러오지 못했어요'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          });
+        }
+      }
+    }
+  });
+
   testWidgets('서버가 대답하지 않으면 기다리다 옛 값이라고 알린다', (tester) async {
     final repo = _Switching();
     await pumpApp(
@@ -1022,6 +1109,9 @@ class _Fixed implements HomeRepository {
 class _Switching implements HomeRepository {
   Object? error;
 
+  /// 보일 홈 (없으면 가짜 데이터의 정상 홈)
+  HomeState? state;
+
   /// true면 대답하지 않는다
   bool hang = false;
 
@@ -1029,6 +1119,7 @@ class _Switching implements HomeRepository {
   Future<HomeState> fetchHome(String? householdId) async {
     if (hang) return Completer<HomeState>().future;
     if (error case final e?) throw e;
+    if (state case final s?) return s;
     return const MockHomeRepository().fetchHome(householdId);
   }
 }

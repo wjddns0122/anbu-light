@@ -14,8 +14,11 @@ class ScrollBody extends StatelessWidget {
     required this.children,
     this.padding = AppSpace.screenTab,
     this.spacing = AppSpace.s12,
+    this.header,
   });
 
+  /// 본문과 함께 스크롤되는 머리. 글자를 키운 작은 폰에서 본문 자리를 뺏지 않는다.
+  final Widget? header;
   final List<Widget> children;
   final EdgeInsets padding;
   final double spacing;
@@ -24,6 +27,7 @@ class ScrollBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomScrollView(
       slivers: [
+        if (header case final h?) SliverToBoxAdapter(child: h),
         SliverPadding(
           padding: padding,
           sliver: SliverFillRemaining(
@@ -90,6 +94,26 @@ class AppPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 줄 안의 시각 (보통 오른쪽 끝). 날짜가 붙거나 글자를 키워 길어지면 줄을 바꾼다.
+class TrailingTime extends StatelessWidget {
+  const TrailingTime(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textAlign = TextAlign.end,
+  });
+
+  final String text;
+  final TextStyle style;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: AppSize.trailingTime),
+    child: Text(text, style: style, textAlign: textAlign),
+  );
 }
 
 /// mock 저장소의 Future 결과를 보여 준다.

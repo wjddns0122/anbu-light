@@ -9,6 +9,7 @@ import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_repository.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_providers.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -943,6 +944,95 @@ void main() {
     });
   });
 
+  group('작은 폰과 큰 글자에서도 넘치지 않는다', () {
+    AlertRow row(String kind, {String state = 'acknowledged'}) => alert(
+      kind: kind,
+      stage: 'agency',
+      state: state,
+      testMode: true,
+      createdAt: kstAt(18, 21, 59),
+      occurredAt: kstAt(18, 20, 0),
+      closedAt: state == 'closed' ? kstAt(19, 22, 30) : null,
+      closeReason: state == 'closed' ? 'device_issue' : null,
+      lastMotionAt: kstAt(18, 11, 0),
+      checkStartedAt: kstAt(18, 19, 45),
+      actions: [
+        system('notified_guardian', kstAt(18, 22, 0)),
+        system('notified_agency', kstAt(18, 22, 30)),
+        member('acknowledged', kstAt(18, 22, 40), role: 'staff'),
+        system('check_ok_late', kstAt(18, 22, 45)),
+        if (state == 'closed') member('closed', kstAt(19, 22, 30)),
+      ],
+    );
+    final device = DeviceNow(
+      lastMotionAt: kstAt(19, 11, 0),
+      tempC: 13.8,
+      humidity: 55,
+      envAt: kstAt(19, 11, 0),
+      envSimulated: true,
+    );
+    const kinds = ['emergency', 'no_response', 'temp_low', 'offline'];
+
+    for (final size in const [Size(360, 640), Size(320, 568)]) {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        final where = '${size.width.toInt()}×${size.height.toInt()} 글자 $scale배';
+        Future<void> check(
+          WidgetTester tester,
+          String path,
+          _FakeRepo repo,
+        ) async {
+          await pumpApp(
+            tester,
+            ProviderContainer(
+              overrides: [alertRepositoryProvider.overrideWithValue(repo)],
+            ),
+            signedIn: true,
+            location: path,
+            textScale: scale,
+          );
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+
+        for (final kind in kinds) {
+          testWidgets('상세 $kind $where', (tester) async {
+            await check(
+              tester,
+              Routes.alertDetail('a1'),
+              _FakeRepo(
+                presentDetail(
+                  row(kind),
+                  now: now,
+                  device: device,
+                  staffed: false,
+                ),
+              ),
+            );
+          });
+        }
+        testWidgets('목록 $where', (tester) async {
+          await check(
+            tester,
+            Routes.alerts,
+            _FakeRepo(presentDetail(row('offline'), now: now))
+              ..list = presentList([
+                for (final k in kinds) ...[row(k), row(k, state: 'closed')],
+              ], now),
+          );
+        });
+        testWidgets('처리 완료 $where', (tester) async {
+          await check(
+            tester,
+            Routes.alertClosed('a1'),
+            _FakeRepo(presentDetail(row('offline'), now: now))
+              ..closed = presentClosed(row('no_response', state: 'closed')),
+          );
+        });
+      }
+    }
+  });
+
   test('서버가 답한 처리 오류는 보호자가 읽을 글로 바꾼다', () async {
     SupabaseAlertRepository failing(int status, Map<String, Object?> body) =>
         SupabaseAlertRepository(
@@ -1173,6 +1263,8 @@ class _FakeRepo implements AlertRepository {
   AlertDetail detail;
   final bool failActions;
   final Object failure;
+  AlertList? list;
+  ClosedAlert? closed;
 
   @override
   Future<AlertDetail> fetchDetail(String alertId) async => detail;
@@ -1193,10 +1285,11 @@ class _FakeRepo implements AlertRepository {
   }
 
   @override
-  Future<AlertList> fetchAlerts() async => presentList([], now);
+  Future<AlertList> fetchAlerts() async => list ?? presentList([], now);
 
   @override
-  Future<ClosedAlert> fetchClosed(String alertId) => throw UnimplementedError();
+  Future<ClosedAlert> fetchClosed(String alertId) async =>
+      closed ?? (throw UnimplementedError());
 
   @override
   Future<List<PushPreview>> fetchPushPreviews() async => [];

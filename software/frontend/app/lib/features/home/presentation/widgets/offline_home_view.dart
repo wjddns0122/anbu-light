@@ -15,13 +15,15 @@ import 'status_summary.dart';
 
 /// B3 홈 · 연결 끊김 (10분 / 1시간 / 6시간 단계)
 class OfflineHomeView extends StatelessWidget {
-  const OfflineHomeView({super.key, required this.state});
+  const OfflineHomeView({super.key, required this.state, this.header});
 
   final OfflineHome state;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     return ScrollBody(
+      header: header,
       spacing: AppSpace.s10,
       children: [
         AppCard(

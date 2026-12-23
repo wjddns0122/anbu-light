@@ -151,7 +151,7 @@ class EnvNowCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('지금 집 안', style: AppText.body13.semibold)),
-              Text(env.receivedAt, style: AppText.caption12.muted),
+              TrailingTime(env.receivedAt, style: AppText.caption12.muted),
             ],
           ),
           Row(
