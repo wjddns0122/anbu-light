@@ -1,0 +1,26 @@
+/* 안부등 로고 상자 (Figma 「로고 시안」 3. 집 + 빛) */
+
+.brand-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--brand);
+}
+
+.brand-mark img {
+  display: block;
+}
+
+.brand-mark--32 {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+
+.brand-mark--48 {
+  width: 48px;
+  height: 48px;
+  border-radius: 11px;
+}
