@@ -10,6 +10,7 @@ import 'features/alerts/data/supabase_alert_repository.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/auth/presentation/auth_providers.dart';
+import 'features/device_registration/data/platform_device_wifi_client.dart';
 import 'features/device_registration/data/supabase_registration_repository.dart';
 import 'features/device_registration/presentation/registration_providers.dart';
 import 'features/device_registration/presentation/widgets/camera_qr_scanner.dart';
@@ -82,6 +83,9 @@ Future<void> main() async {
           ),
         elderPhoneStoreProvider.overrideWithValue(PrefsElderPhoneStore()),
         if (!kIsWeb) ...[
+          deviceWifiClientProvider.overrideWithValue(
+            const PlatformDeviceWifiClient(),
+          ),
           notificationSetupRepositoryProvider.overrideWithValue(
             const DeviceNotificationSetupRepository(),
           ),

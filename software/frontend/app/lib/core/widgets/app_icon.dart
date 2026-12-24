@@ -17,6 +17,7 @@ enum AppIcons {
   hourglass,
   house,
   info,
+  lock,
   logOut('log-out'),
   mail,
   mic,

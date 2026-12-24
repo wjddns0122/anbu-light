@@ -17,6 +17,8 @@ class AppTextField extends StatelessWidget {
     this.autofocus = false,
     this.maxLength,
     this.onChanged,
+    this.obscureText = false,
+    this.literal = false,
   });
 
   final TextEditingController? controller;
@@ -28,6 +30,12 @@ class AppTextField extends StatelessWidget {
   /// 이보다 길게 쓰지 못한다
   final int? maxLength;
   final ValueChanged<String>? onChanged;
+
+  /// 글자를 가린다 (비밀번호)
+  final bool obscureText;
+
+  /// 자동 고침·추천 없이 넣은 그대로 받는다 (와이파이 이름·비밀번호)
+  final bool literal;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -43,6 +51,9 @@ class AppTextField extends StatelessWidget {
         autofocus: autofocus,
         keyboardType: keyboardType,
         onChanged: onChanged,
+        obscureText: obscureText,
+        autocorrect: !literal,
+        enableSuggestions: !literal,
         inputFormatters: [
           if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
         ],
