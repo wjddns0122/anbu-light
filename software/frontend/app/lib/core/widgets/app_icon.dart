@@ -32,6 +32,7 @@ enum AppIcons {
   squarePen('square-pen'),
   thermometer,
   triangleAlert('triangle-alert'),
+  type,
   userRound('user-round'),
   users,
   wifi,

@@ -20,6 +20,8 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/onboarding/presentation/notification_permission_screen.dart';
 import '../../features/settings/presentation/my_profile_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/text_size/presentation/text_size_providers.dart';
+import '../../features/text_size/presentation/text_size_screen.dart';
 import '../../features/voice/presentation/family_voice_screen.dart';
 import 'app_shell.dart';
 import 'routes.dart';
@@ -30,6 +32,7 @@ GoRoute _page(String path, GoRouterWidgetBuilder builder) =>
 /// 로그인하지 않아도 열 수 있는 화면
 /// 개발용 화면은 디버그 빌드에만 있다 (열면 mock 로그인 상태가 되므로 배포본에서 빼야 한다).
 const _publicPaths = {
+  Routes.textSize,
   Routes.login,
   Routes.loginCode,
   if (kDebugMode) ...{Routes.dev, Routes.devPush},
@@ -41,8 +44,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen(authSessionProvider, (_, v) => signedIn.value = v);
 
   final router = GoRouter(
+    // 글자 크기를 아직 고르지 않았으면 그것부터 (A0).
     // 이 기기에 세션이 남아 있으면 다시 열 때 로그인을 건너뛴다.
-    initialLocation: signedIn.value ? Routes.home : Routes.login,
+    initialLocation: ref.read(textSizeProvider) == null
+        ? Routes.textSize
+        : signedIn.value
+        ? Routes.home
+        : Routes.login,
     refreshListenable: signedIn,
     redirect: (_, state) {
       final public = _publicPaths.contains(state.matchedLocation);
@@ -61,7 +69,8 @@ final _routes = <RouteBase>[
   // 앱 바로가기·링크가 경로 없이 열면 홈으로 (로그인 전이면 redirect가 로그인으로 보낸다)
   GoRoute(path: '/', redirect: (_, _) => Routes.home),
 
-  // 로그인 · 처음 설정 · 기기 등록 (하단 탭 없음)
+  // 글자 크기 · 로그인 · 처음 설정 · 기기 등록 (하단 탭 없음)
+  _page(Routes.textSize, (_, _) => const TextSizeScreen()),
   _page(Routes.login, (_, _) => const LoginEmailScreen()),
   _page(Routes.loginCode, (_, _) => const LoginCodeScreen()),
   _page(Routes.notifications, (_, _) => const NotificationPermissionScreen()),
@@ -120,6 +129,10 @@ final _routes = <RouteBase>[
               GoRoute(
                 path: 'wifi',
                 builder: (_, _) => const WifiSetupScreen(fromSettings: true),
+              ),
+              GoRoute(
+                path: 'text-size',
+                builder: (_, _) => const TextSizeScreen(fromSettings: true),
               ),
               GoRoute(
                 path: 'voice',

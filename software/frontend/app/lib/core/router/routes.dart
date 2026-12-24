@@ -1,5 +1,8 @@
 /// 화면 경로. 화면 코드는 문자열 대신 이 값을 쓴다.
 abstract final class Routes {
+  /// A0 글자 크기 (처음 켤 때 로그인 전에 한 번)
+  static const textSize = '/onboarding/text-size';
+
   static const login = '/login';
   static const loginCode = '/login/code';
   static const notifications = '/onboarding/notifications';
@@ -22,6 +25,7 @@ abstract final class Routes {
   static const voice = '/settings/voice';
   static const voiceRecord = '/settings/voice/record';
   static const settingsWifi = '/settings/wifi';
+  static const settingsTextSize = '/settings/text-size';
 
   /// 개발용 화면 목록 (B4 푸시 미리 보기 포함)
   static const dev = '/dev';

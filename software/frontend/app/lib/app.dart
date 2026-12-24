@@ -11,6 +11,7 @@ import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/home/presentation/home_providers.dart';
 import 'features/push/presentation/push_providers.dart';
+import 'features/text_size/presentation/text_size_scope.dart';
 
 /// 홈·알림·활동을 서버에서 다시 읽는 간격 (I3 1절 5번)
 const refreshEvery = Duration(minutes: 1);
@@ -104,6 +105,8 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       routerConfig: ref.watch(appRouterProvider),
+      // 고른 글자 크기(A0)를 모든 화면·시트·안내에 적용한다
+      builder: (_, child) => TextSizeScope(child: child!),
     );
   }
 }
