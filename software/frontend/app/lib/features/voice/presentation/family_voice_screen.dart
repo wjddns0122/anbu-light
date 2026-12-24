@@ -104,6 +104,9 @@ class _CurrentVoiceCardState extends ConsumerState<_CurrentVoiceCard>
   bool _busy = false;
   bool _playing = false;
 
+  /// 화면이 보이는지. 다른 탭이나 녹음 화면이 위에 있으면 들려주지 않는다.
+  bool _visible = true;
+
   @override
   void initState() {
     super.initState();
@@ -125,6 +128,13 @@ class _CurrentVoiceCardState extends ConsumerState<_CurrentVoiceCard>
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    if (!_visible && _playing) unawaited(_player.stop());
+  }
+
   Future<void> _toggle() async {
     if (_playing) return _player.stop();
     if (_busy) return;
@@ -134,7 +144,7 @@ class _CurrentVoiceCardState extends ConsumerState<_CurrentVoiceCard>
       // 앞서 받지 못했으면 다시 받는다
       if (ref.read(file).hasError) ref.invalidate(file);
       final wav = await ref.read(file.future);
-      if (!mounted) return;
+      if (!mounted || !_visible) return;
       setState(() => _playing = true);
       await _player.play(wav);
     } catch (_) {

@@ -14,6 +14,8 @@ class VoiceInput {
   const VoiceInput({required this.sampleRate, required this.pcm});
 
   final int sampleRate;
+
+  /// 전화 등으로 마이크를 잃으면 끝난다
   final Stream<Uint8List> pcm;
 }
 

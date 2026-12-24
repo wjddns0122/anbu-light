@@ -24,16 +24,43 @@ class DeviceVoiceRecorder implements VoiceRecorder {
     }
   }
 
-  Future<VoiceInput> _start(int sampleRate) async => VoiceInput(
-    sampleRate: sampleRate,
-    pcm: await _recorder.startStream(
+  Future<VoiceInput> _start(int sampleRate) async {
+    final input = await _recorder.startStream(
       RecordConfig(
         encoder: AudioEncoder.pcm16bits,
         sampleRate: sampleRate,
         numChannels: 1,
       ),
-    ),
-  );
+    );
+    return VoiceInput(sampleRate: sampleRate, pcm: _untilPaused(input));
+  }
+
+  /// 전화가 오거나 다른 앱이 소리를 쓰면 `record`는 알리지 않고 멈춘 채로 있다.
+  /// "녹음 중"으로 남지 않게 거기서 끝낸다.
+  Stream<Uint8List> _untilPaused(Stream<Uint8List> input) {
+    final out = StreamController<Uint8List>();
+    StreamSubscription<Uint8List>? sound;
+    StreamSubscription<RecordState>? state;
+    void end() {
+      unawaited(sound?.cancel());
+      unawaited(state?.cancel());
+      if (!out.isClosed) unawaited(out.close());
+    }
+
+    out
+      ..onListen = () {
+        sound = input.listen(
+          out.add,
+          onError: (Object _) => end(),
+          onDone: end,
+        );
+        state = _recorder.onStateChanged().listen((s) {
+          if (s == RecordState.pause) end();
+        }, onError: (Object _) {});
+      }
+      ..onCancel = end;
+    return out.stream;
+  }
 
   @override
   Future<void> stop() async {
@@ -55,8 +82,13 @@ class DeviceVoicePlayer implements VoicePlayer {
     final playing = _playing = Completer<void>();
     final sub = _player.onPlayerComplete.listen((_) => _finish(playing));
     try {
-      await _player.play(BytesSource(wav, mimeType: 'audio/wav'));
-      await playing.future;
+      // 준비하는 동안 멈추면 play가 30초 동안 끝나지 않으므로 먼저 끝난 쪽을 따른다
+      await Future.any([
+        _player
+            .play(BytesSource(wav, mimeType: 'audio/wav'))
+            .then((_) => playing.future),
+        playing.future,
+      ]);
     } finally {
       await sub.cancel();
     }

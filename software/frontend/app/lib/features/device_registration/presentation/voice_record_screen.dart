@@ -78,7 +78,21 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
   /// 다른 앱으로 가면 Android가 마이크를 막아 조용한 소리만 남으므로 거기서 멈춘다.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.paused) return;
+    if (state == AppLifecycleState.paused) _silence();
+  }
+
+  /// 다른 탭으로 가도 화면은 남아 있으므로 보이지 않게 되면 멈춘다.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _silence();
+      });
+    }
+  }
+
+  void _silence() {
     if (_step == _Step.recording) unawaited(_stop());
     if (_playing) unawaited(_player.stop());
   }

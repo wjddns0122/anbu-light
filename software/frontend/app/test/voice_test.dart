@@ -62,6 +62,8 @@ class _Speaker implements VoicePlayer {
   final played = <Uint8List>[];
   Completer<void>? _done;
 
+  bool get isPlaying => _done?.isCompleted == false;
+
   @override
   Future<void> play(Uint8List wav) {
     played.add(wav);
@@ -81,6 +83,7 @@ class _Repo implements VoiceRepository {
   final saved = <(String, String, int, Duration)>[];
   Object? error;
   List<VoiceMessage> messages = [];
+  Completer<Uint8List>? file;
 
   @override
   Future<List<VoiceMessage>> fetchMessages(String householdId) async =>
@@ -89,6 +92,7 @@ class _Repo implements VoiceRepository {
   @override
   Future<Uint8List> download(String path) async {
     if (error case final e?) throw e;
+    if (file case final f?) return f.future;
     return (VoiceRecording(16000)..add(_pcm(2))).toWav();
   }
 
@@ -439,6 +443,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(mic.stops, 1);
       expect(find.text('이 목소리로 저장'), findsOneWidget);
+    });
+
+    testWidgets('전화 등으로 마이크를 잃으면 거기까지 녹음한다', (tester) async {
+      await open(tester);
+      await record(tester, 2);
+      unawaited(mic.input.close());
+      await tester.pumpAndSettle();
+      expect(find.text('녹음 중'), findsNothing);
+      expect(find.text('이 목소리로 저장'), findsOneWidget);
+    });
+
+    testWidgets('녹음 중에 다른 탭으로 가면 멈춘다', (tester) async {
+      await open(tester, location: Routes.voiceRecord);
+      await record(tester, 2);
+      await tap(tester, find.text('활동'));
+      expect(mic.stops, 1);
+    });
+
+    testWidgets('듣다가 녹음 화면으로 가면 소리를 멈추고, 늦게 받은 소리도 틀지 않는다', (tester) async {
+      repo.messages = [
+        VoiceMessage(path: 'h1/b.wav', createdAt: DateTime.now()),
+      ];
+      repo.file = Completer<Uint8List>();
+      await open(tester, location: Routes.voice);
+      await press(tester, '지금 목소리 듣기');
+      await tap(tester, find.text('다시 녹음하기'));
+      repo.file!.complete((VoiceRecording(16000)..add(_pcm(2))).toWav());
+      await tester.pumpAndSettle();
+      expect(speaker.played, isEmpty);
+
+      await tap(tester, find.byTooltip('뒤로'));
+      await press(tester, '지금 목소리 듣기');
+      expect(speaker.isPlaying, isTrue);
+      await tap(tester, find.text('다시 녹음하기'));
+      expect(speaker.isPlaying, isFalse);
     });
 
     testWidgets('등록 중에는 건너뛸 수 있고, 설정에서는 가족 음성으로 돌아온다', (tester) async {

@@ -75,12 +75,12 @@ class VoiceActions {
     _ref.invalidate(familyVoiceProvider);
   }
 
-  /// 화면에 보인 가구. 등록 중에는 방금 등록한 가구가 골라져 있어 서버를 읽지 않아도 된다.
+  /// 고른 가구(등록 중에는 방금 등록한 가구)가 먼저다. 고르지 않았으면 화면에 보인 가구다.
   Future<String?> _householdId() async {
-    final shown = _ref.read(registeredHouseholdProvider).value;
-    if (shown != null) return shown.householdId;
     final selected = _ref.read(selectedHouseholdProvider);
     if (selected != null) return selected;
+    final shown = _ref.read(registeredHouseholdProvider).value;
+    if (shown != null) return shown.householdId;
     return (await _ref.refresh(
       registeredHouseholdProvider.future,
     ))?.householdId;
