@@ -5,9 +5,11 @@
 // - 서버는 그 번호가 가구의 지금 음성 번호와 다를 때만 응답에 voice {version, url}을 준다.
 //   url이 있으면 내려받아 LittleFS /voice.pcm(모노 16비트 샘플만)에 저장하고, 다 받은 뒤에만 번호를 저장한다.
 //   url이 null이면 내려받은 음성을 지우고 내장 음성으로 돌아간다.
-// - 받는 도중 실패하면 번호를 0으로 두어 다음 응답에서 다시 받는다. 형식이 틀린 번호는 재부팅 전까지 다시 받지 않는다.
-// - 저장 공간(huge_app의 spiffs 896 KB)에 두 개를 둘 수 없어, 새 음성을 받기 전에 옛 음성을 지운다.
-//   그 사이에는 내장 음성을 쓴다.
+// - 저장 공간(huge_app의 spiffs 896 KB)에 두 개를 둘 수 없다. 그래서 두 번 받는다.
+//   1) 저장하지 않고 받아 형식·길이·크기만 본다. 쓸 수 없으면(형식 틀림, 0.5초 미만, 무음) 옛 음성을 그대로 두고
+//      그 번호는 재부팅 전까지 다시 받지 않는다. 받다가 실패하면 옛 음성을 두고 다음 응답에서 다시 받는다.
+//   2) 통과하면 옛 음성을 지우고 다시 받아 저장한다. 그 사이에는 내장 음성을 쓴다.
+//      이때 실패하면(1보다 샘플이 적으면 끊긴 것으로 본다) 번호를 0으로 두어 다음 응답에서 다시 받는다.
 // 내려받기는 보내기 태스크(코어 0)에서 하고, 재생은 메인 루프가 한다. familyInUse로 재생 중인 파일을 지우지 않게 한다.
 // 내려받는 주소(서명 토큰 포함)는 시리얼에 찍지 않는다.
 #pragma once
@@ -176,27 +178,35 @@ void familyBegin() {
   }
 }
 
-static int familyDownload(const String &url, uint16_t &peak) {
+static bool familyDiscard(void *, const int16_t *, size_t) { return true; }
+
+// url의 WAV를 받아 샘플을 wr에 넘긴다.
+static int familyFetch(const String &url, WavWrite wr, void *wctx, uint32_t &samples, uint16_t &peak) {
+  int result = FAMILY_ERR_HTTP;
+  samples = 0;
+  peak = 0;
+  NetworkClientSecure secure;  // http보다 오래 살아야 하므로 먼저 만든다
+  HTTPClient http;
+  secure.setCACert(CLOUD_CA);
+  secure.setHandshakeTimeout(10);
+  http.setConnectTimeout(8000);
+  http.setTimeout(10000);
+  http.useHTTP10(true);  // 조각 전송(chunked)을 받지 않게 한다
+  if (http.begin(secure, url)) {
+    familyLastHttp = http.GET();
+    if (familyLastHttp == 200) result = wavCopy(familyStreamRead, http.getStreamPtr(), wr, wctx, samples, peak);
+    http.end();
+  }
+  return result;
+}
+
+// 받아서 /voice.pcm에 쓴다. 검사 때보다 샘플이 적으면 받다가 끊긴 것으로 본다.
+static int familyDownload(const String &url, uint32_t checked, uint16_t &peak) {
   File f = LittleFS.open(FAMILY_PATH, "w");
   if (!f) return FAMILY_ERR_FS;
-  int result = FAMILY_ERR_HTTP;
-  {
-    NetworkClientSecure secure;  // http보다 오래 살아야 하므로 먼저 만든다
-    HTTPClient http;
-    secure.setCACert(CLOUD_CA);
-    secure.setHandshakeTimeout(10);
-    http.setConnectTimeout(8000);
-    http.setTimeout(10000);
-    http.useHTTP10(true);  // 조각 전송(chunked)을 받지 않게 한다
-    if (http.begin(secure, url)) {
-      familyLastHttp = http.GET();
-      if (familyLastHttp == 200) {
-        uint32_t samples;
-        result = wavCopy(familyStreamRead, http.getStreamPtr(), familyFileWrite, &f, samples, peak);
-      }
-      http.end();
-    }
-  }
+  uint32_t samples;
+  int result = familyFetch(url, familyFileWrite, &f, samples, peak);
+  if (result == FAMILY_UPDATED && samples < checked) result = FAMILY_ERR_HTTP;
   f.close();
   if (result != FAMILY_UPDATED) LittleFS.remove(FAMILY_PATH);
   return result;
@@ -206,6 +216,17 @@ static int familyDownload(const String &url, uint16_t &peak) {
 int familyApply(uint32_t version, bool hasUrl, const String &url) {
   if (!familyFsReady) return FAMILY_ERR_FS;
   if (hasUrl && version == familyBadVersion) return FAMILY_NONE;
+  // 먼저 저장하지 않고 한 번 받아 형식·길이·크기를 본다. 쓸 수 없는 음성(무음 녹음 등)이면 옛 음성을 그대로 둔다.
+  // 옛 음성은 이 검사 동안에도 재생할 수 있다.
+  uint32_t checked = 0;
+  if (hasUrl) {
+    uint16_t checkPeak;
+    int c = familyFetch(url, familyDiscard, nullptr, checked, checkPeak);
+    if (c != FAMILY_UPDATED) {
+      if (c == FAMILY_ERR_FORMAT || c == FAMILY_ERR_SHORT) familyBadVersion = version;
+      return c;  // 내려받기 실패면 옛 음성과 번호를 두고 다음 응답에서 다시 받는다
+    }
+  }
   familyReady = false;  // 새로 재생을 시작하지 않게 막고, 재생 중이면 끝날 때까지 기다린다
   for (int i = 0; i < 300 && familyInUse; i++) vTaskDelay(pdMS_TO_TICKS(100));
   if (familyInUse) {
@@ -217,7 +238,7 @@ int familyApply(uint32_t version, bool hasUrl, const String &url) {
   familySave(0, 0);
   if (!hasUrl) return FAMILY_CLEARED;
   uint16_t peak = 0;
-  int r = familyDownload(url, peak);
+  int r = familyDownload(url, checked, peak);
   if (r != FAMILY_UPDATED) {
     if (r == FAMILY_ERR_FORMAT || r == FAMILY_ERR_SHORT) familyBadVersion = version;
     return r;
