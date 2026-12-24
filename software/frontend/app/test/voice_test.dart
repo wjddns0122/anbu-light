@@ -402,7 +402,6 @@ void main() {
       await record(tester, 2);
       await press(tester, '녹음 멈추기');
       await tap(tester, find.text('이 목소리로 저장'));
-      await closeMessage(tester);
       await tap(tester, find.text('다시 녹음하기'));
       mic.input.add(_pcm(3));
       await tester.pumpAndSettle();
@@ -417,6 +416,12 @@ void main() {
       await open(tester);
       await press(tester, '녹음 시작하기');
       expect(find.textContaining('마이크 권한'), findsOneWidget);
+      expect(find.text('설정 열기'), findsOneWidget);
+      // 안내는 위쪽에 떠서, 떠 있는 동안에도 녹음 버튼을 다시 누를 수 있다
+      expect(
+        tester.getRect(find.textContaining('마이크 권한')).bottom,
+        lessThan(800 / 4),
+      );
       mic
         ..allowed = true
         ..startError = Exception('busy');
@@ -471,7 +476,6 @@ void main() {
       );
       expect(find.text('0:03'), findsOneWidget);
 
-      await closeMessage(tester);
       await tap(tester, find.text('다시 녹음하기'));
       mic.input.add(_pcm(2, level: 10));
       await tester.pumpAndSettle();
@@ -479,7 +483,6 @@ void main() {
       expect(find.textContaining('앞서 녹음한 목소리는 그대로 있어요'), findsOneWidget);
       expect(find.text('0:03'), findsOneWidget);
 
-      await closeMessage(tester);
       await tap(tester, find.text('들어 보기'));
       expect(wavPeak(speaker.played.single), 8000);
       await tap(tester, find.text('그만 듣기'));

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:anbu_guardian/core/platform/system_settings.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
@@ -740,12 +741,25 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('마이크 권한이 없으면 알린다', (tester) async {
+    testWidgets('마이크 권한이 없으면 위쪽에 알리고, 설정 열기로 앱 설정을 연다', (tester) async {
+      final pages = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(systemSettingsChannel, (call) async {
+        pages.add(call.method);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(systemSettingsChannel, null),
+      );
       mic.allowed = false;
       await open(tester);
       await press(tester, '녹음 시작하기');
-      expect(find.textContaining('마이크 권한'), findsOneWidget);
-      expect(find.text('설정 열기'), findsOneWidget);
+      final notice = find.textContaining('마이크 권한');
+      expect(notice, findsOneWidget);
+      expect(tester.getRect(notice).bottom, lessThan(800 / 4));
+      await tap(tester, find.text('설정 열기'));
+      expect(pages, ['app']);
+      expect(notice, findsNothing);
     });
 
     testWidgets('가구가 없으면 보내지 않고 등록하라고 한다', (tester) async {

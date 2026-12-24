@@ -115,9 +115,11 @@ void main() {
     expect(find.text('아주 크게'), findsOneWidget);
     expect(_scaleAt(tester, find.text('글자 크기')), 1.3);
 
-    // 저장하지 않고 뒤로 가면 그대로 둔다
+    // 저장하지 않고 뒤로 가면 그대로 둔다.
+    // "글자 크기를 바꿨어요" 안내가 위쪽의 뒤로 가기를 가리므로 사용자가 기다린 것처럼 닫는다.
     await tap(tester, find.text('글자 크기'));
     await tap(tester, find.text('보통'));
+    await closeMessage(tester);
     await tap(tester, find.byTooltip('뒤로'));
     expect(store.size, TextSize.extraLarge);
     expect(find.text('아주 크게'), findsOneWidget);
