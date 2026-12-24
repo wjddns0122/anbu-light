@@ -364,6 +364,7 @@ void main() {
       repo
         ..error = null
         ..hang = true;
+      await closeMessage(tester);
       await tester.tap(find.text('기기 등록하기'));
       await tester.pump();
       expect(_enabled(tester, '등록하고 있어요'), isFalse);
@@ -372,6 +373,7 @@ void main() {
       expect(find.textContaining('인터넷 연결을 확인'), findsOneWidget);
 
       repo.hang = false;
+      await closeMessage(tester);
       await tap(tester, find.text('기기 등록하기'));
       expect(locationOf(router), Routes.registerWifi);
     });
@@ -419,7 +421,10 @@ void main() {
       repo.lastSeenAt = DateTime.now();
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
-      expect(find.text('하계동 E 준비를 마쳤어요'), findsOneWidget);
+      expect(find.text('하계동 E 등록을 마쳤어요'), findsOneWidget);
+      // 휴대폰 알림이 꺼져 있으면 꺼졌다고 보인다 (개발용 알림 상태는 꺼짐)
+      expect(find.text('알림 받기'), findsOneWidget);
+      expect(find.text('꺼짐'), findsOneWidget);
     });
 
     testWidgets('이미 가구가 있으면 로그인 뒤 등록을 건너뛴다', (tester) async {

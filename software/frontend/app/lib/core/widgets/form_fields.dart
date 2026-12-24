@@ -19,6 +19,8 @@ class AppTextField extends StatelessWidget {
     this.onChanged,
     this.obscureText = false,
     this.literal = false,
+    this.suffix,
+    this.error = false,
   });
 
   final TextEditingController? controller;
@@ -36,6 +38,12 @@ class AppTextField extends StatelessWidget {
 
   /// 자동 고침·추천 없이 넣은 그대로 받는다 (와이파이 이름·비밀번호, 등록 코드)
   final bool literal;
+
+  /// 입력칸 오른쪽 끝 (예: 비밀번호 보기 버튼)
+  final Widget? suffix;
+
+  /// 틀린 값이면 빨간 테두리 (A6-2 비밀번호 틀림)
+  final bool error;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -83,11 +91,39 @@ class AppTextField extends StatelessWidget {
                   ),
                 ),
           prefixIconConstraints: const BoxConstraints(),
-          enabledBorder: _border(AppColors.input, 1),
-          focusedBorder: _border(AppColors.ring, 2),
+          suffixIcon: suffix,
+          enabledBorder: error
+              ? _border(AppColors.red700, 2)
+              : _border(AppColors.input, 1),
+          focusedBorder: _border(error ? AppColors.red700 : AppColors.ring, 2),
           border: _border(AppColors.input, 1),
         ),
       ),
+    );
+  }
+}
+
+/// 고칠 수 없는 값을 입력칸 모양으로 보인다 (회색 바탕). A6-2 고른 와이파이 이름.
+class ReadOnlyField extends StatelessWidget {
+  const ReadOnlyField(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: AppSize.input),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s12,
+        vertical: AppSpace.s10,
+      ),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: AppColors.muted,
+        border: Border.all(color: AppColors.input),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Text(text, style: AppText.body15),
     );
   }
 }

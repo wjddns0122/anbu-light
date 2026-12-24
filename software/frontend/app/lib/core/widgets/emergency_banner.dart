@@ -6,8 +6,8 @@ import '../theme/app_typography.dart';
 import 'app_actions.dart';
 import 'app_icon.dart';
 
-/// Figma "배너/119" (F7 "위급하면 119" 상시 표시).
-/// [AppPage]가 모든 화면 아래에 고정해 둔다. 누르면 119 전화를 건다.
+/// Figma "배너/119" (F7 "위급하면 119"). 누르면 119 전화를 건다.
+/// 위급할 때만 `EmergencyFooter`(layout.dart)가 화면 아래에 고정해 둔다 (알림 중인 홈·알림 상세).
 class EmergencyBanner extends StatelessWidget {
   const EmergencyBanner({super.key, this.message = '응급 구조 서비스가 아닙니다.'});
 

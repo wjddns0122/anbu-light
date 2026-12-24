@@ -55,6 +55,15 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+/// 화면 아래 안내(SnackBar)를 닫는다. 안내는 화면 맨 아래 버튼을 잠시 가리므로,
+/// 안내를 본 뒤 그 버튼을 다시 누르는 시험은 사용자가 기다린 것처럼 먼저 닫는다.
+Future<void> closeMessage(WidgetTester tester) async {
+  tester
+      .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+      .hideCurrentSnackBar();
+  await tester.pumpAndSettle();
+}
+
 /// go로 바꾼 지금 경로 (push로 쌓은 화면은 반영되지 않는다)
 String locationOf(GoRouter router) =>
     router.routerDelegate.currentConfiguration.uri.toString();

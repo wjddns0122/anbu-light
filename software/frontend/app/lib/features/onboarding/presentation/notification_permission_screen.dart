@@ -146,18 +146,19 @@ class _NotificationPermissionScreenState
                   detail: 'Android 13 이상은 직접 허용해야 해요',
                   on: s.allowed,
                   action: '허용',
+                  primary: true,
                   onPressed: _busy ? null : () => _run(allowHere),
                 ),
                 _SetupRow(
-                  title: '중요 알림 소리',
-                  detail: '"어르신 알림"이 소리로 와요',
+                  title: '중요 알림 채널',
+                  detail: '소리·진동, 잠금 화면에 바로 표시',
                   on: s.channelOn,
                   action: '설정 열기',
                   onPressed: () => openNotificationSettings(context),
                 ),
                 _SetupRow(
                   title: '배터리 최적화 예외',
-                  detail: '빼 두면 알림이 늦지 않게 와요',
+                  detail: '앱이 꺼져 있어도 알림을 받아요',
                   on: s.batteryExempt,
                   action: '설정 열기',
                   onPressed: () => openBatterySettings(context),
@@ -219,6 +220,7 @@ class _SetupRow extends StatelessWidget {
     required this.on,
     required this.action,
     required this.onPressed,
+    this.primary = false,
   });
 
   final String title;
@@ -228,6 +230,9 @@ class _SetupRow extends StatelessWidget {
   /// 꺼져 있을 때 버튼 글
   final String action;
   final VoidCallback? onPressed;
+
+  /// 먼저 할 일이면 검은 버튼 (A3 "허용")
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -260,7 +265,9 @@ class _SetupRow extends StatelessWidget {
           else
             AppButton(
               label: action,
-              variant: AppButtonVariant.outline,
+              variant: primary
+                  ? AppButtonVariant.primary
+                  : AppButtonVariant.outline,
               size: AppButtonSize.xxs,
               expand: false,
               onPressed: onPressed,

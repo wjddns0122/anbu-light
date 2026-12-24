@@ -536,5 +536,6 @@ AlertHome _alert(HouseholdRow h, AlertRow? a, DateTime now, bool testMode) {
     time: a == null ? '' : when(a.shownAt, now),
     description: '$description$reading$movedAfter$answered',
     progressText: parts.isEmpty ? '알림 탭에서 확인해 주세요' : parts.join(' · '),
+    acknowledged: a != null && a.state != 'open',
   );
 }
