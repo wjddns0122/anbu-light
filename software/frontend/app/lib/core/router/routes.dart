@@ -18,6 +18,7 @@ abstract final class Routes {
   static String alertClosed(String id) => '/alerts/closed/$id';
   static const activity = '/activity';
   static const settings = '/settings';
+  static const settingsProfile = '/settings/profile';
   static const voice = '/settings/voice';
   static const voiceRecord = '/settings/voice/record';
   static const settingsWifi = '/settings/wifi';

@@ -47,14 +47,21 @@ class TimelineEntry {
 sealed class AlertDetail {
   const AlertDetail({
     required this.id,
+    required this.householdId,
+    required this.alias,
     required this.title,
     required this.time,
     required this.description,
     this.state = AlertState.open,
     this.staffed = true,
+    this.visit,
   });
 
   final String id;
+  final String householdId;
+
+  /// 가구 별칭
+  final String alias;
   final String title;
   final String time;
   final String description;
@@ -66,12 +73,17 @@ sealed class AlertDetail {
   /// 없으면 방문을 요청해도 볼 사람이 없다.
   final bool staffed;
 
+  /// 담당자가 넣은 방문 결과. 없으면 null.
+  final VisitResult? visit;
+
   AlertDetail withState(AlertState state);
 }
 
 class NoResponseAlert extends AlertDetail {
   const NoResponseAlert({
     required super.id,
+    required super.householdId,
+    required super.alias,
     required super.title,
     required super.time,
     required super.description,
@@ -85,11 +97,14 @@ class NoResponseAlert extends AlertDetail {
     required this.quietNote,
     super.state,
     super.staffed,
+    super.visit,
   });
 
   @override
   NoResponseAlert withState(AlertState state) => NoResponseAlert(
     id: id,
+    householdId: householdId,
+    alias: alias,
     title: title,
     time: time,
     description: description,
@@ -103,6 +118,7 @@ class NoResponseAlert extends AlertDetail {
     quietNote: quietNote,
     state: state,
     staffed: staffed,
+    visit: visit,
   );
 
   final String deadlineTitle;
@@ -132,6 +148,8 @@ class EnvNow {
 class EmergencyAlert extends AlertDetail {
   const EmergencyAlert({
     required super.id,
+    required super.householdId,
+    required super.alias,
     required super.title,
     required super.time,
     required super.description,
@@ -143,11 +161,14 @@ class EmergencyAlert extends AlertDetail {
     required this.env,
     super.state,
     super.staffed,
+    super.visit,
   });
 
   @override
   EmergencyAlert withState(AlertState state) => EmergencyAlert(
     id: id,
+    householdId: householdId,
+    alias: alias,
     title: title,
     time: time,
     description: description,
@@ -159,6 +180,7 @@ class EmergencyAlert extends AlertDetail {
     env: env,
     state: state,
     staffed: staffed,
+    visit: visit,
   );
 
   final String elapsedLabel;
@@ -176,6 +198,8 @@ class InfoAlert extends AlertDetail {
   const InfoAlert({
     required this.kind,
     required super.id,
+    required super.householdId,
+    required super.alias,
     required super.title,
     required super.time,
     required super.description,
@@ -184,12 +208,15 @@ class InfoAlert extends AlertDetail {
     this.env,
     super.state,
     super.staffed,
+    super.visit,
   });
 
   @override
   InfoAlert withState(AlertState state) => InfoAlert(
     kind: kind,
     id: id,
+    householdId: householdId,
+    alias: alias,
     title: title,
     time: time,
     description: description,
@@ -198,6 +225,7 @@ class InfoAlert extends AlertDetail {
     env: env,
     state: state,
     staffed: staffed,
+    visit: visit,
   );
 
   final InfoKind kind;
@@ -214,6 +242,7 @@ class InfoAlert extends AlertDetail {
 class OngoingAlert {
   const OngoingAlert({
     required this.id,
+    required this.householdId,
     required this.alias,
     required this.time,
     required this.statusText,
@@ -221,6 +250,7 @@ class OngoingAlert {
   });
 
   final String id;
+  final String householdId;
   final String alias;
   final String time;
   final String statusText;
@@ -275,6 +305,7 @@ class ClosedAlert {
     required this.stats,
     required this.date,
     required this.log,
+    this.visit,
   });
 
   final String id;
@@ -282,6 +313,28 @@ class ClosedAlert {
   final List<ClosedStat> stats;
   final String date;
   final List<TimelineEntry> log;
+  final VisitResult? visit;
+}
+
+/// 기관 담당자가 대시보드에서 넣은 방문 결과 (`visit_results`, I3 5절)
+class VisitResult {
+  const VisitResult({
+    required this.visitedAt,
+    required this.metWith,
+    required this.reason,
+    required this.by,
+    this.memo,
+  });
+
+  final String visitedAt;
+
+  /// 누구를 만났는지
+  final String metWith;
+  final String reason;
+
+  /// 넣은 사람
+  final String by;
+  final String? memo;
 }
 
 /// B4 잠금 화면 푸시 문구 예시 (개발용 미리 보기)

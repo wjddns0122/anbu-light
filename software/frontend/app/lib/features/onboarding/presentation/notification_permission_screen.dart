@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/platform/system_settings.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -18,7 +19,6 @@ import '../../../core/widgets/layout.dart';
 import '../../../core/server_read.dart';
 import '../../device_registration/presentation/registration_providers.dart';
 import '../../push/presentation/push_providers.dart';
-import '../domain/notification_setup_models.dart';
 import 'onboarding_providers.dart';
 
 /// A3 알림 권한 (F5). "알림 허용하고 계속"이 Android 13 이상의 알림 권한을 묻는다.
@@ -44,7 +44,7 @@ class _NotificationPermissionScreenState
 
   @override
   Widget build(BuildContext context) {
-    final items = ref.watch(notificationSetupProvider);
+    final status = ref.watch(notificationStatusProvider);
     // 이미 가구가 있는 보호자(다시 로그인)는 기기 등록을 건너뛴다.
     Future<void> next() async {
       bool registered;
@@ -65,21 +65,48 @@ class _NotificationPermissionScreenState
       }
     }
 
-    Future<void> allowAndNext() async {
+    Future<bool> allow() async {
       try {
-        await ref.read(pushMessagingProvider).requestPermission();
+        return await ref.read(pushMessagingProvider).requestPermission();
       } catch (_) {
-        // 권한을 묻지 못해도 등록은 계속한다
+        return false; // 권한을 묻지 못해도 등록은 계속한다
       }
+    }
+
+    Future<void> allowAndNext() async {
+      await allow();
       if (context.mounted) await next();
+    }
+
+    // 두 번 거절하면 Android가 다시 묻지 않으므로 휴대폰 설정을 연다
+    Future<void> allowHere() async {
+      final allowed = await allow();
+      ref.invalidate(notificationStatusProvider);
+      if (!allowed && context.mounted) await openNotificationSettings(context);
+    }
+
+    Future<void> sendTest() async {
+      bool shown;
+      try {
+        shown = await ref.read(pushMessagingProvider).showTest();
+      } catch (_) {
+        shown = false;
+      }
+      if (!context.mounted) return;
+      showAppMessage(
+        context,
+        shown
+            ? '시험 알림을 띄웠어요. 소리가 나는지 확인해 주세요.'
+            : '시험 알림을 띄우지 못했어요. 먼저 알림을 허용해 주세요.',
+      );
     }
 
     return AppPage(
       bannerSide: AppSpace.s20,
       header: const BackTitleBar(title: '알림 받기'),
       body: AsyncBody(
-        value: items,
-        builder: (list) => ScrollBody(
+        value: status,
+        builder: (s) => ScrollBody(
           padding: const EdgeInsets.fromLTRB(
             AppSpace.s20,
             AppSpace.s8,
@@ -113,11 +140,33 @@ class _NotificationPermissionScreenState
               ],
             ),
             DividedCard(
-              children: [for (final item in list) _SetupRow(item: item)],
+              children: [
+                _SetupRow(
+                  title: '알림 허용',
+                  detail: 'Android 13 이상은 직접 허용해야 해요',
+                  on: s.allowed,
+                  action: '허용',
+                  onPressed: _busy ? null : () => _run(allowHere),
+                ),
+                _SetupRow(
+                  title: '중요 알림 소리',
+                  detail: '"어르신 알림"이 소리로 와요',
+                  on: s.channelOn,
+                  action: '설정 열기',
+                  onPressed: () => openNotificationSettings(context),
+                ),
+                _SetupRow(
+                  title: '배터리 최적화 예외',
+                  detail: '빼 두면 알림이 늦지 않게 와요',
+                  on: s.batteryExempt,
+                  action: '설정 열기',
+                  onPressed: () => openBatterySettings(context),
+                ),
+              ],
             ),
             AppCard(
               padding: const EdgeInsets.all(AppSpace.s14),
-              onTap: () => notReady(context),
+              onTap: _busy ? null : () => _run(sendTest),
               child: Row(
                 spacing: AppSpace.s12,
                 children: [
@@ -164,13 +213,24 @@ class _NotificationPermissionScreenState
 }
 
 class _SetupRow extends StatelessWidget {
-  const _SetupRow({required this.item});
+  const _SetupRow({
+    required this.title,
+    required this.detail,
+    required this.on,
+    required this.action,
+    required this.onPressed,
+  });
 
-  final NotificationSetupItem item;
+  final String title;
+  final String detail;
+  final bool on;
+
+  /// 꺼져 있을 때 버튼 글
+  final String action;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = item.state == SetupItemState.enabled;
     return Padding(
       padding: const EdgeInsets.all(AppSpace.s14),
       child: Row(
@@ -178,11 +238,11 @@ class _SetupRow extends StatelessWidget {
         children: [
           IconCircle(
             size: AppSize.circle32,
-            color: enabled ? AppColors.green50 : AppColors.amber50,
+            color: on ? AppColors.green50 : AppColors.amber50,
             child: AppIcon(
-              enabled ? AppIcons.check : AppIcons.triangleAlert,
+              on ? AppIcons.check : AppIcons.triangleAlert,
               size: AppIconSize.md,
-              color: enabled ? AppColors.green700 : AppColors.amber800,
+              color: on ? AppColors.green700 : AppColors.amber800,
             ),
           ),
           Expanded(
@@ -190,30 +250,21 @@ class _SetupRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpace.s2,
               children: [
-                Text(item.title, style: AppText.body15.semibold),
-                Text(item.detail, style: AppText.caption12.muted),
+                Text(title, style: AppText.body15.semibold),
+                Text(detail, style: AppText.caption12.muted),
               ],
             ),
           ),
-          switch (item.state) {
-            SetupItemState.enabled => const PillBadge(
-              label: '켜짐',
-              tone: BadgeTone.green,
-            ),
-            SetupItemState.needsAction => AppButton(
-              label: '허용',
-              size: AppButtonSize.xxs,
-              expand: false,
-              onPressed: () => notReady(context),
-            ),
-            SetupItemState.needsSettings => AppButton(
-              label: '설정 열기',
+          if (on)
+            const PillBadge(label: '켜짐', tone: BadgeTone.green)
+          else
+            AppButton(
+              label: action,
               variant: AppButtonVariant.outline,
               size: AppButtonSize.xxs,
               expand: false,
-              onPressed: () => notReady(context),
+              onPressed: onPressed,
             ),
-          },
         ],
       ),
     );

@@ -1,8 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 서버(Supabase) 연결. 디버그 빌드에만 있던 것을 배포 빌드에도 둔다. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- allowBackup: 어르신 전화번호와 로그인 정보가 클라우드 백업으로 나가지 않게 한다. -->
     <application
         android:label="안부등"
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

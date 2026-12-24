@@ -10,10 +10,12 @@ import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/layout.dart';
+import '../../../calls/presentation/call_elder.dart';
 import '../../domain/alert_models.dart';
 import 'alert_actions.dart';
 import '../../../../core/widgets/alert_notice_card.dart';
 import 'timeline.dart';
+import 'visit_result_card.dart';
 
 /// B6 알림 상세 · 비상 버튼. 119 전화가 첫 버튼, 기기에서 취소 불가.
 class EmergencyDetailView extends StatelessWidget {
@@ -38,6 +40,7 @@ class EmergencyDetailView extends StatelessWidget {
           description: alert.description,
           strong: true,
         ),
+        if (alert.visit case final v?) VisitResultCard(visit: v),
         AppButton(
           label: '119에 전화하기',
           icon: AppIcons.phone,
@@ -54,7 +57,11 @@ class EmergencyDetailView extends StatelessWidget {
                 icon: AppIcons.phone,
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.md,
-                onPressed: () => notReady(context),
+                onPressed: () => callElder(
+                  context,
+                  householdId: alert.householdId,
+                  alias: alert.alias,
+                ),
               ),
             ),
             Expanded(

@@ -1,35 +1,11 @@
-import '../../../core/domain/household_status.dart';
+/// 로그인한 보호자 자신의 정보 (설정 C5)
+class MyProfile {
+  const MyProfile({required this.name, required this.maskedEmail, this.phone});
 
-class SettingsData {
-  const SettingsData({
-    required this.guardianName,
-    required this.maskedEmail,
-    required this.householdAlias,
-    required this.householdStatus,
-    required this.familyCount,
-    required this.notificationsOn,
-    required this.nightSoundOn,
-  });
-
-  final String guardianName;
+  /// 가족과 기관에 보이는 이름. 아직 없으면 빈 문자열.
+  final String name;
   final String maskedEmail;
-  final String householdAlias;
-  final HouseholdStatus householdStatus;
-  final String familyCount;
-  final bool notificationsOn;
-  final bool nightSoundOn;
 
-  /// 아바타 글자 (이름 첫 글자)
-  String get initial => guardianName.isEmpty ? '' : guardianName.substring(0, 1);
-
-  SettingsData copyWith({bool? notificationsOn, bool? nightSoundOn}) =>
-      SettingsData(
-        guardianName: guardianName,
-        maskedEmail: maskedEmail,
-        householdAlias: householdAlias,
-        householdStatus: householdStatus,
-        familyCount: familyCount,
-        notificationsOn: notificationsOn ?? this.notificationsOn,
-        nightSoundOn: nightSoundOn ?? this.nightSoundOn,
-      );
+  /// 보호자 연락처(숫자만). 본인과 배정된 기관 담당자만 읽는다 (I3 10절 1번).
+  final String? phone;
 }

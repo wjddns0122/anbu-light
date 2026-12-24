@@ -60,13 +60,30 @@ class SupabaseAlertRepository implements AlertRepository {
     return row?['staff_count'] != 0;
   }
 
-  Future<AlertRow> _alert(String alertId) async => AlertRow.fromJson(
-    await _client
-        .from('alerts')
-        .select(_alertColumns)
-        .eq('id', alertId)
-        .single(),
-  );
+  Future<AlertRow> _alert(String alertId) async {
+    final alert = AlertRow.fromJson(
+      await _client
+          .from('alerts')
+          .select(_alertColumns)
+          .eq('id', alertId)
+          .single(),
+    );
+    // 담당자가 방문 결과를 넣은 알림만 더 읽는다
+    if (alert.last('visit_result') == null) return alert;
+    try {
+      final visit = await _client
+          .from('visit_results')
+          .select(
+            'visited_at, met_with, reason, memo, member:members(display_name)',
+          )
+          .eq('alert_id', alertId)
+          .maybeSingle();
+      return visit == null ? alert : alert.withVisit(VisitRow.fromJson(visit));
+    } on PostgrestException {
+      // 결과를 읽지 못해도 알림은 보인다 (처리 기록에 "방문 결과 입력"이 남는다)
+      return alert;
+    }
+  }
 
   @override
   Future<AlertDetail> fetchDetail(String alertId) async {
@@ -140,7 +157,11 @@ class SupabaseAlertRepository implements AlertRepository {
   @override
   Future<ClosedAlert> fetchClosed(String alertId) async {
     final alert = await _alert(alertId);
-    return presentClosed(alert, staffed: await _staffed(alert.householdId));
+    return presentClosed(
+      alert,
+      staffed: await _staffed(alert.householdId),
+      now: _now(),
+    );
   }
 
   /// 개발용 화면 목록의 B4 미리 보기. 서버 데이터가 아니다.

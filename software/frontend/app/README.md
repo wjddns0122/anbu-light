@@ -2,7 +2,7 @@
 
 담당: 김용현. 디자인 기준: Figma "R2 shadcn 차트 · 전체 화면" 페이지의 A1~A8, B1~B8, C1~C5.
 
-로그인(F2)은 Supabase Auth 이메일 6자리 코드로, 알림(F4: 목록·상세·확인·방문 요청·닫기·처리 완료)은 I3의 `alerts`·`alert_actions`·`device_status`·`hourly_activity`와 함수로 연결했다 (`features/alerts/data/supabase_alert_repository.dart`, 서버 값 → 화면 글자는 `alert_presenter.dart`). 홈(F3)은 `household_status`·`hourly_activity`·`device_status`로 연결했다 (`features/home/data/supabase_home_repository.dart`, `home_presenter.dart`). 가구를 고르지 않았으면 가장 급한 가구(`status_rank` 순서)를 보이고, 연결된 가구가 없으면 "연결된 가구가 없어요"를 보인다. 로그인해 있는 동안 홈·알림은 1분마다, 앱으로 돌아올 때, 푸시를 눌러 열 때, 알림을 처리한 뒤 서버에서 다시 읽는다. 켜져 있는 동안 푸시가 와도 바로 다시 읽는다. 다시 읽기가 실패하면 받아 둔 화면을 두고 옛 값일 수 있다고 알린다. 판정값(무동작 8시간, 3번 여쭤봄, 15℃·33℃)은 I3 7절대로 앱 상수다. 나머지 데이터(활동 F8, 설정 등)는 아직 기능마다 `data/mock_*_repository.dart`가 준다 (I3 확정 뒤 바꾼다, `software/backend/docs/I3_조회_제안.md`). 기기 등록(F10)은 `register_device`로 연결했다 (`features/device_registration/data/supabase_registration_repository.dart`). 카메라(`mobile_scanner`)로 QR을 읽거나 번호와 등록 코드를 직접 넣는다. 카메라가 없는 곳(시험, Chrome)은 카메라 칸을 누르면 개발용 QR을 읽은 것으로 친다. 이미 가구가 있으면 로그인 뒤 등록을 건너뛴다. 등록 코드는 화면·경로·로그에 남기지 않는다. 푸시(F5)는 FCM으로 받는다. 가족 음성(F9)은 폰에서 16 kHz 모노 WAV로 녹음해(`record`) Storage 버킷 `voice`에 올리고 `add_voice_message`로 남긴다 (`features/voice/data/supabase_voice_repository.dart`). 폰이 16 kHz를 주지 않으면 44.1 kHz로 녹음해 앱에서 바꾼다. 녹음한 소리는 저장하기 전까지 메모리에만 있고 파일로 남기지 않는다. 카메라처럼 마이크·스피커도 시험과 Chrome에서는 가짜를 쓴다.
+로그인(F2)은 Supabase Auth 이메일 6자리 코드로, 알림(F4: 목록·상세·확인·방문 요청·닫기·처리 완료)은 I3의 `alerts`·`alert_actions`·`device_status`·`hourly_activity`와 함수로 연결했다 (`features/alerts/data/supabase_alert_repository.dart`, 서버 값 → 화면 글자는 `alert_presenter.dart`). 홈(F3)은 `household_status`·`hourly_activity`·`device_status`로 연결했다 (`features/home/data/supabase_home_repository.dart`, `home_presenter.dart`). 가구를 고르지 않았으면 가장 급한 가구(`status_rank` 순서)를 보이고, 연결된 가구가 없으면 "연결된 가구가 없어요"를 보인다. 로그인해 있는 동안 홈·알림은 1분마다, 앱으로 돌아올 때, 푸시를 눌러 열 때, 알림을 처리한 뒤 서버에서 다시 읽는다. 켜져 있는 동안 푸시가 와도 바로 다시 읽는다. 다시 읽기가 실패하면 받아 둔 화면을 두고 옛 값일 수 있다고 알린다. 판정값(무동작 8시간, 3번 여쭤봄, 15℃·33℃)은 I3 7절대로 앱 상수다. 나머지 데이터(활동 F8)는 아직 기능마다 `data/mock_*_repository.dart`가 준다 (I3 확정 뒤 바꾼다, `software/backend/docs/I3_조회_제안.md`). 기기 등록(F10)은 `register_device`로 연결했다 (`features/device_registration/data/supabase_registration_repository.dart`). 카메라(`mobile_scanner`)로 QR을 읽거나 번호와 등록 코드를 직접 넣는다. 카메라가 없는 곳(시험, Chrome)은 카메라 칸을 누르면 개발용 QR을 읽은 것으로 친다. 이미 가구가 있으면 로그인 뒤 등록을 건너뛴다. 등록 코드는 화면·경로·로그에 남기지 않는다. 푸시(F5)는 FCM으로 받는다. 가족 음성(F9)은 폰에서 16 kHz 모노 WAV로 녹음해(`record`) Storage 버킷 `voice`에 올리고 `add_voice_message`로 남긴다 (`features/voice/data/supabase_voice_repository.dart`). 폰이 16 kHz를 주지 않으면 44.1 kHz로 녹음해 앱에서 바꾼다. 녹음한 소리는 저장하기 전까지 메모리에만 있고 파일로 남기지 않는다. 카메라처럼 마이크·스피커도 시험과 Chrome에서는 가짜를 쓴다.
 아직 연결하지 않은 버튼은 누르면 "아직 준비 중인 기능이에요"가 뜬다 (`notReady(` 로 찾는다). 119 전화는 실제 전화 앱을 연다.
 나중에 Supabase(I3)로 바꿀 때는 `domain/*_repository.dart` 인터페이스의 새 구현을 만들고 `presentation/*_providers.dart`의 Provider만 바꾸면 된다.
 
@@ -61,10 +61,11 @@ lib/
   core/platform/  휴대폰 설정 화면 열기 (`MainActivity.kt`)
   core/router/    go_router 경로, 하단 탭 틀
   features/<기능>/{domain, data, presentation}
+    calls(어르신께 전화)
     auth(F2) onboarding(F5) device_registration(F10) home(F3)
     push(F5) alerts(F4) activity(F8) voice(F9) settings dev
 assets/icons/     Figma icon/* (lucide) SVG
-test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서버 연결(F3), 기기 등록(F10), 가족 음성(F9), 화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
+test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서버 연결(F3), 기기 등록(F10), 가족 음성(F9), 전화·설정·방문 결과, 화면 이동, 알림 처리(F4), 119 상시 표시(F7), 글자 2배, 상태 용어
 ```
 
 색·글자 크기·간격은 `core/theme`의 값만 쓴다.
@@ -88,6 +89,10 @@ test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서�
 | A6 와이파이 | 주변 와이파이 목록, 단계 진행 표시 | 순서 안내와 휴대폰 와이파이 설정 열기 | `hardware/README.md` "Wi-Fi 설정" (집 와이파이는 기기의 설정 페이지에서 고름) |
 | A7 녹음 | 녹음 중 화면만 | 녹음 → 들어 보기 → 저장 | 저장하기 전에 확인 |
 | C4 가족 음성 | "기기에 저장됨", 버전 메모 | 둘 다 뺌 | I3 8절 (기기가 받았는지 서버가 모름, 메모 없음) |
+| C5 알림 | "알림 받기"·"밤에도 소리로 받기" 스위치 | 폰의 알림 상태(켜짐·꺼짐)를 보이고 휴대폰 설정을 엶. 밤 소리는 뺌 | `B6_푸시.md` (서버에 알림 끄기·밤 소리 설정이 없음) |
+| C5 내 정보 | 없음 | 이름·연락처를 고치는 화면을 더함 | I3 6절 `update_my_profile`·`update_my_phone` |
+| 전화 걸기 | 바로 전화 | 처음 한 번 어르신 번호를 받아 이 폰에만 저장 | I3 10절 1번 (어르신 번호는 서버에 두지 않음) |
+| 방문 결과 | 없음 | B5·B6·B8에 카드로 보임 | I3 5절 `visit_results` |
 | A8 등록 완료 | 음성·알림까지 모두 완료 | 기기의 첫 소식이 와야 "준비를 마쳤어요" | 받지 않은 것을 받았다고 하지 않음 |
 
 시스템 글자 크기를 2배로 키워도 넘치지 않는지 `test/large_text_test.dart`가 확인한다.

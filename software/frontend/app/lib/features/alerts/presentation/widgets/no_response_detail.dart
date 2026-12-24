@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
@@ -11,9 +10,11 @@ import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/layout.dart';
+import '../../../calls/presentation/call_elder.dart';
 import '../../domain/alert_models.dart';
 import 'alert_actions.dart';
 import '../../../../core/widgets/alert_notice_card.dart';
+import 'visit_result_card.dart';
 
 /// B5 알림 상세 · 대답 없음 (R2 ② 원본)
 class NoResponseDetailView extends StatelessWidget {
@@ -37,6 +38,7 @@ class NoResponseDetailView extends StatelessWidget {
           time: alert.time,
           description: alert.description,
         ),
+        if (alert.visit case final v?) VisitResultCard(visit: v),
         AppCard(
           child: Row(
             spacing: AppSpace.s16,
@@ -129,7 +131,11 @@ class NoResponseDetailView extends StatelessWidget {
                 icon: AppIcons.phone,
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.sm,
-                onPressed: () => notReady(context),
+                onPressed: () => callElder(
+                  context,
+                  householdId: alert.householdId,
+                  alias: alert.alias,
+                ),
               ),
             ),
           ],

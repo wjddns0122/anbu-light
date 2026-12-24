@@ -62,21 +62,3 @@ class SettingsRow extends StatelessWidget {
     );
   }
 }
-
-/// Figma 스위치 (44x24, 켜짐 primary)
-class SettingsSwitch extends StatelessWidget {
-  const SettingsSwitch({super.key, required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: AppSpace.s24,
-      child: FittedBox(
-        child: Switch(value: value, onChanged: onChanged),
-      ),
-    );
-  }
-}

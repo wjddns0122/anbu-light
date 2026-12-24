@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
@@ -13,6 +12,7 @@ import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
+import '../../../calls/presentation/call_elder.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
 
@@ -80,7 +80,11 @@ class NormalHomeView extends StatelessWidget {
           label: '전화 걸기',
           icon: AppIcons.phone,
           size: AppButtonSize.sm,
-          onPressed: () => notReady(context),
+          onPressed: () => callElder(
+            context,
+            householdId: state.householdId,
+            alias: state.alias,
+          ),
         ),
       ],
     );

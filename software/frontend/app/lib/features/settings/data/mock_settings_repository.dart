@@ -1,24 +1,20 @@
-import '../../../core/domain/household_status.dart';
 import '../domain/settings_models.dart';
 import '../domain/settings_repository.dart';
 
 class MockSettingsRepository implements SettingsRepository {
-  const MockSettingsRepository();
+  String _name = '보호자5';
+  String? _phone;
 
   @override
-  Future<SettingsData> fetchSettings() async => const SettingsData(
-        guardianName: '보호자5',
-        maskedEmail: 'b•••@example.com',
-        householdAlias: '하계동 E',
-        householdStatus: HouseholdStatus.normal,
-        familyCount: '2명',
-        notificationsOn: true,
-        nightSoundOn: true,
-      );
+  Future<MyProfile> fetchProfile() async =>
+      MyProfile(name: _name, maskedEmail: 'b•••@example.com', phone: _phone);
 
   @override
-  Future<void> setNotifications({required bool on}) async {}
+  Future<int> countGuardians(String householdId) async => 2;
 
   @override
-  Future<void> setNightSound({required bool on}) async {}
+  Future<void> updateName(String name) async => _name = name;
+
+  @override
+  Future<void> updatePhone(String? phone) async => _phone = phone;
 }

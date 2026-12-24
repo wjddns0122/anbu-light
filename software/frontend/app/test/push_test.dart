@@ -31,6 +31,14 @@ class FakePushMessaging implements PushMessaging {
   final refreshes = StreamController<String>.broadcast();
   final opened = StreamController<String>.broadcast();
 
+  int tests = 0;
+
+  @override
+  Future<bool> showTest() async {
+    tests++;
+    return true;
+  }
+
   @override
   Future<bool> requestPermission() async {
     permissionAsked++;

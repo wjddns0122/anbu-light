@@ -20,6 +20,9 @@ class NoopPushMessaging implements PushMessaging {
   Stream<void> get received => const Stream.empty();
 
   @override
+  Future<bool> showTest() async => false;
+
+  @override
   Future<String?> takeInitialAlertId() async => null;
 }
 
