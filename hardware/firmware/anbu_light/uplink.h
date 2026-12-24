@@ -24,14 +24,29 @@ struct Record {
   RecordType type;
 };
 
-const int QUEUE_SIZE = 2000;  // 넘치면 가장 오래된 것부터 버린다
+// 대기열은 둘이다. 넘치면 움직임·버튼·온습도부터 버리고 사건 기록은 지킨다 (I2 8절 7번).
+// 각 대기열 안에서는 가장 오래된 것부터 버린다. 묶음은 두 대기열을 seq 순서로 섞어 만든다.
+const int SENSOR_QUEUE_SIZE = 1800;
+const int EVENT_QUEUE_SIZE = 200;
 const int BATCH_SIZE = 60;
 const uint32_t SEND_PERIOD_MS = 10000;
+// 응답 코드별 다시 보내기 (I2 8절 8번, docs/기기_통신/01_요청.md 5.1절)
+const uint32_t RETRY_MAX_MS = 60000;       // 500·시간 초과: 10 → 20 → 40 → 60초
+const uint32_t AUTH_RETRY_MS = 5UL * 60 * 1000;  // 401·403·404: 5분마다
 
-static Record queueData[QUEUE_SIZE];
-static uint32_t firstSeq = 1;  // 아직 못 보낸 가장 오래된 번호
+struct RecordQueue {
+  Record *data;
+  uint32_t size;
+  uint32_t first;  // 아직 못 보낸 가장 오래된 칸 (늘기만 한다)
+  uint32_t next;
+};
+static Record sensorData[SENSOR_QUEUE_SIZE];
+static Record eventData[EVENT_QUEUE_SIZE];
+static RecordQueue sensorQueue = {sensorData, SENSOR_QUEUE_SIZE, 0, 0};
+static RecordQueue eventQueue = {eventData, EVENT_QUEUE_SIZE, 0, 0};
 static uint32_t nextSeq = 1;
 static uint32_t droppedCount = 0;
+static volatile bool authFault = false;  // 401·403·404가 이어지는 중 (토큰·기기 등록 문제)
 static uint32_t bootId = 0;
 static bool uplinkTestMode = true;
 static SemaphoreHandle_t queueLock = nullptr;
@@ -51,16 +66,23 @@ static QueueHandle_t noteQueue = nullptr;
 uint32_t uplinkPush(RecordType type, int value = 0, const char *name = nullptr, float temp = 0, float hum = 0) {
   if (!queueLock) return 0;
   xSemaphoreTake(queueLock, portMAX_DELAY);
-  uint32_t seq = nextSeq;
-  queueData[nextSeq % QUEUE_SIZE] = {nextSeq, millis(), name, temp, hum, (int16_t)value, type};
-  nextSeq++;
-  if (nextSeq - firstSeq > QUEUE_SIZE) {
-    firstSeq++;
+  uint32_t seq = nextSeq++;
+  RecordQueue &q = type == REC_EVENT ? eventQueue : sensorQueue;
+  q.data[q.next % q.size] = {seq, millis(), name, temp, hum, (int16_t)value, type};
+  q.next++;
+  if (q.next - q.first > q.size) {
+    q.first++;
     droppedCount++;
   }
   xSemaphoreGive(queueLock);
   return seq;
 }
+
+static uint32_t pendingCount() {  // queueLock 안에서 부르거나, 대략 값이면 그냥 읽는다
+  return (sensorQueue.next - sensorQueue.first) + (eventQueue.next - eventQueue.first);
+}
+
+bool uplinkFault() { return authFault; }
 
 void uplinkSendSoon() { sendSoon = true; }
 
@@ -193,14 +215,40 @@ static bool readVoice(const String &body, uint32_t &version, bool &hasUrl, Strin
   return false;  // 닫는 따옴표가 없다
 }
 
-static bool sendBatch() {
+// 보낸 묶음을 대기열에서 지운다. 보내는 사이 넘쳐서 first가 이미 지나갔으면 그대로 둔다.
+static void ackBatch(uint32_t sensorUpTo, uint32_t eventUpTo, int droppedNow) {
+  xSemaphoreTake(queueLock, portMAX_DELAY);
+  if ((int32_t)(sensorUpTo - sensorQueue.first) > 0) sensorQueue.first = sensorUpTo;
+  if ((int32_t)(eventUpTo - eventQueue.first) > 0) eventQueue.first = eventUpTo;
+  droppedCount += droppedNow;
+  xSemaphoreGive(queueLock);
+}
+
+// 한 묶음을 보내고 HTTP 응답 코드를 돌려준다 (연결 실패는 음수). 보낼 것이 없으면 0.
+// 200이면 묶음을 지우고, 400·413 같은 다시 보내도 같은 결과인 코드면 버린다 (I2 8절 8번).
+// 두 대기열에서 seq가 작은 것부터 최대 BATCH_SIZE개를 꺼내 담는다 (지우지는 않는다). queueLock 안에서 부른다.
+static int takeBatch(Record *batch, uint32_t &si, uint32_t &ei) {
+  int count = 0;
+  si = sensorQueue.first;
+  ei = eventQueue.first;
+  while (count < BATCH_SIZE && (si != sensorQueue.next || ei != eventQueue.next)) {
+    bool takeEvent;
+    if (si == sensorQueue.next) takeEvent = true;
+    else if (ei == eventQueue.next) takeEvent = false;
+    else takeEvent = eventData[ei % EVENT_QUEUE_SIZE].seq < sensorData[si % SENSOR_QUEUE_SIZE].seq;
+    batch[count++] = takeEvent ? eventData[ei++ % EVENT_QUEUE_SIZE] : sensorData[si++ % SENSOR_QUEUE_SIZE];
+  }
+  return count;
+}
+
+static int sendBatch() {
   static Record batch[BATCH_SIZE];
   xSemaphoreTake(queueLock, portMAX_DELAY);
-  int count = 0;
-  for (uint32_t s = firstSeq; s < nextSeq && count < BATCH_SIZE; s++) batch[count++] = queueData[s % QUEUE_SIZE];
+  uint32_t si, ei;
+  int count = takeBatch(batch, si, ei);
   uint32_t dropped = droppedCount;
   xSemaphoreGive(queueLock);
-  if (count == 0) return true;
+  if (count == 0) return 0;
 
   int64_t nowEpochMs = 0;
   uint32_t nowMs = millis();
@@ -213,7 +261,7 @@ static bool sendBatch() {
   json.reserve(count * 150 + 200);
   char head[200];
   snprintf(head, sizeof(head),
-           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.6.0\",\"test_mode\":%s,\"dropped\":%lu,"
+           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.7.0\",\"test_mode\":%s,\"dropped\":%lu,"
            "\"voice_version\":%lu,\"records\":[",
            DEVICE_ID, (unsigned long)bootId, uplinkTestMode ? "true" : "false", (unsigned long)dropped,
            (unsigned long)familyVersion);
@@ -233,9 +281,9 @@ static bool sendBatch() {
   if (cloud) {
     secure.setCACert(CLOUD_CA);
     secure.setHandshakeTimeout(10);
-    if (!http.begin(secure, CLOUD_URL)) return false;
+    if (!http.begin(secure, CLOUD_URL)) return -100;
   } else if (!http.begin(COLLECTOR_URL)) {
-    return false;
+    return -100;
   }
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Token", DEVICE_TOKEN);
@@ -252,24 +300,35 @@ static bool sendBatch() {
     voiceGot = readVoice(body, voiceVersion, voiceHasUrl, voiceUrl);
   }
 
-  if (code == 200) {
-    uint32_t sentUpTo = batch[count - 1].seq + 1;
-    xSemaphoreTake(queueLock, portMAX_DELAY);
-    if (sentUpTo > firstSeq) firstSeq = sentUpTo;
-    xSemaphoreGive(queueLock);
-  }
-  Serial.printf("uplink code=%d count=%d pending=%lu\n", code, count, (unsigned long)(nextSeq - firstSeq));
+  bool drop = code >= 400 && code < 500 && code != 401 && code != 403 && code != 404 && code != 408 && code != 429;
+  if (code == 200) ackBatch(si, ei, 0);
+  else if (drop) ackBatch(si, ei, count);  // 다시 보내도 같은 결과라 버리고 다음 묶음으로
+  Serial.printf("uplink code=%d count=%d pending=%lu%s\n", code, count, (unsigned long)pendingCount(),
+                drop ? " dropped" : "");
   if (voiceGot) {  // 기록 확인을 마친 뒤 내려받는다 (몇 초 걸림, 그동안 보내기는 쉰다)
     int r = familyApply(voiceVersion, voiceHasUrl, voiceUrl);
     if (r != FAMILY_NONE) pushNote(NOTE_VOICE, voiceVersion, false, (int8_t)r);
   }
-  return code == 200;
+  return code;
+}
+
+// 응답 코드 → 다음 동작 (I2 8절 8번). 목록에 없는 코드: 429·408·5xx는 500처럼, 403은 401처럼, 그 밖의 4xx는 400처럼.
+// 200이 아닌 1xx·2xx·3xx는 실패로 보고 500처럼 다시 보낸다 (성공은 정확히 200).
+enum SendNext { NEXT_OK, NEXT_RETRY, NEXT_DROPPED, NEXT_AUTH };
+static SendNext classifyCode(int code) {
+  if (code == 200) return NEXT_OK;
+  if (code == 401 || code == 403 || code == 404) return NEXT_AUTH;
+  if (code >= 400 && code < 500 && code != 408 && code != 429) return NEXT_DROPPED;
+  return NEXT_RETRY;
 }
 
 static void uplinkTask(void *) {
   uint32_t lastTry = 0;
   bool wasConnected = false;
-  bool more = false;
+  bool more = false;           // 밀린 것이 있어 이어서 보낸다
+  bool failing = false;        // 실패 뒤 기다리는 중
+  uint32_t retryAt = 0;
+  uint32_t backoff = SEND_PERIOD_MS;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(500));
     bool connected = WiFi.status() == WL_CONNECTED;
@@ -279,10 +338,43 @@ static void uplinkTask(void *) {
     }
     if (!connected) continue;
     if (CLOUD_URL[0] != '\0' && !clockReady()) continue;  // 인증서 확인에는 맞는 시각이 필요하다
-    if (!more && !sendSoon && millis() - lastTry < SEND_PERIOD_MS && nextSeq - firstSeq < BATCH_SIZE) continue;
+    uint32_t now = millis();
+    if (failing) {
+      // 실패 뒤에는 밀린 기록이 60개를 넘어도 기다린다. 알림 기록(sendSoon)은 한 번 바로 보내 본다 (토큰 문제일 때는 빼고).
+      if ((int32_t)(now - retryAt) < 0 && !(sendSoon && !authFault)) continue;
+    } else if (!more && !sendSoon && now - lastTry < SEND_PERIOD_MS && pendingCount() < BATCH_SIZE) {
+      continue;
+    }
     sendSoon = false;
-    lastTry = millis();
-    more = sendBatch() && nextSeq > firstSeq;  // 밀린 것이 있으면 이어서 보낸다
+    lastTry = now;
+    int code = sendBatch();
+    if (code == 0) {  // 보낼 것이 없음
+      more = false;
+      continue;
+    }
+    switch (classifyCode(code)) {
+      case NEXT_OK:
+      case NEXT_DROPPED:
+        failing = false;
+        authFault = false;
+        backoff = SEND_PERIOD_MS;
+        more = pendingCount() > 0;
+        break;
+      case NEXT_RETRY:
+        failing = true;
+        more = false;
+        retryAt = millis() + backoff;
+        Serial.printf("uplink retry_in_s=%lu\n", (unsigned long)(backoff / 1000));
+        backoff = backoff * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : backoff * 2;
+        break;
+      case NEXT_AUTH:
+        failing = true;
+        more = false;
+        authFault = true;
+        retryAt = millis() + AUTH_RETRY_MS;
+        Serial.println("uplink auth_fault retry_in_s=300");
+        break;
+    }
   }
 }
 
