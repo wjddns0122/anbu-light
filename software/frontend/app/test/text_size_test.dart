@@ -92,6 +92,37 @@ void main() {
     }
   });
 
+  testWidgets('설정 → 글자 크기에서 바꾸면 저장하고 설정으로 돌아온다 (C5)', (tester) async {
+    final store = MemoryTextSizeStore()..size = TextSize.large;
+    final router = await pumpApp(
+      tester,
+      _container(store, saved: TextSize.large),
+      signedIn: true,
+      location: Routes.settings,
+    );
+    // 기타 카드 맨 위 줄에 지금 크기를 보인다
+    expect(find.text('크게'), findsOneWidget);
+    await tap(tester, find.text('글자 크기'));
+    expect(find.byType(TextSizeScreen), findsOneWidget);
+    expect(find.text('미리 보기 · 크게'), findsOneWidget);
+    expect(find.text('글자 크기를 골라 주세요'), findsNothing);
+
+    await tap(tester, find.text('아주 크게'));
+    await tap(tester, find.text('이 크기로 저장'));
+    expect(locationOf(router), Routes.settings);
+    expect(find.byType(TextSizeScreen), findsNothing);
+    expect(store.size, TextSize.extraLarge);
+    expect(find.text('아주 크게'), findsOneWidget);
+    expect(_scaleAt(tester, find.text('글자 크기')), 1.3);
+
+    // 저장하지 않고 뒤로 가면 그대로 둔다
+    await tap(tester, find.text('글자 크기'));
+    await tap(tester, find.text('보통'));
+    await tap(tester, find.byTooltip('뒤로'));
+    expect(store.size, TextSize.extraLarge);
+    expect(find.text('아주 크게'), findsOneWidget);
+  });
+
   test('저장한 이름으로 찾고, 모르는 값은 고르지 않은 것으로 본다', () {
     for (final size in TextSize.values) {
       expect(TextSize.fromName(size.name), size);

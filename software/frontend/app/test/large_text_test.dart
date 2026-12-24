@@ -47,6 +47,7 @@ void _screens(double scale, TextSize size, String name) {
     Routes.voiceRecord,
     Routes.settingsWifi,
     Routes.settingsProfile,
+    Routes.settingsTextSize,
   ];
 
   for (final path in signedOut) {
