@@ -93,7 +93,7 @@ class _RegistrationDoneScreenState
                   ),
                   Text(
                     connected
-                        ? '이제 앱을 닫아도 알림은 와요.'
+                        ? '휴대폰에서 알림을 켜 두면 앱을 닫아도 알림이 와요.'
                         : '와이파이에 연결되면 1~2분 안에 와요. 오지 않으면 설정의 "기기 와이파이 다시 설정"을 눌러 주세요.',
                     style: AppText.body14.muted,
                     textAlign: TextAlign.center,

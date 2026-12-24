@@ -35,6 +35,7 @@ class _FakeRepo implements RegistrationRepository {
   bool registered = false;
   Completer<bool>? household;
   DateTime? lastSeenAt;
+  DateTime? installedAt;
   bool readFails = false;
 
   @override
@@ -59,6 +60,7 @@ class _FakeRepo implements RegistrationRepository {
       alias: '하계동 E',
       deviceId: 'anbu-009',
       lastSeenAt: lastSeenAt,
+      installedAt: installedAt,
     );
   }
 }
@@ -86,9 +88,7 @@ ProviderContainer _container(_FakeRepo repo, {String code = _qr}) =>
 Finder _field(int i) => find.byType(TextField).at(i);
 
 bool _enabled(WidgetTester tester, String label) =>
-    tester
-        .widget<AppButton>(find.widgetWithText(AppButton, label))
-        .onPressed !=
+    tester.widget<AppButton>(find.widgetWithText(AppButton, label)).onPressed !=
     null;
 
 SupabaseRegistrationRepository _server(
@@ -120,8 +120,9 @@ void main() {
       expect((c.deviceId, c.code), ('anbu-009', 'ABCDEFGHJKLMNPQR'));
       // 기기 ID는 대소문자를 가린다
       expect(
-        DeviceClaim.fromQr('anbu-light://device/Anbu_1?c=ABCDEFGHJKLMNPQR')
-            ?.deviceId,
+        DeviceClaim.fromQr(
+          'anbu-light://device/Anbu_1?c=ABCDEFGHJKLMNPQR',
+        )?.deviceId,
         'Anbu_1',
       );
     });
@@ -214,11 +215,20 @@ void main() {
         'last_seen_at': seen,
       };
       final repo = _server(
-        (r) => _json(r, [row('1', '2026-12-24T01:00:00Z'), row('2', null)]),
+        (r) => _json(
+          r,
+          r.url.path.endsWith('device_assignments')
+              ? [
+                  {'valid_from': '2026-12-24T00:59:00Z'},
+                ]
+              : [row('1', '2026-12-24T01:00:00Z'), row('2', null)],
+        ),
       );
       final two = (await repo.fetchHousehold('2'))!;
       expect((two.alias, two.deviceId, two.lastSeenAt), ('별칭 2', null, null));
-      expect((await repo.fetchHousehold('x'))!.deviceId, 'anbu-1');
+      final first = (await repo.fetchHousehold('x'))!;
+      expect(first.deviceId, 'anbu-1');
+      expect(first.installedAt, DateTime.utc(2026, 12, 24, 0, 59));
       expect(await repo.hasHousehold(), isTrue);
 
       final none = _server((r) => _json(r, <Object>[]));
@@ -358,7 +368,9 @@ void main() {
 
     testWidgets('첫 소식이 올 때까지 기다린다고 보이다가, 오면 마쳤다고 한다', (tester) async {
       final repo = _FakeRepo()
-        ..lastSeenAt = DateTime.now().subtract(const Duration(days: 1));
+        // 5분 전에 시험으로 켰다 끄고 1분 전에 등록한 기기
+        ..lastSeenAt = DateTime.now().subtract(const Duration(minutes: 5))
+        ..installedAt = DateTime.now().subtract(const Duration(minutes: 1));
       await pumpApp(
         tester,
         _container(repo),
@@ -404,12 +416,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [homeRepositoryProvider.overrideWithValue(_NoHome())],
       );
-      await pumpApp(
-        tester,
-        container,
-        signedIn: true,
-        location: Routes.home,
-      );
+      await pumpApp(tester, container, signedIn: true, location: Routes.home);
       await tap(tester, find.text('기기 등록하기'));
       expect(find.byType(QrScanScreen), findsOneWidget);
     });

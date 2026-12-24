@@ -84,11 +84,22 @@ class SupabaseRegistrationRepository implements RegistrationRepository {
       orElse: () => rows.first,
     );
     final seen = r['last_seen_at'] as String?;
+    final assigned = await _client
+        .from('device_assignments')
+        .select('valid_from')
+        .eq('household_id', r['household_id'] as String)
+        .isFilter('valid_to', null)
+        .order('valid_from', ascending: false)
+        .limit(1)
+        .maybeSingle();
     return RegisteredHousehold(
       householdId: r['household_id'] as String,
       alias: r['alias'] as String,
       deviceId: r['device_id'] as String?,
       lastSeenAt: seen == null ? null : DateTime.parse(seen),
+      installedAt: assigned == null
+          ? null
+          : DateTime.parse(assigned['valid_from'] as String),
     );
   }
 }

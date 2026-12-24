@@ -44,6 +44,7 @@ class RegisteredHousehold {
     required this.alias,
     this.deviceId,
     this.lastSeenAt,
+    this.installedAt,
   });
 
   final String householdId;
@@ -53,8 +54,13 @@ class RegisteredHousehold {
   /// 서버가 기기 소식을 마지막으로 받은 시각
   final DateTime? lastSeenAt;
 
-  /// 지금 소식이 오고 있는지. 10분은 끊김 기준과 같다 (PRD 8장).
+  /// 기기를 이 가구에 연결한 시각
+  final DateTime? installedAt;
+
+  /// 이 가구에 연결한 뒤 소식이 오고 있는지. 10분은 끊김 기준과 같다 (PRD 8장).
+  /// 등록 전에 시험으로 켠 기기의 소식은 세지 않는다.
   bool connected(DateTime now) =>
       lastSeenAt != null &&
+      (installedAt == null || !lastSeenAt!.isBefore(installedAt!)) &&
       now.difference(lastSeenAt!) < const Duration(minutes: 10);
 }

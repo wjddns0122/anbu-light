@@ -49,7 +49,7 @@ class WifiSetupScreen extends ConsumerWidget {
                 number: 1,
                 title: fromSettings ? '기기 전원을 뺐다 다시 꽂아요' : '기기를 콘센트에 꽂아요',
                 detail: fromSettings
-                    ? '1분쯤 기다리면 보라색 불이 켜져요'
+                    ? '전에 쓰던 와이파이에 연결되지 않으면 1분쯤 뒤 보라색 불이 켜져요. 보라색이 아니면 이미 연결된 거예요'
                     : '보라색 불이 켜지면 준비됐어요. 1분쯤 걸릴 수 있어요',
               ),
               SetupStepRow(
