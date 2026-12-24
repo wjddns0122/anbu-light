@@ -1,75 +1,60 @@
-class FoundDevice {
-  const FoundDevice({required this.deviceId, required this.detail});
+/// QR이나 직접 입력으로 받은 기기 ID와 등록 코드 (I3 6절 "QR 등록 코드")
+class DeviceClaim {
+  const DeviceClaim({required this.deviceId, required this.code});
 
   final String deviceId;
 
-  /// "펌웨어 0.3.0 · 처음 등록하는 기기"
-  final String detail;
+  /// 기기 등록에 한 번만 쓰는 코드. 화면·로그에 남기지 않는다.
+  final String code;
+
+  static final _id = RegExp(r'^[A-Za-z0-9_-]{1,32}$');
+  static final _code = RegExp(r'^[A-Z0-9]{16}$');
+
+  /// `anbu-light://device/<기기 ID>?c=<등록 코드>`. 다른 QR이면 null.
+  static DeviceClaim? fromQr(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || uri.scheme != 'anbu-light' || uri.host != 'device') {
+      return null;
+    }
+    try {
+      if (uri.pathSegments.length != 1) return null;
+      return fromInput(uri.pathSegments.single, uri.queryParameters['c'] ?? '');
+    } on FormatException {
+      return null; // 깨진 % 표기
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  /// 라벨을 보고 넣은 값. 코드는 띄어 쓰거나 `-`로 끊거나 소문자로 넣어도 된다.
+  /// 모양이 틀리면 null.
+  static DeviceClaim? fromInput(String deviceId, String code) {
+    final id = deviceId.trim();
+    final c = code.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+    return _id.hasMatch(id) && _code.hasMatch(c)
+        ? DeviceClaim(deviceId: id, code: c)
+        : null;
+  }
 }
 
-enum SetupStepState { done, current, todo }
-
-class SetupStep {
-  const SetupStep({
-    required this.title,
-    required this.detail,
-    required this.state,
+/// 등록한 가구와 기기
+class RegisteredHousehold {
+  const RegisteredHousehold({
+    required this.householdId,
+    required this.alias,
+    this.deviceId,
+    this.lastSeenAt,
   });
 
-  final String title;
-  final String detail;
-  final SetupStepState state;
-}
+  final String householdId;
+  final String alias;
+  final String? deviceId;
 
-class WifiNetwork {
-  const WifiNetwork({
-    required this.ssid,
-    this.isDevice = false,
-    this.unsupported = false,
-  });
+  /// 서버가 기기 소식을 마지막으로 받은 시각
+  final DateTime? lastSeenAt;
 
-  final String ssid;
-
-  /// 안부등 기기의 임시 와이파이
-  final bool isDevice;
-
-  /// 5GHz 등 기기가 못 쓰는 망
-  final bool unsupported;
-}
-
-class CompletionItem {
-  const CompletionItem(this.label, this.value);
-  final String label;
-  final String value;
-}
-
-enum WatchStepKind { motion, voice, guardian, agency }
-
-class WatchStep {
-  const WatchStep(this.kind, this.label);
-  final WatchStepKind kind;
-  final String label;
-}
-
-/// 기기 등록 4단계에 쓰는 값 묶음
-class RegistrationInfo {
-  const RegistrationInfo({
-    required this.device,
-    required this.defaultAlias,
-    required this.relations,
-    required this.guardianName,
-    required this.setupSteps,
-    required this.networks,
-    required this.completion,
-    required this.watchSteps,
-  });
-
-  final FoundDevice device;
-  final String defaultAlias;
-  final List<String> relations;
-  final String guardianName;
-  final List<SetupStep> setupSteps;
-  final List<WifiNetwork> networks;
-  final List<CompletionItem> completion;
-  final List<WatchStep> watchSteps;
+  /// 지금 소식이 오고 있는지. 10분은 끊김 기준과 같다 (PRD 8장).
+  bool connected(DateTime now) =>
+      lastSeenAt != null &&
+      now.difference(lastSeenAt!) < const Duration(minutes: 10);
 }

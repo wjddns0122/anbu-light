@@ -124,6 +124,7 @@ class AsyncBody<T> extends StatelessWidget {
     required this.value,
     required this.builder,
     this.errorText,
+    this.errorAction,
   });
 
   final AsyncValue<T> value;
@@ -131,6 +132,9 @@ class AsyncBody<T> extends StatelessWidget {
 
   /// 오류마다 보일 글. null을 돌려주면 기본 글을 보인다.
   final String? Function(Object error)? errorText;
+
+  /// 오류 글 아래에 둘 버튼
+  final Widget? Function(Object error)? errorAction;
 
   @override
   Widget build(BuildContext context) {
@@ -162,10 +166,17 @@ class AsyncBody<T> extends StatelessWidget {
       error: (e, _) => Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.s24),
-          child: Text(
-            errorText?.call(e) ?? '정보를 불러오지 못했어요.',
-            style: AppText.body14.muted,
-            textAlign: TextAlign.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppSpace.s16,
+            children: [
+              Text(
+                errorText?.call(e) ?? '정보를 불러오지 못했어요.',
+                style: AppText.body14.muted,
+                textAlign: TextAlign.center,
+              ),
+              ?errorAction?.call(e),
+            ],
           ),
         ),
       ),
