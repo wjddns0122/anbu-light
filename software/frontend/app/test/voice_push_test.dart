@@ -1,4 +1,4 @@
-// 음성 바로 보내기(F11): 전달 단계, 밤 규칙, 크기 맞추기, 서버 요청, 녹음·밤·전달 상태 화면
+// 음성 바로 보내기(F12): 전달 단계, 밤 규칙, 크기 맞추기, 서버 요청, 녹음·밤·전달 상태 화면
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';

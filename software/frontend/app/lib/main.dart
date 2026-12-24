@@ -94,7 +94,7 @@ Future<void> main() async {
           settingsRepositoryProvider.overrideWithValue(
             SupabaseSettingsRepository(Supabase.instance.client),
           ),
-        // 음성 바로 보내기(F11)
+        // 음성 바로 보내기(F12)
         if (SupabaseConfig.isSet)
           voicePushRepositoryProvider.overrideWithValue(
             SupabaseVoicePushRepository(Supabase.instance.client),

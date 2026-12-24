@@ -21,7 +21,7 @@ final voicePushClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
 
-/// 전달 상태 화면이 행을 다시 읽는 간격과 지켜보는 시간 (F11 약속)
+/// 전달 상태 화면이 행을 다시 읽는 간격과 지켜보는 시간 (F12 약속)
 const voicePushPollEvery = Duration(seconds: 1);
 const voicePushWatchFor = Duration(minutes: 2);
 

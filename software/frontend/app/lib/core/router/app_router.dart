@@ -82,7 +82,7 @@ final _routes = <RouteBase>[
   _page(Routes.registerVoice, (_, _) => const VoiceRecordScreen()),
   _page(Routes.registerDone, (_, _) => const RegistrationDoneScreen()),
 
-  // 음성 바로 보내기 (F11, 하단 탭 없음)
+  // 음성 바로 보내기 (F12, 하단 탭 없음)
   _page(Routes.voicePush, (_, _) => const VoicePushRecordScreen()),
   GoRoute(
     path: '${Routes.voicePush}/sent/:id',

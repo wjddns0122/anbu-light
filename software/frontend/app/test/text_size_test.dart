@@ -1,4 +1,4 @@
-// A0 글자 크기: 처음 켤 때 한 번 고르고, 휴대폰 글자 크기에 곱해 앱 전체에 적용한다.
+// A0 글자 크기(F13): 처음 켤 때 한 번 고르고, 휴대폰 글자 크기에 곱해 앱 전체에 적용한다.
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/auth/presentation/login_email_screen.dart';
 import 'package:anbu_guardian/features/home/presentation/home_screen.dart';

@@ -19,7 +19,7 @@ import '../domain/voice_push_models.dart';
 import '../domain/voice_push_repository.dart';
 import 'voice_push_providers.dart';
 
-/// B11 음성 보내기 · 전달 상태 (F11)
+/// B11 음성 보내기 · 전달 상태 (F12)
 /// 1초마다 서버에서 다시 읽어 단계를 보인다 (최대 2분). 그 뒤에는 화면을 다시 열거나
 /// 앱으로 돌아오거나 "다시 확인하기"를 누르면 다시 지켜본다.
 class VoicePushStatusScreen extends ConsumerStatefulWidget {

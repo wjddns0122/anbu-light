@@ -29,7 +29,7 @@ import 'widgets/night_play_sheet.dart';
 
 enum _Step { ready, starting, recording, recorded, sending }
 
-/// B10 음성 보내기 · 녹음 (F11)
+/// B10 음성 보내기 · 녹음 (F12)
 /// 녹음 → (들어 보기) → 보내기. 밤(22~7시)이면 B12에서 언제 틀지 고른다.
 /// 녹음한 소리는 보내기 전까지 폰의 메모리에만 있다.
 class VoicePushRecordScreen extends ConsumerStatefulWidget {

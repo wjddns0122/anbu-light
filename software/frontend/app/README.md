@@ -2,12 +2,13 @@
 
 담당: 김용현. 디자인 기준: Figma "R2 shadcn 차트 · 전체 화면" 페이지의 A0~A8, B1~B9, C1~C5.
 
-글자 크기(A0)는 처음 켤 때 로그인 전에 한 번 묻는다 (보통 1.0 · 크게 1.15 · 아주 크게 1.3). 고른 배율을 휴대폰의 글자 크기에 곱해 앱 전체(`MaterialApp.builder`의 `TextSizeScope`)에 적용하고, 2배에서 멈춘다. 고른 값은 이 폰에만 둔다(`SharedPreferences`). 설정 → 글자 크기에서 바꾼다. 개발용 실행과 시험은 "보통"을 고른 것으로 친다.
+글자 크기(F13, 화면 A0)는 처음 켤 때 로그인 전에 한 번 묻는다 (보통 1.0 · 크게 1.15 · 아주 크게 1.3). 고른 배율을 휴대폰의 글자 크기에 곱해 앱 전체(`MaterialApp.builder`의 `TextSizeScope`)에 적용하고, 2배에서 멈춘다. 고른 값은 이 폰에만 둔다(`SharedPreferences`). 설정 → 글자 크기에서 바꾼다. 개발용 실행과 시험은 "보통"을 고른 것으로 친다.
 
 로그인(F2)은 Supabase Auth 이메일 6자리 코드로, 알림(F4: 목록·상세·확인·방문 요청·닫기·처리 완료)은 I3의 `alerts`·`alert_actions`·`device_status`·`hourly_activity`와 함수로 연결했다 (`features/alerts/data/supabase_alert_repository.dart`, 서버 값 → 화면 글자는 `alert_presenter.dart`). 홈(F3)은 `household_status`·`hourly_activity`·`device_status`로 연결했다 (`features/home/data/supabase_home_repository.dart`, `home_presenter.dart`). 가구를 고르지 않았으면 가장 급한 가구(`status_rank` 순서)를 보이고, 연결된 가구가 없으면 "연결된 가구가 없어요"를 보인다. 로그인해 있는 동안 홈·알림·활동은 1분마다, 앱으로 돌아올 때, 푸시를 눌러 열 때, 알림을 처리한 뒤 서버에서 다시 읽는다. 켜져 있는 동안 푸시가 와도 바로 다시 읽는다. 다시 읽기가 실패하면 받아 둔 화면을 두고 옛 값일 수 있다고 알린다. 판정값(무동작 8시간, 3번 여쭤봄, 15℃·33℃)은 I3 7절대로 앱 상수다. 활동(F8)은 `hourly_activity`·`alerts`·`device_status`로 연결했다 (`features/activity/data/supabase_activity_repository.dart`, `activity_presenter.dart`). 기록이 없는 시간은 0이 아니라 빈 칸으로 보이고(I3 7절), 서버가 시험 모드 기록을 집계에서 빼므로 시험 모드 기기는 0회 대신 "시험 모드라 … 넣지 않았어요"를 보인다. 알림 이유는 지난 30일의 시험이 아닌 알림만 센다. 개발용 화면과 시험은 기능마다 `data/mock_*_repository.dart`의 가짜 데이터를 쓴다. 기기 등록(F10)은 `register_device`로 연결했다 (`features/device_registration/data/supabase_registration_repository.dart`). 카메라(`mobile_scanner`)로 QR을 읽거나 번호와 등록 코드를 직접 넣는다. 카메라가 없는 곳(시험, Chrome)은 카메라 칸을 누르면 개발용 QR을 읽은 것으로 친다. 이미 가구가 있으면 로그인 뒤 등록을 건너뛴다. 등록 코드는 화면·경로·로그에 남기지 않는다. 푸시(F5)는 FCM으로 받는다. 가족 음성(F9)은 폰에서 16 kHz 모노 WAV로 녹음해(`record`) Storage 버킷 `voice`에 올리고 `add_voice_message`로 남긴다 (`features/voice/data/supabase_voice_repository.dart`). 폰이 16 kHz를 주지 않으면 44.1 kHz로 녹음해 앱에서 바꾼다. 녹음한 소리는 저장하기 전까지 메모리에만 있고 파일로 남기지 않는다. 카메라처럼 마이크·스피커도 시험과 Chrome에서는 가짜를 쓴다.
 와이파이 설정(A6)은 앱이 `WifiNetworkSpecifier`(Android 10 이상)로 기기의 설정용 AP에 붙어 기기의 HTTP API(`http://192.168.4.1/api/...`)로 집 와이파이를 보낸다 (`features/device_registration/data/platform_device_wifi_client.dart`, `MainActivity.kt`). 붙지 못하거나 낮은 버전이면 휴대폰 설정으로 직접 연결하는 안내를 보인다. 시험과 Chrome은 가짜 기기를 쓴다.
-음성 바로 보내기(F11)는 홈 "음성 보내기" → 녹음(B10, 최대 30초) → Storage 버킷 `voice-push`의 `<가구 id>/<uuid>.wav`에 올리고 `send_voice_push`로 보낸 뒤, 전달 상태(B11)에서 `voice_pushes` 행을 1초마다 최대 2분 동안 다시 읽어 보냄·기기가 받음·재생 끝·들으셨어요를 보인다 (`features/voice_push/`). 기기는 고정 크기로 트므로 가장 큰 소리를 0.9 FS(29491)로 맞춰 올린다. 한국 시간 22~7시에 보내면 B12에서 "아침 7시에 틀기"(기본)와 "지금 바로 틀기"를 고른다. 같은 녹음을 다시 보내면 같은 파일 이름을 써서 기기가 두 번 틀지 않는다. 서버(`be/voice-push`)가 배포되기 전에는 "아직 준비 중인 기능이에요"가 뜬다.
+음성 바로 보내기(F12, 서버 B13·기기 H13)는 홈 "음성 보내기" → 녹음(B10, 최대 30초) → Storage 버킷 `voice-push`의 `<가구 id>/<uuid>.wav`에 올리고 `send_voice_push`로 보낸 뒤, 전달 상태(B11)에서 `voice_pushes` 행을 1초마다 최대 2분 동안 다시 읽어 보냄·기기가 받음·재생 끝·들으셨어요를 보인다 (`features/voice_push/`). 기기는 고정 크기로 트므로 가장 큰 소리를 0.9 FS(29491)로 맞춰 올린다. 한국 시간 22~7시에 보내면 B12에서 "아침 7시에 틀기"(기본)와 "지금 바로 틀기"를 고른다. 같은 녹음을 다시 보내면 같은 파일 이름을 써서 기기가 두 번 틀지 않는다. 서버(`be/voice-push`)가 배포되기 전에는 "아직 준비 중인 기능이에요"가 뜬다.
 아직 연결하지 않은 버튼은 누르면 "아직 준비 중인 기능이에요"가 뜬다 (`notReady(` 로 찾는다). 119 전화는 실제 전화 앱을 연다. "위급하면 119"는 위급할 때만 보인다 (팀장 결정 12.24): 진행 중인 알림의 상세(B5·온도·끊김)와 알림 상태의 홈은 화면 아래에 띠를 고정하고, 비상(B6 상세, B9 홈)은 띠 대신 큰 "119에 전화하기" 버튼이 먼저 있다. 로그인·등록·정상 홈·목록·활동·설정에는 두지 않는다.
+짧은 안내(저장했어요, 실패 까닭, 마이크 권한 등)는 화면 위쪽, 상태 표시줄 바로 아래에 띄운다 (`showAppMessage` → `core/widgets/app_notice.dart`). 119 띠를 위급할 때만 두면서 화면 맨 아래가 주 버튼 자리가 되었고, 아래에 뜨는 SnackBar는 그 버튼을 가려 누를 수 없게 했기 때문이다. 안내는 다 뜬 뒤 4초가 지나면 저절로 닫히고, 누르거나 위로 밀어도 닫힌다. 새 안내가 오면 앞의 것을 바로 바꾸고, 화면을 옮겨도 남는다. "설정 열기" 같은 버튼을 하나 둘 수 있다. 떠 있는 동안 위쪽의 뒤로 가기를 가릴 수 있다 (누르면 닫힌다). 화면 읽기는 뜰 때 읽어 준다.
 나중에 Supabase(I3)로 바꿀 때는 `domain/*_repository.dart` 인터페이스의 새 구현을 만들고 `presentation/*_providers.dart`의 Provider만 바꾸면 된다.
 
 ## 실행
@@ -60,18 +61,18 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 lib/
   core/domain/    PRD 8장 공통 용어 (가구 상태)
   core/theme/     색·글자·간격·모서리 토큰 (Figma 변수 이름 그대로)
-  core/widgets/   버튼, 카드, 배지, 119 띠, 입력칸, 상단 막대, 구간 선택, 전화·안내
+  core/widgets/   버튼, 카드, 배지, 119 띠, 입력칸, 상단 막대, 구간 선택, 전화, 위쪽 안내
   core/widgets/charts/  원형·막대·선 차트(fl_chart), 파형
   core/platform/  휴대폰 설정 화면 열기 (`MainActivity.kt`)
   core/router/    go_router 경로, 하단 탭 틀
   features/<기능>/{domain, data, presentation}
-    calls(어르신께 전화) text_size(A0 글자 크기)
+    calls(어르신께 전화) text_size(F13 글자 크기, A0) voice_push(F12)
     auth(F2) onboarding(F5) device_registration(F10) home(F3)
     push(F5) alerts(F4) activity(F8) voice(F9) settings dev
 assets/icons/     Figma icon/* (lucide) SVG
 assets/brand/     로고 "집 + 빛" SVG (Figma 로고 시안 3). 앱 아이콘은 android/app/src/main/res의 같은 그림
                   (8 이상 벡터, 7 이하 PNG는 tool/make_launcher_icons.py). 알림 작은 아이콘은 흰 집(ic_stat_notify)
-test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서버 연결(F3), 기기 등록(F10), 가족 음성(F9), 전화·설정·방문 결과, 화면 이동, 알림 처리(F4), 위급할 때만 119(F7), 글자 2배·A0 글자 크기, 상태 용어
+test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서버 연결(F3), 기기 등록(F10), 가족 음성(F9), 전화·설정·방문 결과, 화면 이동, 알림 처리(F4), 위급할 때만 119(F7), 글자 2배·글자 크기(F13), 음성 바로 보내기(F12), 위쪽 안내, 상태 용어
 ```
 
 색·글자 크기·간격은 `core/theme`의 값만 쓴다.
@@ -108,10 +109,10 @@ test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서�
 | A8 등록 완료 | 기기 연결·첫 소식·가족 음성·알림 모두 완료 | 기기의 첫 소식이 와야 "등록을 마쳤어요". 줄은 기기 등록·기기 소식·알림 받기(켜짐/꺼짐). 가족 음성 줄은 없음 | 받지 않은 것을 받았다고 하지 않음 |
 | A8 지켜보는 순서 | "가족 목소리로 3번 여쭘", "시간 기준은 … 바뀔 수 있어요" | "목소리로 3번 여쭘", 앞에 "기관 표시는 담당자가 연결된 뒤부터예요" | 4칸에 넣으면 줄이 어색하게 바뀜, 담당자가 없는 가구 |
 | B1 음성 보내기 버튼 | 높이 44, 15 SemiBold, 모서리 10 | 옆 "전화 걸기"와 같은 크기(44, 14 Medium, 모서리 8) | 한 줄의 두 버튼을 같은 모양으로 |
-| B11 전달 기록 "재생 시작" | 시각과 함께 한 줄 | 뺌. "기기가 받음" 줄에 "띵동 소리 뒤 바로 틀어요" | 서버에 재생 시작 시각이 없음 (F11 약속 `voice_pushes`) |
+| B11 전달 기록 "재생 시작" | 시각과 함께 한 줄 | 뺌. "기기가 받음" 줄에 "띵동 소리 뒤 바로 틀어요" | 서버에 재생 시작 시각이 없음 (F12 약속 `voice_pushes`) |
 | B11 하단 탭 | 있음 | 없음. B10처럼 홈 위에 열고 "홈으로"로 돌아감 | 녹음에서 이어지는 한 흐름 |
 
-시스템 글자 크기를 2배로 키워도 넘치지 않는지 `test/large_text_test.dart`가 확인한다.
+시스템 글자 크기를 2배로 키워도 넘치지 않는지 `test/large_text_test.dart`가 확인한다. 위쪽 안내는 `test/notice_test.dart`가 확인한다.
 
 ## 글꼴
 

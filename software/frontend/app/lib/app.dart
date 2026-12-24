@@ -105,7 +105,7 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       routerConfig: ref.watch(appRouterProvider),
-      // 고른 글자 크기(A0)를 모든 화면·시트·안내에 적용한다
+      // 고른 글자 크기(F13, A0)를 모든 화면·시트·안내에 적용한다
       builder: (_, child) => TextSizeScope(child: child!),
     );
   }
