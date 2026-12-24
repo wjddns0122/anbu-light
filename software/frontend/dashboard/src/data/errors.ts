@@ -16,6 +16,16 @@ const RPC_MESSAGES: Record<string, string> = {
   invalid_input: '입력한 값을 확인해 주세요. 방문 시각은 알림이 생긴 뒤부터 지금까지여야 해요.',
 }
 
+/**
+ * 생활 시간 저장(`update_household_settings`, B14)의 오류 키. 같은 키라도 뜻이 달라 따로 둔다:
+ * not_member는 그 가구의 구성원(배정된 담당자)이 아님, invalid_input은 생활 시간 값이 규칙 밖.
+ */
+export const SETTINGS_RPC_MESSAGES: Record<string, string> = {
+  not_member: '이 가구를 맡은 담당자만 생활 시간을 바꿀 수 있어요. 배정이 바뀌었는지 확인해 주세요.',
+  invalid_input:
+    '생활 시간 값을 확인해 주세요. 주무시는 시간은 3~14시간(10분 단위), 확인 시작은 4·6·8·12시간, 외출·부재는 30일 안이어야 해요.',
+}
+
 type ServerError = { code?: string; message?: string; status?: number; name?: string }
 
 function isConnectionError(error: ServerError): boolean {
@@ -26,9 +36,19 @@ function isConnectionError(error: ServerError): boolean {
   )
 }
 
-/** 표·뷰 조회와 서버 함수의 오류. */
-export function toAppError(error: ServerError, fallback: string): AppError {
-  if (error.code === 'P0001') return new AppError(RPC_MESSAGES[error.message ?? ''] ?? fallback)
+/**
+ * 표·뷰 조회와 서버 함수의 오류. `messages`를 주면 그 서버 함수만의 오류 글을 먼저 쓴다
+ * (예: SETTINGS_RPC_MESSAGES).
+ */
+export function toAppError(
+  error: ServerError,
+  fallback: string,
+  messages: Record<string, string> = {},
+): AppError {
+  if (error.code === 'P0001') {
+    const key = error.message ?? ''
+    return new AppError(messages[key] ?? RPC_MESSAGES[key] ?? fallback)
+  }
   // 함수나 표가 서버에 아직 없다 (예: 방문 요청·방문 결과는 B7에서 생긴다).
   if (isMissingOnServer(error)) return new AppError(NOT_ON_SERVER_YET)
   if (isConnectionError(error)) return new AppError(CONNECTION_FAILED)

@@ -2,7 +2,15 @@
 // 바꾼 내용은 페이지를 새로 읽으면 처음으로 돌아간다.
 import type { AuthApi, DataApi } from '../api.ts'
 import type { AlertActionRow, AlertActionType, AlertRow, AlertWithActions, Guardian } from '../db.ts'
-import { AppError } from '../errors.ts'
+import { AppError, SETTINGS_RPC_MESSAGES } from '../errors.ts'
+import {
+  awayProblem,
+  defaultSettings,
+  formatClock,
+  idleProblem,
+  nightProblem,
+  parseClock,
+} from '../life-settings.ts'
 import {
   MOCK_STAFF_ID,
   alertActions,
@@ -12,6 +20,7 @@ import {
   devices,
   hourlyActivity,
   householdMembers,
+  householdSettings,
   householdStatusRows,
   memberPhones,
   members,
@@ -126,6 +135,14 @@ export function createMockData(): DataApi {
 
     visitResults: () => respond(visitResults),
 
+    householdSettings(householdId) {
+      const settings =
+        householdSettings.find((row) => row.household_id === householdId) ??
+        defaultSettings(householdId)
+      const editor = members.find((member) => member.id === settings.updated_by) ?? null
+      return respond({ ready: true, settings, editor })
+    },
+
     async ackAlert(alertId) {
       const alert = findAlert(alertId)
       if (alert.state !== 'closed') {
@@ -189,6 +206,41 @@ export function createMockData(): DataApi {
       })
       addAction(alert.id, 'visit_result', true)
       if (alert.state !== 'closed') close(alert, input.reason)
+      await respond(null)
+    },
+
+    async updateHouseholdSettings(input) {
+      // 서버 함수(B14)처럼: 그 가구의 구성원만 바꾸고, 지난 부재 끝 시각은 부재 없음으로 둔다.
+      const isMember = householdMembers.some(
+        (link) => link.household_id === input.householdId && link.member_id === MOCK_STAFF_ID,
+      )
+      if (!isMember) throw new AppError(SETTINGS_RPC_MESSAGES.not_member)
+      const now = new Date()
+      const from = parseClock(input.nightFrom)
+      const to = parseClock(input.nightTo)
+      let awayUntil = input.awayUntil === null ? null : new Date(input.awayUntil)
+      if (awayUntil !== null && awayUntil.getTime() <= now.getTime()) awayUntil = null
+      const valid =
+        from !== null &&
+        to !== null &&
+        nightProblem(from, to) === null &&
+        idleProblem(input.idleLimitMin) === null &&
+        (awayUntil === null || (!Number.isNaN(awayUntil.getTime()) && awayProblem(awayUntil, now) === null))
+      if (!valid || from === null || to === null) {
+        throw new AppError(SETTINGS_RPC_MESSAGES.invalid_input)
+      }
+      const row = {
+        household_id: input.householdId,
+        night_from: `${formatClock(from)}:00`,
+        night_to: `${formatClock(to)}:00`,
+        idle_limit_min: input.idleLimitMin,
+        away_until: awayUntil ? awayUntil.toISOString() : null,
+        updated_at: now.toISOString(),
+        updated_by: MOCK_STAFF_ID,
+      }
+      const existing = householdSettings.findIndex((item) => item.household_id === input.householdId)
+      if (existing >= 0) householdSettings.splice(existing, 1, row)
+      else householdSettings.push(row)
       await respond(null)
     },
   }

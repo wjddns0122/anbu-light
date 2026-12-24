@@ -1,7 +1,7 @@
 // 화면에서 쓰는 조회·처리 훅. 서버 값은 1분마다 다시 읽는다 (I3 1절 4번: 실시간 구독은 쓰지 않는다).
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { data } from './api.ts'
-import type { VisitResultInput } from './db.ts'
+import type { HouseholdSettingsInput, VisitResultInput } from './db.ts'
 import { startOfKstHour } from './format.ts'
 import type { CloseReason } from './types.ts'
 
@@ -89,6 +89,24 @@ export function useOfflineSpans(days: number) {
 
 export function useVisitResults() {
   return useQuery({ queryKey: ['visit-results'], queryFn: () => data.visitResults() })
+}
+
+/** 가구의 생활 시간 (F15). 보호자도 앱에서 바꾸므로 다른 값처럼 1분마다 다시 읽는다. */
+export function useHouseholdSettings(householdId: string) {
+  return useQuery({
+    queryKey: ['household-settings', householdId],
+    queryFn: () => data.householdSettings(householdId),
+  })
+}
+
+/** 생활 시간 저장. 끝나면 그 가구의 생활 시간을 다시 읽는다. */
+export function useUpdateHouseholdSettings() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: HouseholdSettingsInput) => data.updateHouseholdSettings(input),
+    onSuccess: (_result, input) =>
+      client.invalidateQueries({ queryKey: ['household-settings', input.householdId] }),
+  })
 }
 
 /** 알림 처리(확인, 방문 요청, 종료, 방문 결과). 끝나면 알림과 가구 상태를 다시 읽는다. */
