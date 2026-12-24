@@ -23,6 +23,8 @@ import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/text_size/presentation/text_size_providers.dart';
 import '../../features/text_size/presentation/text_size_screen.dart';
 import '../../features/voice/presentation/family_voice_screen.dart';
+import '../../features/voice_push/presentation/voice_push_record_screen.dart';
+import '../../features/voice_push/presentation/voice_push_status_screen.dart';
 import 'app_shell.dart';
 import 'routes.dart';
 
@@ -79,6 +81,14 @@ final _routes = <RouteBase>[
   _page(Routes.registerWifi, (_, _) => const WifiSetupScreen()),
   _page(Routes.registerVoice, (_, _) => const VoiceRecordScreen()),
   _page(Routes.registerDone, (_, _) => const RegistrationDoneScreen()),
+
+  // 음성 바로 보내기 (F11, 하단 탭 없음)
+  _page(Routes.voicePush, (_, _) => const VoicePushRecordScreen()),
+  GoRoute(
+    path: '${Routes.voicePush}/sent/:id',
+    builder: (_, state) =>
+        VoicePushStatusScreen(pushId: state.pathParameters['id']!),
+  ),
 
   // 개발용
   if (kDebugMode) ...[

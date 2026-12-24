@@ -28,6 +28,7 @@ enum AppIcons {
   play,
   qrCode('qr-code'),
   refreshCw('refresh-cw'),
+  rotateCcw('rotate-ccw'),
   send,
   settings,
   shieldCheck('shield-check'),

@@ -27,6 +27,10 @@ abstract final class Routes {
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
 
+  /// 음성 바로 보내기 (F11): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
+  static const voicePush = '/voice-push';
+  static String voicePushSent(String id) => '/voice-push/sent/$id';
+
   /// 개발용 화면 목록 (B4 푸시 미리 보기 포함)
   static const dev = '/dev';
   static const devPush = '/dev/push';

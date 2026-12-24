@@ -34,6 +34,8 @@ import 'features/text_size/presentation/text_size_providers.dart';
 import 'features/voice/data/device_voice_audio.dart';
 import 'features/voice/data/supabase_voice_repository.dart';
 import 'features/voice/presentation/voice_providers.dart';
+import 'features/voice_push/data/supabase_voice_push_repository.dart';
+import 'features/voice_push/presentation/voice_push_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -91,6 +93,11 @@ Future<void> main() async {
         if (SupabaseConfig.isSet)
           settingsRepositoryProvider.overrideWithValue(
             SupabaseSettingsRepository(Supabase.instance.client),
+          ),
+        // 음성 바로 보내기(F11)
+        if (SupabaseConfig.isSet)
+          voicePushRepositoryProvider.overrideWithValue(
+            SupabaseVoicePushRepository(Supabase.instance.client),
           ),
         elderPhoneStoreProvider.overrideWithValue(PrefsElderPhoneStore()),
         // 처음 켰으면(null) 로그인 전에 글자 크기를 묻는다 (A0)
