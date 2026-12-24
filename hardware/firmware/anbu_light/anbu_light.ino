@@ -7,6 +7,7 @@
 //   notified가 false(가구 미등록·보호자 없음)이거나 30초 안에 응답이 없으면 "알림을 보내지 못했어요. 급하시면 119에 전화하세요".
 //   그 뒤에라도 true가 오면 "알림을 보냈어요". 기록은 성공할 때까지 계속 다시 보낸다.
 // 알림 종료 (H4, 같은 문서 4절): 보호자·담당자가 알림을 닫으면 서버가 alert_closed 명령을 주고, 기기는 알림 상태를 푼다.
+// 가족 음성 (H9, family_voice.h): 보호자가 앱에서 녹음한 음성을 서버에서 받아 무동작 확인 질문에 쓴다. 없으면 내장 음성.
 //
 // 링 표시
 //   파랑(약)      PIR 예열
@@ -26,6 +27,7 @@
 //   n 야간 전환               r 보호자 확인(알림 종료, alert_closed 값 0)
 //   a 음량 점검: 링을 켠 채 확인 음성을 6000 / 10000 / 14000 / 20000 크기로 차례로 (약 16초)
 //   w Wi-Fi 설정 모드 열기 (저장된 값은 새 값이 연결될 때까지 그대로)
+//   v 가족 음성 재생 경로 시험: 내장 "확인됐어요" 음성을 가족 음성 파일로 써 둔다 (재부팅하면 안 씀). 그 뒤 i로 확인 질문
 #include <ESP_I2S.h>
 #include <Wire.h>
 #include "uplink.h"
@@ -160,7 +162,44 @@ void audioStop() {
   }
 }
 
+// ---- 가족 음성 재생 (LittleFS /voice.pcm, family_voice.h) ----
+File familyFile;
+bool familyPlaying = false;
+
+void stopFamily() {
+  if (!familyPlaying) return;
+  familyFile.close();
+  familyPlaying = false;
+  familyInUse = false;
+}
+
+bool sayFamily() {
+  if (!familyReady) return false;
+  familyInUse = true;  // 보내기 태스크가 이 파일을 지우지 않게 먼저 표시한다
+  if (!familyReady) {  // 그 사이 새 음성을 받기 시작했다
+    familyInUse = false;
+    return false;
+  }
+  familyFile = LittleFS.open(FAMILY_PATH, "r");
+  if (!familyFile || familyFile.size() < 2 || !audioStart()) {
+    if (familyFile) familyFile.close();
+    familyInUse = false;
+    return false;
+  }
+  voiceData = nullptr;
+  voiceLeft = 0;
+  tailLeft = SAMPLE_RATE / 5;
+  familyPlaying = true;
+  return true;
+}
+
+// 무동작 확인 질문: 가족 음성이 있으면 그것, 없으면 내장 음성
+void sayCheck() {
+  if (!sayFamily()) say(VOICE_CHECK, VOICE_CHECK_LEN);
+}
+
 void say(const int16_t *data, size_t length) {
+  stopFamily();
   if (!audioStart()) return;
   voiceData = data;
   voiceLeft = length;
@@ -169,12 +208,28 @@ void say(const int16_t *data, size_t length) {
 
 void pumpAudio() {
   if (!audioOn) return;
-  if (voiceLeft == 0 && tailLeft == 0) {  // 끝의 무음까지 보냈으면 클럭을 멈춘다
+  if (!familyPlaying && voiceLeft == 0 && tailLeft == 0) {  // 끝의 무음까지 보냈으면 클럭을 멈춘다
     audioStop();
     return;
   }
   static int16_t block[256 * 2];
   int frames = 0;
+  if (familyPlaying) {
+    static int16_t in[256];
+    int got = familyFile.read((uint8_t *)in, sizeof(in)) / 2;
+    // 녹음 크기를 내장 음성과 맞춘다. 작게 녹음돼도 8배까지만 키운다 (잡음이 커지지 않게)
+    int32_t den = familyPeak > VOICE_PEAK / 8 ? familyPeak : VOICE_PEAK / 8;
+    for (int i = 0; i < got; i++) {
+      int32_t v = (int32_t)in[i] * VOICE_PEAK / den;
+      if (v > 32767) v = 32767;
+      if (v < -32768) v = -32768;
+      block[frames * 2] = block[frames * 2 + 1] = (int16_t)v;
+      frames++;
+    }
+    if (got < 256) stopFamily();  // 끝났으면 다음부터 뒤의 무음을 보낸다
+    if (frames > 0) i2s.write((const uint8_t *)block, frames * 4);
+    return;
+  }
   while (frames < 256 && (voiceLeft > 0 || tailLeft > 0)) {
     int16_t v = 0;
     if (voiceLeft > 0) {
@@ -230,6 +285,12 @@ void checkServer() {
         notifyState = NOTIFY_FAILED;
         say(VOICE_FAIL, VOICE_FAIL_LEN);
       }
+    } else if (n.kind == NOTE_VOICE) {
+      // 1 새 음성, 2 내장 음성으로 돌아감, 음수는 실패 (family_voice.h FamilyResult). 주소는 찍지 않는다
+      Serial.printf("voice result=%d version=%lu http=%d\n", n.code, (unsigned long)n.seq, familyLastHttp);
+      if (n.code == FAMILY_UPDATED) logEvent("voice_updated", 1);
+      else if (n.code == FAMILY_CLEARED) logEvent("voice_updated", 0);
+      else logEvent("voice_error", -n.code);
     } else if (n.kind == NOTE_CLOSE) {
       // 서버의 seq가 마지막 알림 기록보다 작으면 그 뒤에 새 비상이 있었다는 뜻이라 풀지 않는다 (I2 4절)
       if (!inAlert() || n.seq < alertSeq) {
@@ -256,7 +317,7 @@ void startCheck() {
   okLightUntil = 0;
   logEvent("check_started");
   logEvent("check_ask", 1);
-  say(VOICE_CHECK, VOICE_CHECK_LEN);
+  sayCheck();
   updateRing();
 }
 
@@ -265,7 +326,7 @@ void updateCheck() {
   askAt = millis();
   if (asked < ASK_COUNT) {
     logEvent("check_ask", ++asked);
-    say(VOICE_CHECK, VOICE_CHECK_LEN);
+    sayCheck();
   } else {
     raiseAlert(ALERT_NO_RESPONSE, "check_no_response");
   }
@@ -504,10 +565,25 @@ void audioTest() {
   Serial.println("audiotest done");
 }
 
+// 시험 명령 v: 내려받기 없이 재생 경로만 시험한다. 번호는 바꾸지 않아 서버에는 영향이 없고, 재부팅하면 쓰지 않는다.
+void familyTestFill() {
+  if (!familyFsReady || familyInUse) {
+    Serial.println("voice test busy");
+    return;
+  }
+  File f = LittleFS.open(FAMILY_PATH, "w");
+  bool ok = f && f.write((const uint8_t *)VOICE_OK, VOICE_OK_LEN * 2) == VOICE_OK_LEN * 2;
+  if (f) f.close();
+  familyPeak = 32000;  // make_voice.py가 32000으로 맞춘다
+  familyReady = ok;
+  Serial.printf("voice test ready=%d\n", ok ? 1 : 0);
+}
+
 void printStatus() {
-  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d\n",
+  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d voice=%lu/%d\n",
                 state, tempState, night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000),
-                WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0, notifyState, TEST_MODE ? 1 : 0);
+                WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0, notifyState, TEST_MODE ? 1 : 0,
+                (unsigned long)familyVersion, familyReady ? 1 : 0);
 }
 
 void checkCommands() {
@@ -537,6 +613,7 @@ void checkCommands() {
       break;
     case 'a': audioTest(); break;
     case 'w': wifiStartSetup(); break;
+    case 'v': familyTestFill(); break;
   }
 }
 
@@ -552,6 +629,7 @@ void setup() {
   ringFill(0, 0, 0);  // 재시작 때 남은 불빛을 끄고, 전류가 적은 상태에서 무선을 켠다
   delay(200);
   wifiBegin();  // 저장된 집 Wi-Fi로 붙거나, 없으면 설정 모드 (wifi_setup.h)
+  familyBegin();  // 저장된 가족 음성 (family_voice.h)
   uplinkBegin(TEST_MODE);
   logEvent("boot", TEST_MODE ? 1 : 0);
   delay(1500);
