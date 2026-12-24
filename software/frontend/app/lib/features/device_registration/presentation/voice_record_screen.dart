@@ -51,6 +51,9 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
 
   _Step _step = _Step.ready;
   VoiceRecording? _recording;
+
+  /// 저장할 수 있는 마지막 녹음. 다시 녹음한 것이 너무 짧거나 작으면 이것으로 돌아간다.
+  VoiceRecording? _kept;
   StreamSubscription<Uint8List>? _input;
   bool _playing = false;
 
@@ -161,17 +164,24 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
     _input = null;
     if (!mounted) return;
     final recording = _recording!;
-    if (recording.duration < _shortest) {
+    final wav = recording.duration < _shortest ? null : recording.toWav();
+    if (wav == null || wavPeak(wav) < voiceMinPeak) {
+      // 잘못 누른 것 같은 짧은 녹음과 기기가 받지 않을 작은 소리는 버린다.
+      // 앞서 녹음한 것이 있으면 그것을 그대로 둔다.
+      final why = wav == null
+          ? '너무 짧아요. 조금 더 길게 녹음해 주세요.'
+          : '소리가 너무 작아요. 휴대폰을 입 가까이 대고 조금 더 크게 녹음해 주세요.';
+      final kept = _kept != null;
       setState(() {
-        _recording = null;
-        _wav = Uint8List(0);
-        _step = _Step.ready;
+        _recording = _kept;
+        _step = _back;
       });
-      showAppMessage(context, '너무 짧아요. 조금 더 길게 녹음해 주세요.');
+      showAppMessage(context, kept ? '$why 앞서 녹음한 목소리는 그대로 있어요.' : why);
       return;
     }
     setState(() {
-      _wav = recording.toWav();
+      _kept = recording;
+      _wav = wav;
       _fileName = '${const Uuid().v4()}.wav';
       _step = _Step.recorded;
     });

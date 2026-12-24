@@ -92,9 +92,12 @@ class _HouseholdInfoScreenState extends ConsumerState<HouseholdInfoScreen> {
             ),
             LabeledField(
               label: '등록 코드',
+              // 한 번만 쓰는 코드다. 키보드가 배우거나 고치지 않게 한다.
               field: AppTextField(
                 controller: _code,
                 hint: 'ABCD-EFGH-JKLM-NPQR',
+                keyboardType: TextInputType.visiblePassword,
+                literal: true,
                 onChanged: _changed,
               ),
               help: '기기 바닥 QR 아래에 있는 글자 16개예요. 소문자로 써도 돼요',

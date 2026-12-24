@@ -4,6 +4,10 @@ import 'dart:typed_data';
 /// 기기가 받는 형식 (I3 8절): 16 kHz 모노 16비트 WAV, 20초 이내
 const voiceSampleRate = 16000;
 const voiceLimit = Duration(seconds: 20);
+
+/// 기기는 가장 큰 소리가 이보다 작은 음성을 받지 않는다 (펌웨어 `family_voice.h`의
+/// `peak < 100`). 16비트 PCM 크기다.
+const voiceMinPeak = 100;
 const _wavHeader = 44;
 
 /// 녹음 중인 소리. 폰이 16 kHz를 주지 않아도 저장할 때 바꾼다.
@@ -83,13 +87,20 @@ class VoiceRecording {
 }
 
 /// 이 앱이 저장한 WAV의 소리 크기 0~1을 [bars]칸으로
-List<double> wavLevels(Uint8List wav, int bars) {
-  if (wav.length <= _wavHeader) return List.filled(bars, 0);
+List<double> wavLevels(Uint8List wav, int bars) =>
+    _levels(_wavSamples(wav), bars);
+
+/// 이 앱이 만든 WAV에서 가장 큰 소리 (0~32768). 기기가 재는 것과 같은 값이다.
+int wavPeak(Uint8List wav) =>
+    _wavSamples(wav).fold(0, (peak, s) => max(peak, s.abs()));
+
+List<int> _wavSamples(Uint8List wav) {
+  if (wav.length <= _wavHeader) return const [];
   final data = ByteData.sublistView(wav, _wavHeader);
-  return _levels([
+  return [
     for (var i = 0; i + 1 < data.lengthInBytes; i += 2)
       data.getInt16(i, Endian.little),
-  ], bars);
+  ];
 }
 
 List<double> _levels(List<int> samples, int bars) => [

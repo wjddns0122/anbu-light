@@ -34,7 +34,7 @@ class AppTextField extends StatelessWidget {
   /// 글자를 가린다 (비밀번호)
   final bool obscureText;
 
-  /// 자동 고침·추천 없이 넣은 그대로 받는다 (와이파이 이름·비밀번호)
+  /// 자동 고침·추천 없이 넣은 그대로 받는다 (와이파이 이름·비밀번호, 등록 코드)
   final bool literal;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(

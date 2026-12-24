@@ -139,15 +139,36 @@ void main() {
         'anbu-light://device/%E0%A4%A?c=ABCDEFGHJKLMNPQR',
         'anbu-light://device/%FF?c=ABCDEFGHJKLMNPQR',
         'anbu-light://other/anbu-009?c=ABCDEFGHJKLMNPQR',
+        // 라벨 프로그램(qr_label.py)이 만들지 않는 모양
+        'anbu-light://device/anbu-009?c=abcdefghjklmnpqr',
+        'anbu-light://device/anbu-009?c=ABCD-EFGH-JKLM-NPQR',
+        'anbu-light://device/anbu-009?c=ABCDEFGHJKLMNP01',
+        'anbu-light://device/anbu-009?c=ABCDEFGHJKLMNPQRS',
+        'anbu-light://device/anbu-009?c=ABCDEFGHJKLMNPQR&x=1',
+        'anbu-light://device/anbu-009?x=1&c=ABCDEFGHJKLMNPQR',
+        'anbu-light://device/anbu%2D009?c=ABCDEFGHJKLMNPQR',
+        'ANBU-LIGHT://device/anbu-009?c=ABCDEFGHJKLMNPQR',
+        ' $_qr',
+        '$_qr\n',
+        'anbu-light://device/${'a' * 33}?c=ABCDEFGHJKLMNPQR',
       ]) {
         expect(DeviceClaim.fromQr(raw), isNull, reason: raw);
       }
+      // 기기 ID는 32자까지
+      expect(
+        DeviceClaim.fromQr(
+          'anbu-light://device/${'a' * 32}?c=ABCDEFGHJKLMNPQR',
+        )?.deviceId,
+        'a' * 32,
+      );
     });
 
     test('라벨을 보고 끊어 쓰거나 소문자로 써도 된다', () {
       final c = DeviceClaim.fromInput(' anbu-009 ', 'abcd-efgh jklm-npqr')!;
       expect((c.deviceId, c.code), ('anbu-009', 'ABCDEFGHJKLMNPQR'));
       expect(DeviceClaim.fromInput('기기', 'ABCDEFGHJKLMNPQR'), isNull);
+      // 0·1은 등록 코드에 없다
+      expect(DeviceClaim.fromInput('anbu-009', 'ABCDEFGHJKLMNP01'), isNull);
     });
   });
 
@@ -295,6 +316,21 @@ void main() {
       await tester.pump();
       await tap(tester, find.text('기기 등록하기'));
       expect(repo.calls, ['register anbu-009 ABCDEFGHJKLMNPQR 하계동 E']);
+    });
+
+    testWidgets('등록 코드 칸은 키보드가 배우거나 고치지 않는다', (tester) async {
+      await pumpApp(
+        tester,
+        _container(_FakeRepo()),
+        signedIn: true,
+        location: Routes.registerQr,
+      );
+      await tap(tester, find.text('번호 직접 입력'));
+      final code = tester.widget<TextField>(_field(1));
+      expect(code.enableSuggestions, isFalse);
+      expect(code.autocorrect, isFalse);
+      expect(code.keyboardType, TextInputType.visiblePassword);
+      expect(code.obscureText, isFalse);
     });
 
     testWidgets('다른 QR이면 알리고 그대로 있는다', (tester) async {
