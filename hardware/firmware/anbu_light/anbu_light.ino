@@ -381,7 +381,7 @@ void checkWifi() {
       updateRing();
       break;
     case WIFI_EV_SAVED: logEvent("wifi_saved"); break;
-    case WIFI_EV_TRY_FAILED: logEvent("wifi_try_failed"); break;
+    case WIFI_EV_TRY_FAILED: logEvent("wifi_try_failed", wifiFailReason()); break;  // 값: 끊긴 이유 코드
     case WIFI_EV_SETUP_OFF:
       logEvent("wifi_setup_done");
       updateRing();

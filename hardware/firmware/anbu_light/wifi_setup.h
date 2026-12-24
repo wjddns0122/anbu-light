@@ -57,6 +57,8 @@ static int8_t tryResult = 0;      // 1 성공, -1 실패 (페이지 표시용)
 static uint32_t retrySavedAt = 0;
 static uint32_t setupCloseAt = 0;
 
+static volatile uint8_t wifiLastReason = 0;  // 마지막으로 끊긴 이유 (ESP-IDF wifi_err_reason_t: 15·202 비밀번호, 201 못 찾음)
+
 static WifiEvent wifiEvents[4];
 static uint8_t wifiEventCount = 0;
 
@@ -187,6 +189,8 @@ static void handleSave() {
   if (tryingNew) return redirectTo("/status");
   WiFi.scanDelete();
   tryingSaved = false;
+  wifiLastReason = 0;
+  Serial.printf("wifi try start scan=%d status=%d\n", WiFi.scanComplete(), (int)WiFi.status());
   trySsid = ssid;
   tryPass = pass;
   tryingNew = true;
@@ -269,6 +273,8 @@ static void leaveSetup() {
 // ---- 바깥에서 부르는 것 ----
 void wifiBegin() {
   WiFi.persistent(false);  // 시도한 값이 ESP 내부 저장소에 남지 않게. 저장은 wifiSaveCreds만 한다.
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { wifiLastReason = info.wifi_sta_disconnected.reason; },
+               ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   wifiLoadCreds();
   wifiStartedAt = millis();
   if (!wifiHaveCreds) {
@@ -285,15 +291,20 @@ void wifiBegin() {
 void wifiStartSetup() { enterSetup(SETUP_MANUAL); }
 bool wifiSetupActive() { return setupOn; }
 int wifiSetupReason() { return setupReason; }
+int wifiFailReason() { return wifiLastReason; }
 
 // loop에서 계속 부른다. 생긴 일을 하나씩 돌려준다 (없으면 WIFI_EV_NONE).
 WifiEvent wifiTick() {
+  // 페이지 요청을 먼저 처리한 뒤 시각을 읽는다. 반대로 하면 handleSave가 정한 tryAt이 now보다 늦어
+  // now - tryAt이 음수(부호 없는 수라 아주 큰 값)가 되고, 시도가 바로 실패 처리된다 (2026.12.24 실기 시험에서 발견).
+  if (setupOn) {
+    setupDns.processNextRequest();
+    setupWeb.handleClient();
+  }
   bool connected = WiFi.status() == WL_CONNECTED;
   if (connected) wifiEverConnected = true;
   uint32_t now = millis();
   if (setupOn) {
-    setupDns.processNextRequest();
-    setupWeb.handleClient();
     if (tryingNew) {
       if (connected) {
         wifiSaveCreds(trySsid, tryPass);
@@ -304,6 +315,7 @@ WifiEvent wifiTick() {
         if (setupCloseAt == 0) setupCloseAt = 1;
         wifiQueue(WIFI_EV_SAVED);
       } else if (now - tryAt >= WIFI_TRY_NEW_MS) {
+        Serial.printf("wifi try failed reason=%u status=%d\n", wifiLastReason, (int)WiFi.status());
         tryPass = "";
         tryingNew = false;
         tryResult = -1;
