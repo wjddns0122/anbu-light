@@ -9,6 +9,7 @@
 #include <WiFi.h>
 #include <sys/time.h>
 #include "cloud.h"
+#include "family_voice.h"
 #include "secrets.h"
 
 enum RecordType : uint8_t { REC_MOTION, REC_BUTTON, REC_ENV, REC_EVENT };
@@ -37,11 +38,12 @@ static SemaphoreHandle_t queueLock = nullptr;
 static volatile bool sendSoon = false;  // 알림 기록은 10초를 기다리지 않고 바로 보낸다
 
 // 서버 응답에서 읽은 것. 보내기 태스크가 넣고 메인 루프가 꺼낸다.
-enum NoteKind : uint8_t { NOTE_ALERT, NOTE_CLOSE };
+enum NoteKind : uint8_t { NOTE_ALERT, NOTE_CLOSE, NOTE_VOICE };
 struct UplinkNote {
   NoteKind kind;
   bool notified;  // NOTE_ALERT: 서버가 알림을 만들었고 보호자가 1명 이상 있음
-  uint32_t seq;   // NOTE_ALERT: 그 기록의 seq, NOTE_CLOSE: 닫힌 알림 기록의 seq (지금 부팅 것만 넘긴다)
+  int8_t code;    // NOTE_VOICE: FamilyResult
+  uint32_t seq;   // NOTE_ALERT: 그 기록의 seq, NOTE_CLOSE: 닫힌 알림 기록의 seq (지금 부팅 것만), NOTE_VOICE: 음성 번호
 };
 static QueueHandle_t noteQueue = nullptr;
 
@@ -128,8 +130,8 @@ static bool stringIs(const String &obj, const char *key, const char *value) {
   return i >= 0 && obj.startsWith(String("\"") + value + "\"", i);
 }
 
-static void pushNote(NoteKind kind, uint32_t seq, bool notified) {
-  UplinkNote n = {kind, notified, seq};
+static void pushNote(NoteKind kind, uint32_t seq, bool notified, int8_t code = 0) {
+  UplinkNote n = {kind, notified, code, seq};
   if (noteQueue) xQueueSend(noteQueue, &n, 0);
 }
 
@@ -164,6 +166,33 @@ static void readCommand(const String &o) {
   pushNote(NOTE_CLOSE, (uint32_t)seq, false);
 }
 
+// voice: null이면 false. {version, url}이면 url이 null인지와 함께 돌려준다 (I2 5절)
+static bool readVoice(const String &body, uint32_t &version, bool &hasUrl, String &url) {
+  int i = valueAt(body, "voice");
+  if (i < 0 || body[i] != '{') return false;
+  int end = body.indexOf('}', i);
+  if (end < 0) return false;
+  String o = body.substring(i, end + 1);
+  int64_t v;
+  if (!numberIn(o, "version", v) || v < 0 || v > 2147483647LL) return false;
+  version = (uint32_t)v;
+  url = "";
+  hasUrl = false;
+  int u = valueAt(o, "url");
+  if (u < 0) return false;
+  if (o[u] != '"') return true;  // null
+  for (int k = u + 1; k < (int)o.length(); k++) {
+    char c = o[k];
+    if (c == '"') {
+      hasUrl = url.length() > 0;
+      return true;
+    }
+    if (c == '\\' && k + 1 < (int)o.length()) c = o[++k];  // \/ 같은 이스케이프
+    url += c;
+  }
+  return false;  // 닫는 따옴표가 없다
+}
+
 static bool sendBatch() {
   static Record batch[BATCH_SIZE];
   xSemaphoreTake(queueLock, portMAX_DELAY);
@@ -184,8 +213,10 @@ static bool sendBatch() {
   json.reserve(count * 150 + 200);
   char head[200];
   snprintf(head, sizeof(head),
-           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.5.0\",\"test_mode\":%s,\"dropped\":%lu,\"records\":[",
-           DEVICE_ID, (unsigned long)bootId, uplinkTestMode ? "true" : "false", (unsigned long)dropped);
+           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.6.0\",\"test_mode\":%s,\"dropped\":%lu,"
+           "\"voice_version\":%lu,\"records\":[",
+           DEVICE_ID, (unsigned long)bootId, uplinkTestMode ? "true" : "false", (unsigned long)dropped,
+           (unsigned long)familyVersion);
   json += head;
   for (int i = 0; i < count; i++) {
     if (i) json += ',';
@@ -211,9 +242,14 @@ static bool sendBatch() {
   int code = http.POST(json);
   String body = code == 200 ? http.getString() : String();
   http.end();
+  uint32_t voiceVersion = 0;
+  bool voiceHasUrl = false;
+  String voiceUrl;
+  bool voiceGot = false;
   if (code == 200) {
     readObjects(body, "alerts", readAlert);
     readObjects(body, "commands", readCommand);
+    voiceGot = readVoice(body, voiceVersion, voiceHasUrl, voiceUrl);
   }
 
   if (code == 200) {
@@ -223,6 +259,10 @@ static bool sendBatch() {
     xSemaphoreGive(queueLock);
   }
   Serial.printf("uplink code=%d count=%d pending=%lu\n", code, count, (unsigned long)(nextSeq - firstSeq));
+  if (voiceGot) {  // 기록 확인을 마친 뒤 내려받는다 (몇 초 걸림, 그동안 보내기는 쉰다)
+    int r = familyApply(voiceVersion, voiceHasUrl, voiceUrl);
+    if (r != FAMILY_NONE) pushNote(NOTE_VOICE, voiceVersion, false, (int8_t)r);
+  }
   return code == 200;
 }
 
