@@ -1,6 +1,8 @@
 // 원본 기록을 모아 서버로 보낸다. 형식은 hardware/데이터_약속.md.
 // 보내기는 별도 태스크에서 해서 통신이 느려도 버튼과 음성은 멈추지 않는다.
 // 아직 못 보낸 기록은 RAM에만 있어 전원이 꺼지면 사라진다.
+// 200 응답 본문(약속 I2, docs/기기_통신/02_응답.md)에서 alerts[].notified와 commands[]의 alert_closed를 읽어
+// 메인 루프에 넘긴다 (uplinkTakeNote). 상태는 메인 루프만 바꾼다.
 #pragma once
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
@@ -32,10 +34,22 @@ static uint32_t droppedCount = 0;
 static uint32_t bootId = 0;
 static bool uplinkTestMode = true;
 static SemaphoreHandle_t queueLock = nullptr;
+static volatile bool sendSoon = false;  // 알림 기록은 10초를 기다리지 않고 바로 보낸다
 
-void uplinkPush(RecordType type, int value = 0, const char *name = nullptr, float temp = 0, float hum = 0) {
-  if (!queueLock) return;
+// 서버 응답에서 읽은 것. 보내기 태스크가 넣고 메인 루프가 꺼낸다.
+enum NoteKind : uint8_t { NOTE_ALERT, NOTE_CLOSE };
+struct UplinkNote {
+  NoteKind kind;
+  bool notified;  // NOTE_ALERT: 서버가 알림을 만들었고 보호자가 1명 이상 있음
+  uint32_t seq;   // NOTE_ALERT: 그 기록의 seq, NOTE_CLOSE: 닫힌 알림 기록의 seq (지금 부팅 것만 넘긴다)
+};
+static QueueHandle_t noteQueue = nullptr;
+
+// 기록을 넣고 그 seq를 돌려준다 (H4가 마지막 알림 기록의 seq를 기억하는 데 쓴다). 대기열이 없으면 0.
+uint32_t uplinkPush(RecordType type, int value = 0, const char *name = nullptr, float temp = 0, float hum = 0) {
+  if (!queueLock) return 0;
   xSemaphoreTake(queueLock, portMAX_DELAY);
+  uint32_t seq = nextSeq;
   queueData[nextSeq % QUEUE_SIZE] = {nextSeq, millis(), name, temp, hum, (int16_t)value, type};
   nextSeq++;
   if (nextSeq - firstSeq > QUEUE_SIZE) {
@@ -43,7 +57,12 @@ void uplinkPush(RecordType type, int value = 0, const char *name = nullptr, floa
     droppedCount++;
   }
   xSemaphoreGive(queueLock);
+  return seq;
 }
+
+void uplinkSendSoon() { sendSoon = true; }
+
+bool uplinkTakeNote(UplinkNote &note) { return noteQueue && xQueueReceive(noteQueue, &note, 0) == pdTRUE; }
 
 bool clockReady() { return time(nullptr) > 1700000000; }
 
@@ -69,6 +88,82 @@ static void appendRecord(String &json, const Record &r, int64_t nowEpochMs, uint
   json += buf;
 }
 
+// ---- 200 응답 읽기 ----
+// 필요한 두 배열(alerts, commands)만 읽는다. 둘 다 값 안에 { } [ ]가 없는 평평한 객체의 배열이다.
+// 형식이 예상과 다르면 그 항목을 건너뛴다 (기록 보내기는 그대로 성공으로 본다).
+static int skipSpace(const String &s, int i) {
+  while (i < (int)s.length() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++;
+  return i;
+}
+
+// "key": 뒤의 값이 시작하는 위치. 없으면 -1.
+static int valueAt(const String &s, const char *key, int from = 0) {
+  String k = String("\"") + key + "\"";
+  int i = s.indexOf(k, from);
+  if (i < 0) return -1;
+  i = skipSpace(s, i + k.length());
+  if (i >= (int)s.length() || s[i] != ':') return -1;
+  return skipSpace(s, i + 1);
+}
+
+static bool numberIn(const String &obj, const char *key, int64_t &out) {
+  int i = valueAt(obj, key);
+  if (i < 0) return false;
+  bool neg = i < (int)obj.length() && obj[i] == '-';
+  if (neg) i++;
+  if (i >= (int)obj.length() || !isdigit((unsigned char)obj[i])) return false;
+  int64_t v = 0;
+  while (i < (int)obj.length() && isdigit((unsigned char)obj[i]) && v < 1000000000000LL) v = v * 10 + (obj[i++] - '0');
+  out = neg ? -v : v;
+  return true;
+}
+
+static bool trueIn(const String &obj, const char *key) {
+  int i = valueAt(obj, key);
+  return i >= 0 && obj.startsWith("true", i);
+}
+
+static bool stringIs(const String &obj, const char *key, const char *value) {
+  int i = valueAt(obj, key);
+  return i >= 0 && obj.startsWith(String("\"") + value + "\"", i);
+}
+
+static void pushNote(NoteKind kind, uint32_t seq, bool notified) {
+  UplinkNote n = {kind, notified, seq};
+  if (noteQueue) xQueueSend(noteQueue, &n, 0);
+}
+
+static void readObjects(const String &body, const char *key, void (*each)(const String &)) {
+  int i = valueAt(body, key);
+  if (i < 0 || body[i] != '[') return;  // 없거나 null이면 건너뛴다
+  i++;
+  for (;;) {
+    i = skipSpace(body, i);
+    if (i >= (int)body.length() || body[i] == ']') return;
+    if (body[i] == ',') {
+      i++;
+      continue;
+    }
+    if (body[i] != '{') return;
+    int end = body.indexOf('}', i);
+    if (end < 0) return;
+    each(body.substring(i, end + 1));
+    i = end + 1;
+  }
+}
+
+static void readAlert(const String &o) {
+  int64_t seq;
+  if (numberIn(o, "seq", seq) && seq > 0) pushNote(NOTE_ALERT, (uint32_t)seq, trueIn(o, "notified"));
+}
+
+static void readCommand(const String &o) {
+  int64_t boot, seq;
+  if (!stringIs(o, "type", "alert_closed") || !numberIn(o, "boot_id", boot) || !numberIn(o, "seq", seq)) return;
+  if (boot != (int64_t)bootId || seq <= 0) return;  // 다른 부팅의 명령은 무시한다
+  pushNote(NOTE_CLOSE, (uint32_t)seq, false);
+}
+
 static bool sendBatch() {
   static Record batch[BATCH_SIZE];
   xSemaphoreTake(queueLock, portMAX_DELAY);
@@ -89,7 +184,7 @@ static bool sendBatch() {
   json.reserve(count * 150 + 200);
   char head[200];
   snprintf(head, sizeof(head),
-           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.4.0\",\"test_mode\":%s,\"dropped\":%lu,\"records\":[",
+           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.5.0\",\"test_mode\":%s,\"dropped\":%lu,\"records\":[",
            DEVICE_ID, (unsigned long)bootId, uplinkTestMode ? "true" : "false", (unsigned long)dropped);
   json += head;
   for (int i = 0; i < count; i++) {
@@ -114,7 +209,12 @@ static bool sendBatch() {
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Token", DEVICE_TOKEN);
   int code = http.POST(json);
+  String body = code == 200 ? http.getString() : String();
   http.end();
+  if (code == 200) {
+    readObjects(body, "alerts", readAlert);
+    readObjects(body, "commands", readCommand);
+  }
 
   if (code == 200) {
     uint32_t sentUpTo = batch[count - 1].seq + 1;
@@ -139,7 +239,8 @@ static void uplinkTask(void *) {
     }
     if (!connected) continue;
     if (CLOUD_URL[0] != '\0' && !clockReady()) continue;  // 인증서 확인에는 맞는 시각이 필요하다
-    if (!more && millis() - lastTry < SEND_PERIOD_MS && nextSeq - firstSeq < BATCH_SIZE) continue;
+    if (!more && !sendSoon && millis() - lastTry < SEND_PERIOD_MS && nextSeq - firstSeq < BATCH_SIZE) continue;
+    sendSoon = false;
     lastTry = millis();
     more = sendBatch() && nextSeq > firstSeq;  // 밀린 것이 있으면 이어서 보낸다
   }
@@ -150,6 +251,7 @@ static void uplinkTask(void *) {
 void uplinkBegin(bool testMode) {
   uplinkTestMode = testMode;
   queueLock = xSemaphoreCreateMutex();
+  noteQueue = xQueueCreate(16, sizeof(UplinkNote));
   bootId = esp_random() & 0x7fffffff;  // 무선을 켠 뒤라야 난수가 고르다
   configTime(9 * 3600, 0, "kr.pool.ntp.org", "time.google.com");
   xTaskCreatePinnedToCore(uplinkTask, "uplink", 12288, nullptr, 1, nullptr, 0);

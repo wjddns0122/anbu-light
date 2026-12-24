@@ -6,7 +6,7 @@
 |---|---|
 | [배선.md](배선.md) | 연결표, 점검 결과, **11.29 발화 사고 기록과 재발 방지**, 남은 일 |
 | [test/README.md](test/README.md) | 부품 하나씩 점검하는 순서와 업로드 방법 |
-| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.4.0`). 맨 위 주석에 LED·버튼·시리얼 명령. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h) |
+| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.5.0`). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h). 올리는 방법은 아래 "펌웨어 올리기" |
 | [데이터_약속.md](데이터_약속.md) | 기기 → 서버 원본 기록 형식, Mac 수집 방법 |
 | [share_ai/](share_ai/README.md) | AI·백엔드 담당에게 넘긴 API 명세·샘플·시험 스크립트 |
 | [cloud/](cloud/README.md) | Supabase 시험 수신 (함수, 표) |
@@ -19,15 +19,29 @@
 | ID | 할 일 | 끝 | 필요한 것 |
 |---|---|---|---|
 | H2 | 클라우드 HTTPS 전송 실기 확인 | 12.03 | |
-| H5 | 시험 모드 끄기, 시각 동기화로 야간 판정 | 12.07 | |
+| H5 | 시험 모드 끄기, 시각 동기화로 야간 판정 | 12.07 | `fw 0.5.0`부터 기본이 실제 모드 (12.24). 시험은 `-DANBU_TEST_MODE=1` |
 | H6 | 2대째 조립 | 12.10 | LED 링·쉴드 확보 (예산 550원 남음 → 운영본부 협의) |
-| H3 | 서버 성공 응답 뒤에만 "알림을 보냈어요" | 12.17 | I2 (구승민과 12.10 확정) |
-| H4 | 서버의 알림 종료 명령으로 기기 상태 해제 | 12.17 | I2 |
+| H3 | 서버 성공 응답 뒤에만 "알림을 보냈어요" | 12.17 | `fw 0.5.0` (12.24). `notified=false` 경로는 1호기 실기 확인, `true` 경로는 가구 등록(F10) 뒤 확인 |
+| H4 | 서버의 알림 종료 명령으로 기기 상태 해제 | 12.17 | `fw 0.5.0` (12.24). 실기 확인은 가구 등록(F10) 뒤 |
 | H7 | 케이스 3D 출력 | 12.14 | 아래 요구사항 |
 | H8 | Wi-Fi 설정 페이지 (기기 임시 Wi-Fi) | 12.23 | 1·2호기 실기 통과 (12.24, 배선.md). 남은 시험 4·6·7·8 |
 | H9 | 가족 음성 내려받기·재생 | 12.29 | B8, I2 (음성 버전·주소) |
 
 12.24~29에 통합 테스트 2(설치 → 음성 → 알림 전체)와 케이스에 넣은 상태의 안전 점검을 마치고 12.30에 2대로 시범 운영을 시작한다 (PRD 10장).
+
+## 펌웨어 올리기
+
+1. 음성 파일 만들기: `python3 hardware/firmware/anbu_light/make_voice.py` (`fw 0.5.0`에서 `sending`·`fail` 두 음성이 늘어 **다시 만들어야 컴파일된다**).
+2. 기기별 `secrets.h`: 새 기기는 `python3 hardware/tools/make_secrets.py <기기 ID>` → `~/anbu-secrets/<기기 ID>/secrets.h` (저장소 밖, 토큰은 화면에 안 보임).
+3. 올리기 (기본 = **실제 모드**, 시범 운영용):
+   ```bash
+   arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app,UploadSpeed=115200 --upload -p <포트> \
+     --build-property "compiler.cpp.extra_flags=-I$HOME/anbu-secrets/<기기 ID>" hardware/firmware/anbu_light
+   ```
+   - 시험 모드는 `extra_flags`에 `-DANBU_TEST_MODE=1`을 더한다 (대기 몇 초, 시리얼 시험 명령).
+   - **스케치 폴더에 `secrets.h`가 있으면 그 파일이 `-I`보다 먼저 쓰인다.** 기기별로 고르려면 스케치 폴더의 `secrets.h`를 `~/anbu-secrets/<기기 ID>/`로 옮긴다.
+   - 업로드 속도는 115200. 기본 921600에서는 1호기가 `Invalid head of packet`으로 실패했다 (12.24).
+   - 포트가 몇 호기인지 모르면 MAC으로 구분한다: 2호기 `38:3e:51:d4:80:64`, 1호기 `38:3e:51:d6:b4:04` (`esptool --port <포트> read-mac`).
 
 ## Wi-Fi 설정 (설치할 때, H8)
 
