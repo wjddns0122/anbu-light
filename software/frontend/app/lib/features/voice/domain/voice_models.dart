@@ -1,57 +1,25 @@
-class VoiceSchedule {
-  const VoiceSchedule(this.title, this.detail);
-  final String title;
-  final String detail;
-}
-
-class VoiceHistoryEntry {
-  const VoiceHistoryEntry({
-    required this.at,
-    required this.description,
-    required this.by,
+/// 저장한 목소리 하나 (I3 8절 `voice_messages`)
+class VoiceMessage {
+  const VoiceMessage({
+    required this.path,
+    required this.createdAt,
+    this.duration,
+    this.by,
   });
 
-  final String at;
-  final String description;
-  final String by;
+  /// `voice` 버킷 안의 경로
+  final String path;
+  final DateTime createdAt;
+  final Duration? duration;
+
+  /// 녹음한 보호자의 이름 (별칭)
+  final String? by;
 }
 
-/// C4 가족 음성
+/// C4 가족 음성. [messages]는 최근 것부터이고 첫 번째가 지금 목소리다.
 class FamilyVoice {
-  const FamilyVoice({
-    required this.recordedNote,
-    required this.savedOnDevice,
-    required this.duration,
-    required this.waveform,
-    required this.playedBars,
-    required this.phrase,
-    required this.schedule,
-    required this.history,
-  });
+  const FamilyVoice({required this.alias, required this.messages});
 
-  final String recordedNote;
-  final bool savedOnDevice;
-  final String duration;
-
-  /// 막대 높이 0~1
-  final List<double> waveform;
-  final int playedBars;
-  final String phrase;
-  final List<VoiceSchedule> schedule;
-  final List<VoiceHistoryEntry> history;
-}
-
-/// A7 녹음 화면 고정 값
-class RecordingGuide {
-  const RecordingGuide({
-    required this.phrase,
-    required this.tip,
-    required this.limitSeconds,
-    required this.format,
-  });
-
-  final String phrase;
-  final String tip;
-  final int limitSeconds;
-  final String format;
+  final String alias;
+  final List<VoiceMessage> messages;
 }
