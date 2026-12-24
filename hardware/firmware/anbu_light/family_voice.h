@@ -65,7 +65,9 @@ static uint32_t wavLe32(const uint8_t *p) {
 static uint16_t wavLe16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 
 // PCM 16비트 16 kHz WAV(모노, 또는 스테레오면 왼쪽)를 모노 샘플로 바꿔 wr에 넘긴다.
-static int wavCopy(WavRead rd, void *rctx, WavWrite wr, void *wctx, uint32_t &samples, uint16_t &peak) {
+// maxSamples를 넘는 부분은 버린다 (가족 음성 22초, 음성 바로 보내기 32초)
+static int wavCopy(WavRead rd, void *rctx, WavWrite wr, void *wctx, uint32_t &samples, uint16_t &peak,
+                   uint32_t maxSamples = FAMILY_MAX_SAMPLES) {
   samples = 0;
   peak = 0;
   uint8_t head[12];
@@ -108,7 +110,7 @@ static int wavCopy(WavRead rd, void *rctx, WavWrite wr, void *wctx, uint32_t &sa
         if (!unknown) left -= got;
         got -= got % frame;
         size_t n = got / frame;
-        if (samples + n > FAMILY_MAX_SAMPLES) n = FAMILY_MAX_SAMPLES - samples;
+        if (samples + n > maxSamples) n = maxSamples - samples;
         for (size_t i = 0; i < n; i++) {
           int16_t v = (int16_t)wavLe16(raw + i * frame);
           out[i] = v;
@@ -117,7 +119,7 @@ static int wavCopy(WavRead rd, void *rctx, WavWrite wr, void *wctx, uint32_t &sa
         }
         if (n > 0 && !wr(wctx, out, n)) return FAMILY_ERR_WRITE;
         samples += n;
-        if (ended || samples >= FAMILY_MAX_SAMPLES) break;
+        if (ended || samples >= maxSamples) break;
       }
       if (samples < FAMILY_MIN_SAMPLES || peak < 100) return FAMILY_ERR_SHORT;
       return FAMILY_UPDATED;

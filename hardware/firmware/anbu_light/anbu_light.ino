@@ -8,6 +8,8 @@
 //   그 뒤에라도 true가 오면 "알림을 보냈어요". 기록은 성공할 때까지 계속 다시 보낸다.
 // 알림 종료 (H4, 같은 문서 4절): 보호자·담당자가 알림을 닫으면 서버가 alert_closed 명령을 주고, 기기는 알림 상태를 푼다.
 // 가족 음성 (H9, family_voice.h): 보호자가 앱에서 녹음한 음성을 서버에서 받아 무동작 확인 질문에 쓴다. 없으면 내장 음성.
+// 음성 바로 보내기 (H13, voice_push.h): 보호자가 보낸 음성을 롱 폴링으로 받자마자 "띵동" 뒤 받으면서 튼다.
+//   재생 중이나 끝난 뒤 30초 안에 버튼을 짧게 누르면 보호자 앱에 "들으셨어요"가 뜬다.
 //
 // 링 표시
 //   파랑(약)      PIR 예열
@@ -32,11 +34,13 @@
 //   w Wi-Fi 설정 모드 열기 (저장된 값은 새 값이 연결될 때까지 그대로)
 //   v 가족 음성 재생 경로 시험: 내장 "확인됐어요" 음성을 가족 음성 파일로 써 둔다 (재부팅하면 안 씀). 그 뒤 i로 확인 질문
 //   f 넘겨주기 초기화 바로 실행 (저장한 집 Wi-Fi가 지워져 앱이나 설정 페이지로 다시 넣어야 한다)
+//   p <주소> 그 WAV(16 kHz 모노)를 음성 바로 보내기처럼 받으면서 튼다. 같은 Wi-Fi의 http 주소도 된다 (서버에 알리지 않음)
 #include <ESP_I2S.h>
 #include <Wire.h>
 #include "uplink.h"
 #include "voice.h"
 #include "wifi_setup.h"
+#include "voice_push.h"
 
 // 시험 모드: 대기 시간이 몇 초로 줄고 시험 명령을 받는다. 시범 운영 기기는 반드시 0 (H5).
 // 시험할 때는 컴파일 옵션으로 켠다: --build-property "compiler.cpp.extra_flags=-DANBU_TEST_MODE=1 ..."
@@ -207,6 +211,37 @@ bool sayFamily() {
   return true;
 }
 
+// 음성 바로 보내기 (voice_push.h): 고리 버퍼에서 꺼내 튼다. 앱이 최대 크기를 0.9 FS로 맞춰 보내므로 내장 음성과 같은 비율로 줄인다
+bool pushPrimed = false;
+void pumpPush() {
+  static int16_t block[256 * 2];
+  if (!pushPrimed) {  // 0.3초 모일 때까지 기다린다 (받기가 끝났으면 바로)
+    if (pushRingCount() < PUSH_PREBUFFER && !pushEnded) return;
+    pushPrimed = true;
+  }
+  int frames = 0;
+  int16_t s;
+  while (frames < 256 && pushRingPop(s)) {
+    int16_t v = (int16_t)((int32_t)s * VOICE_PEAK / 32767);
+    block[frames * 2] = block[frames * 2 + 1] = v;
+    frames++;
+  }
+  if (frames == 0) {
+    if (pushEnded) {  // 다 틀었다. 뒤의 무음은 평소 경로로 보낸다
+      pushPlaying = false;
+      pushFinished = true;
+      pushHeardUntil = millis() + PUSH_HEARD_MS;
+      tailLeft = SAMPLE_RATE / 5;
+      Serial.println("push played");
+      return;
+    }
+    memset(block, 0, 64 * 4);  // 망이 느려 비었다. 잠깐 무음을 넣고 이어서 튼다
+    i2s.write((const uint8_t *)block, 64 * 4);
+    return;
+  }
+  i2s.write((const uint8_t *)block, frames * 4);
+}
+
 // 무동작 확인 질문: 가족 음성이 있으면 그것, 없으면 내장 음성
 void sayCheck() {
   if (!sayFamily()) say(VOICE_CHECK, VOICE_CHECK_LEN);
@@ -222,6 +257,10 @@ void say(const int16_t *data, size_t length) {
 
 void pumpAudio() {
   if (!audioOn) return;
+  if (pushPlaying) {
+    pumpPush();
+    return;
+  }
   if (!familyPlaying && voiceLeft == 0 && tailLeft == 0) {  // 끝의 무음까지 보냈으면 클럭을 멈춘다
     audioStop();
     return;
@@ -347,6 +386,7 @@ void updateCheck() {
 }
 
 void shortPress() {
+  if (pushPlaying || (pushHeardUntil != 0 && (int32_t)(millis() - pushHeardUntil) < 0)) pushHeard = true;  // 보낸 음성을 들으셨다
   if (state == ALERT_EMERGENCY) {  // 당황해서 다시 눌러 취소되는 일을 막는다. 지금 전달 상태를 다시 말한다
     logEvent("button_ignored_emergency");
     sayNotifyState();
@@ -638,10 +678,10 @@ void familyTestFill() {
 }
 
 void printStatus() {
-  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d voice=%lu/%d\n",
+  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d voice=%lu/%d push=%d\n",
                 state, tempState, night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000),
                 WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0, notifyState, TEST_MODE ? 1 : 0,
-                (unsigned long)familyVersion, familyReady ? 1 : 0);
+                (unsigned long)familyVersion, familyReady ? 1 : 0, pushPlaying ? 2 : (pushAllowed ? 1 : 0));
 }
 
 void checkCommands() {
@@ -673,6 +713,16 @@ void checkCommands() {
     case 'w': wifiStartSetup(); break;
     case 'v': familyTestFill(); break;
     case 'f': handoverReset(); break;
+    case 'p': {  // p <http 주소>: 그 WAV를 음성 바로 보내기처럼 받으면서 튼다 (서버에 알리지 않음)
+      String u = Serial.readStringUntil('\n');
+      u.trim();
+      if (u.length() > 0 && u.length() < sizeof(pushTestBuf)) {
+        u.toCharArray(pushTestBuf, sizeof(pushTestBuf));
+        pushTestReq = true;
+        Serial.println("cmd=push_test");
+      }
+      break;
+    }
   }
 }
 
@@ -690,12 +740,46 @@ void setup() {
   wifiBegin();  // 저장된 집 Wi-Fi로 붙거나, 없으면 설정 모드 (wifi_setup.h)
   familyBegin();  // 저장된 가족 음성 (family_voice.h)
   uplinkBegin(TEST_MODE);
+  pushBegin();  // 음성 바로 보내기 롱 폴링 (voice_push.h)
   logEvent("boot", TEST_MODE ? 1 : 0);
   delay(1500);
 
   say(VOICE_OK, 0);  // 시작 점검: 무음만 보내고 클럭을 멈춘다
 
   updateRing();
+}
+
+// ---- 음성 바로 보내기 (voice_push.h) ----
+// 띵동: 두 음 (0.15초 + 0.25초)
+void playChime() {
+  playBlocking(nullptr, SAMPLE_RATE * 15 / 100, 9000, 880);
+  playBlocking(nullptr, SAMPLE_RATE * 25 / 100, 9000, 660);
+}
+
+void checkPush() {
+  if (pushStartReq) {
+    pushStartReq = false;
+    if (state != NORMAL) {
+      pushAbort = true;
+    } else {
+      Serial.println("push start");
+      stopFamily();
+      voiceLeft = 0;
+      tailLeft = 0;
+      playChime();
+      pushPrimed = false;
+      pushPlaying = audioStart();
+      if (!pushPlaying) pushAbort = true;
+    }
+  }
+  if (pushPlaying && state != NORMAL) {  // 알림·확인 질문이 시작됐다. 그쪽 소리가 먼저다
+    pushPlaying = false;
+    pushAbort = true;
+    Serial.println("push aborted");
+  }
+  if (pushHeardUntil != 0 && (int32_t)(millis() - pushHeardUntil) >= 0) pushHeardUntil = 0;
+  // 새 음성을 받아도 되는 때: 평소 상태, 설정 모드 아님, 다른 소리 없음
+  pushAllowed = state == NORMAL && !wifiSetupActive() && !audioOn && !pushPlaying && !pushStartReq;
 }
 
 void loop() {
@@ -718,6 +802,7 @@ void loop() {
     okLightUntil = 0;
     updateRing();
   }
+  checkPush();
   pumpAudio();
   delay(1);
 }
