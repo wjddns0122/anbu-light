@@ -42,7 +42,7 @@ jobs:
       - name: pgTAP 시험
         run: supabase test db --workdir software/backend
 
-  # 함수 단위 시험 (DB·FCM·기상청은 흉내 낸다). B6 push, I2 수신(ingest), B10 특보(weather), F11 음성 바로 보내기(voice-push)
+  # 함수 단위 시험 (DB·FCM·기상청은 흉내 낸다). B6 push, I2 수신(ingest), B10 특보(weather), B13 음성 바로 보내기(voice-push)
   # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts
   function-test:
     name: 함수 시험 (Deno)

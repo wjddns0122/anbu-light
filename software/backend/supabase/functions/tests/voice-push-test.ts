@@ -1,4 +1,4 @@
-// 음성 바로 보내기(F11) 함수(voice-push) 단위 시험. DB, Storage, 시계는 흉내 낸다 (네트워크, 비밀값 없이 돈다).
+// 음성 바로 보내기(B13) 함수(voice-push) 단위 시험. DB, Storage, 시계는 흉내 낸다 (네트워크, 비밀값 없이 돈다).
 // 어느 행을 줄지(가구, 틀 시각, 24시간, 3번, 120초)와 재생 결과를 남기는 규칙은 DB 함수 public.claim_voice_push·ack_voice_push가 맡고
 // tests/database/voice_push.test.sql에서 시험한다. 여기서는 인증, 롱 폴링(1초 간격, wait 자르기), 응답 모양을 본다.
 // 실행 (저장소 루트): deno test software/backend/supabase/functions/tests/voice-push-test.ts

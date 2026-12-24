@@ -1,4 +1,4 @@
-// 음성 바로 보내기(F11)의 기기 쪽 처리. 설계는 software/backend/docs/F11_음성_바로_보내기.md, 규격은 hardware/share_ai/openapi.yaml.
+// 음성 바로 보내기(B13)의 기기 쪽 처리. 설계는 software/backend/docs/B13_음성_바로_보내기.md, 규격은 hardware/share_ai/openapi.yaml.
 // DB 연결은 VoicePushDeps로 받아 단위 시험에서 흉내 낸다. index.ts가 Supabase에 연결한다.
 // 기기 인증은 수신 함수(ingest)와 같다: X-Device-Token을 SHA-256 해시로 바꿔 devices.token_hash와 비교하고,
 // 없는 기기와 틀린 토큰은 같은 응답(401)을 준다.

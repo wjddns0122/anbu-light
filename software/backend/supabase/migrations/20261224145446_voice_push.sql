@@ -1,4 +1,4 @@
--- 음성 바로 보내기 (F11, 2026-12-24 팀장 승인). 설계와 흐름은 software/backend/docs/F11_음성_바로_보내기.md다.
+-- 음성 바로 보내기 (B13, 2026-12-24 팀장 승인). 설계와 흐름은 software/backend/docs/B13_음성_바로_보내기.md다.
 -- 보호자가 앱에서 녹음해 보낸 음성을 기기가 받자마자 한 번 튼다. 확인 질문용 가족 음성(voice_messages, B8)과는 별개다.
 -- 1. 표 voice_pushes와 읽기 정책
 -- 2. 비공개 Storage 버킷 voice-push와 storage.objects 정책 (경로 앞의 가구 ID로 거른다)

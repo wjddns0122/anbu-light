@@ -1,5 +1,5 @@
--- 음성 바로 보내기(F11) 시험. 실행: supabase test db --workdir software/backend
--- 기준: software/backend/docs/F11_음성_바로_보내기.md
+-- 음성 바로 보내기(B13) 시험. 실행: supabase test db --workdir software/backend
+-- 기준: software/backend/docs/B13_음성_바로_보내기.md
 -- voice-push 버킷 설정과 storage.objects 정책, send_voice_push(앱), voice_pushes 읽기 정책,
 -- claim_voice_push·ack_voice_push(Edge Function voice-push, service_role)를 본다.
 -- 권한 형태(b2_tables·b2_rpc·b2_service_rpc)는 b2_rls.test.sql이 본다. 함수의 인증·롱 폴링은 functions/tests/voice-push-test.ts가 본다.

@@ -1,4 +1,4 @@
-// 음성 바로 보내기(F11) 기기 쪽. 설계는 software/backend/docs/F11_음성_바로_보내기.md, 규격은 hardware/share_ai/openapi.yaml.
+// 음성 바로 보내기(B13) 기기 쪽. 설계는 software/backend/docs/B13_음성_바로_보내기.md, 규격은 hardware/share_ai/openapi.yaml.
 // Supabase JWT 검사는 끄고(verify_jwt=false) 수신 함수(ingest)와 같은 기기별 토큰(X-Device-Token)으로 직접 인증한다.
 // 처리는 voice-push.ts가 하고, 이 파일은 DB에 연결한다.
 import { createClient } from "@supabase/supabase-js";
