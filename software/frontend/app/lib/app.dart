@@ -10,6 +10,7 @@ import 'features/activity/presentation/activity_providers.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/home/presentation/home_providers.dart';
+import 'features/life_settings/presentation/life_settings_providers.dart';
 import 'features/push/presentation/push_providers.dart';
 import 'features/text_size/presentation/text_size_scope.dart';
 
@@ -63,6 +64,8 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     ref.invalidate(closedAlertProvider);
     ref.invalidate(todayActivityProvider);
     ref.invalidate(weekActivityProvider);
+    // 다른 가족이나 기관이 바꾼 생활 시간(외출 등)도 보이게 한다
+    ref.invalidate(lifeSettingsProvider);
   }
 
   /// 라우터가 첫 화면을 잡기 전에 열면 첫 화면에 덮이므로, 잡힌 뒤에 연다.

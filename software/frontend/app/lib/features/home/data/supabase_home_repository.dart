@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../alerts/data/alert_rows.dart';
+import '../../life_settings/data/supabase_life_settings_repository.dart';
 import '../domain/home_repository.dart';
 import '../domain/home_state.dart';
 import 'home_presenter.dart';
@@ -94,13 +95,18 @@ class SupabaseHomeRepository implements HomeRepository {
       );
     }
 
-    final installedAt = await readInstalledAt(_client, h.householdId);
+    // 확인 시작·주무시는 시간·외출은 가구의 생활 시간(F14)을 따른다
+    final (installedAt, settings) = await (
+      readInstalledAt(_client, h.householdId),
+      readLifeSettings(_client, h.householdId),
+    ).wait;
     if (h.status == 'offline') {
       return presentHome(
         h,
         now: now,
         testMode: testMode,
         installedAt: installedAt,
+        settings: settings,
       );
     }
 
@@ -121,6 +127,7 @@ class SupabaseHomeRepository implements HomeRepository {
       testMode: testMode,
       activityPending: device != null && device['activity_at'] == null,
       installedAt: installedAt,
+      settings: settings,
     );
   }
 }
