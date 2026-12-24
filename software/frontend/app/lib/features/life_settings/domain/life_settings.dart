@@ -115,6 +115,12 @@ class LifeSettings {
         : today;
   }
 
+  /// [now] 다음(늦은) 일어나시는 시각. 밤에 보낸 음성을 이때 튼다 (F12 B12)
+  DateTime nextWake(DateTime now) {
+    final today = kstDayAt(now, minute: nightTo);
+    return today.isAfter(now) ? today : kstDayAt(now, days: 1, minute: nightTo);
+  }
+
   /// [now] 다음(늦은) 주무시는 시작 시각
   DateTime nextNight(DateTime now) {
     final today = kstDayAt(now, minute: nightFrom);
