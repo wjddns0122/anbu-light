@@ -6,7 +6,7 @@
 |---|---|
 | [배선.md](배선.md) | 연결표, 점검 결과, **11.29 발화 사고 기록과 재발 방지**, 남은 일 |
 | [test/README.md](test/README.md) | 부품 하나씩 점검하는 순서와 업로드 방법 |
-| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.6.0`). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h). 올리는 방법은 아래 "펌웨어 올리기" |
+| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.7.0`). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h). 올리는 방법은 아래 "펌웨어 올리기" |
 | [데이터_약속.md](데이터_약속.md) | 기기 → 서버 원본 기록 형식, Mac 수집 방법 |
 | [share_ai/](share_ai/README.md) | AI·백엔드 담당에게 넘긴 API 명세·샘플·시험 스크립트 |
 | [cloud/](cloud/README.md) | Supabase 시험 수신 (함수, 표) |

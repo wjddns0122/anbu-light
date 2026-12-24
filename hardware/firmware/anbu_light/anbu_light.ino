@@ -16,6 +16,7 @@
 //   노랑          무동작 확인 요청, 고온·저온
 //   빨강          무응답 또는 비상 (알림 상태)
 //   보라          Wi-Fi 설정 모드: 임시 Wi-Fi "AnbuLight-<기기 ID>"에 휴대폰으로 접속해 집 Wi-Fi를 넣는다 (wifi_setup.h)
+//   하양(약)      서버가 기기를 거절함 (401·403·404: 토큰·기기 등록 확인). 야간에는 꺼짐
 //   (연결 끊김 표시는 서버 연동 때 추가)
 //
 // 버튼: 짧게 = "괜찮아요", 3초 길게 = 비상. 비상은 기기에서 취소할 수 없다.
@@ -132,7 +133,7 @@ void ringFill(uint8_t r, uint8_t g, uint8_t b) {
   delayMicroseconds(300);
 }
 
-// 우선순위: 알림 > 확인 요청 > 버튼 확인 > Wi-Fi 설정 > 온도 > 예열 > 야간 > 정상
+// 우선순위: 알림 > 확인 요청 > 버튼 확인 > Wi-Fi 설정 > 온도 > 예열 > 야간 > 서버 거절 > 정상
 void updateRing() {
   if (state == ALERT_EMERGENCY || state == ALERT_NO_RESPONSE) ringFill(BRIGHT, 0, 0);
   else if (state == CHECKING) ringFill(BRIGHT, BRIGHT * 2 / 3, 0);
@@ -141,6 +142,7 @@ void updateRing() {
   else if (tempState != TEMP_OK) ringFill(BRIGHT, BRIGHT * 2 / 3, 0);
   else if (!pirReady) ringFill(0, 0, DIM * 2);
   else if (night) ringFill(0, 0, 0);
+  else if (uplinkFault()) ringFill(DIM, DIM, DIM);
   else ringFill(0, DIM, 0);
 }
 
@@ -649,6 +651,12 @@ void loop() {
   checkCommands();
   checkWifi();
   checkServer();
+  static bool faultShown = false;  // 서버 거절 표시는 보내기 태스크가 바꾸므로 여기서 살핀다
+  if (uplinkFault() != faultShown) {
+    faultShown = uplinkFault();
+    logEvent("uplink_fault", faultShown ? 1 : 0);
+    updateRing();
+  }
   if (okLightUntil != 0 && (int32_t)(millis() - okLightUntil) >= 0) {
     okLightUntil = 0;
     updateRing();
