@@ -17,17 +17,19 @@ enum NightPlay {
 }
 
 /// B12 음성 보내기 · 밤에 보낼 때. 고른 것을 돌려준다 (닫으면 null, 보내지 않는다).
-/// [day]는 아침 7시가 오는 날이다 ("오늘"은 자정 넘어 보낼 때, 그 전에는 "내일").
+/// [day]는 일어나시는 시각이 오는 날이다 ("오늘"은 자정 넘어 보낼 때, 그 전에는 "내일").
+/// [time]은 가구의 일어나시는 시각 글이다 (생활 시간 F14, 기본 "7시").
 Future<NightPlay?> showNightPlaySheet(
   BuildContext context, {
   required String day,
+  String time = '7시',
 }) {
   return showModalBottomSheet<NightPlay>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     useRootNavigator: true,
-    builder: (_) => _NightPlaySheet(day: day),
+    builder: (_) => _NightPlaySheet(day: day, time: time),
   );
 }
 
@@ -45,7 +47,7 @@ class _Option {
   final NightPlay value;
   final String title;
 
-  /// {day}는 아침 7시가 오는 날로 바꾼다
+  /// {day}는 일어나시는 시각이 오는 날, {time}은 그 시각으로 바꾼다
   final String detail;
   final AppIcons icon;
   final Color bg;
@@ -58,12 +60,12 @@ class _Option {
 const _options = [
   _Option(
     NightPlay.morning,
-    '아침 7시에 틀기',
-    '{day} 아침 7시에 기기에서 재생돼요',
+    '아침 {time}에 틀기',
+    '{day} 아침 {time}에 기기에서 재생돼요',
     AppIcons.moon,
     AppColors.green50,
     AppColors.green700,
-    '아침 7시에 틀기로 보내기',
+    '아침 {time}에 틀기로 보내기',
   ),
   _Option(
     NightPlay.now,
@@ -77,9 +79,10 @@ const _options = [
 ];
 
 class _NightPlaySheet extends StatefulWidget {
-  const _NightPlaySheet({required this.day});
+  const _NightPlaySheet({required this.day, required this.time});
 
   final String day;
+  final String time;
 
   @override
   State<_NightPlaySheet> createState() => _NightPlaySheetState();
@@ -128,14 +131,17 @@ class _NightPlaySheetState extends State<_NightPlaySheet> {
                 for (final o in _options)
                   _OptionTile(
                     option: o,
-                    detail: o.detail.replaceAll('{day}', widget.day),
+                    title: o.title.replaceAll('{time}', widget.time),
+                    detail: o.detail
+                        .replaceAll('{day}', widget.day)
+                        .replaceAll('{time}', widget.time),
                     selected: o.value == _selected,
                     onTap: () => setState(() => _selected = o.value),
                   ),
               ],
             ),
             AppButton(
-              label: chosen.button,
+              label: chosen.button.replaceAll('{time}', widget.time),
               onPressed: () => Navigator.of(context).pop(_selected),
             ),
           ],
@@ -148,12 +154,14 @@ class _NightPlaySheetState extends State<_NightPlaySheet> {
 class _OptionTile extends StatelessWidget {
   const _OptionTile({
     required this.option,
+    required this.title,
     required this.detail,
     required this.selected,
     required this.onTap,
   });
 
   final _Option option;
+  final String title;
   final String detail;
   final bool selected;
   final VoidCallback onTap;
@@ -196,7 +204,7 @@ class _OptionTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: AppSpace.s1,
                     children: [
-                      Text(option.title, style: AppText.body15.semibold),
+                      Text(title, style: AppText.body15.semibold),
                       Text(detail, style: AppText.caption12.muted),
                     ],
                   ),

@@ -19,6 +19,8 @@ import '../../../core/widgets/charts/chart_parts.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import '../../device_registration/presentation/registration_providers.dart';
+import '../../life_settings/domain/life_settings.dart';
+import '../../life_settings/presentation/life_settings_providers.dart';
 import '../../voice/domain/voice_audio.dart';
 import '../../voice/domain/voice_recording.dart';
 import '../../voice/presentation/voice_providers.dart';
@@ -187,15 +189,27 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
     if (!mounted) return;
     final clock = ref.read(voicePushClockProvider);
     DateTime? playAfter;
-    // 밤에는 어르신이 주무실 수 있어 언제 틀지 묻는다 (B12)
-    if (isQuietHours(clock())) {
-      final morning = nextMorning(clock());
+    // 주무시는 시간(생활 시간 F14, 읽지 못하면 기본 22~7시)에는 언제 틀지 묻는다 (B12)
+    var life = const LifeSettings();
+    try {
+      life =
+          (await ref
+                  .read(shownLifeSettingsProvider.future)
+                  .timeout(const Duration(seconds: 3)))
+              .$2;
+    } catch (_) {
+      // 서버 전이거나 읽지 못했다. 기본값으로 묻는다
+    }
+    if (!mounted) return;
+    if (isQuietHours(clock(), life)) {
+      final morning = nextMorning(clock(), life);
       final choice = await showNightPlaySheet(
         context,
         day: morningDay(morning, clock()),
+        time: wakeText(life.nightTo),
       );
       if (choice == null || !mounted) return;
-      if (choice == NightPlay.morning) playAfter = nextMorning(clock());
+      if (choice == NightPlay.morning) playAfter = nextMorning(clock(), life);
     }
     setState(() => _step = _Step.sending);
     final String id;
@@ -222,6 +236,7 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
   @override
   Widget build(BuildContext context) {
     final alias = ref.watch(registeredHouseholdProvider).value?.alias;
+    ref.watch(shownLifeSettingsProvider); // 보낼 때 밤인지 보려고 미리 읽어 둔다
     final recording = _recording;
     final recorded = _step == _Step.recorded || _step == _Step.sending;
     final elapsed = recording?.duration ?? Duration.zero;

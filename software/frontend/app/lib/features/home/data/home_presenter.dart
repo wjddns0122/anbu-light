@@ -4,21 +4,15 @@ library;
 
 import '../../alerts/data/alert_presenter.dart';
 import '../../alerts/data/alert_rows.dart';
+import '../../life_settings/data/life_settings_presenter.dart';
+import '../../life_settings/domain/life_settings.dart';
 import '../domain/home_state.dart';
 import 'home_rows.dart';
 
-/// 무동작 판정값. A2 전까지 앱 상수로 둔다 (I3 7절 끝).
-const quietThreshold = Duration(hours: 8);
-
-/// 기기의 밤 시간 (KST 22~7시). 이때는 움직임이 없어도 본인 확인을 시작하지 않는다
-/// (펌웨어 `night`, I3 7절). 아침 7시가 되면 기기는 시간을 처음부터 다시 센다.
-const nightFrom = 22;
-const nightTo = 7;
-
-bool isNight(DateTime now) => isNightHour(kst(now).hour);
-
-/// KST [hour]시가 밤 시간인지
-bool isNightHour(int hour) => hour >= nightFrom || hour < nightTo;
+// 무동작 판정값(확인 시작)과 밤(주무시는 시간)은 가구의 생활 시간(F14)을 따른다.
+// 정하지 않은 가구는 기본값(8시간, 22~7시)이다. 주무시는 동안 기기는 움직임이 없어도
+// 본인 확인을 시작하지 않고, 일어나시는 시각이 되면 시간을 처음부터 다시 센다 (펌웨어 H14).
+// 외출·부재 중에는 확인을 쉬고 끊김 알림(보호자·기관)도 보내지 않는다 (B14).
 
 /// 본인 확인에서 여쭤보는 횟수 (5분 간격 3번)
 const askLimit = 3;
@@ -50,10 +44,11 @@ HomeState presentHome(
   bool activityPending = false,
   DateTime? installedAt,
   AlertRow? alert,
+  LifeSettings settings = LifeSettings.defaults,
 }) {
   return switch (h.status) {
     'emergency' || 'alert' => _alert(h, alert, now, testMode),
-    'offline' => _offline(h, now, testMode, installedAt),
+    'offline' => _offline(h, now, testMode, installedAt, settings),
     'checking' => _checking(
       h,
       now,
@@ -63,7 +58,15 @@ HomeState presentHome(
       activityPending,
       installedAt,
     ),
-    _ => _normal(h, now, hours, testMode, activityPending, installedAt),
+    _ => _normal(
+      h,
+      now,
+      hours,
+      testMode,
+      activityPending,
+      installedAt,
+      settings,
+    ),
   };
 }
 
@@ -162,15 +165,19 @@ NormalHome _normal(
   bool testMode,
   bool activityPending,
   DateTime? installedAt,
+  LifeSettings settings,
 ) {
   final lastMotion = h.lastMotionAt;
   final quiet = lastMotion == null ? null : now.difference(lastMotion);
+  final threshold = settings.idleLimit;
+  final sleep = spokenTime(settings.nightFrom);
+  final wake = spokenTime(settings.nightTo);
 
   final start = kstDayStart(now);
-  // 고리는 기기가 센 시간으로 채운다. 밤에는 세지 않고 아침 7시부터 다시 센다.
-  // 가운데 글자는 실제로 움직임이 없던 시간 그대로다.
-  final night = !testMode && isNight(now);
-  final morning = start.add(const Duration(hours: 7));
+  // 고리는 기기가 센 시간으로 채운다. 주무시는 동안은 세지 않고 일어나시는 시각부터
+  // 다시 센다. 가운데 글자는 실제로 움직임이 없던 시간 그대로다.
+  final night = !testMode && settings.isNightAt(now);
+  final morning = settings.lastWake(now);
   final overnight =
       !testMode && !night && lastMotion != null && lastMotion.isBefore(morning);
   final counted = night
@@ -178,11 +185,11 @@ NormalHome _normal(
       : overnight
       ? now.difference(morning)
       : quiet;
-  // 밤 10시까지 8시간이 차지 않으면 오늘은 확인을 시작하지 않는다
+  // 주무실 때까지 확인 시작 시간이 차지 않으면 오늘은 확인을 시작하지 않는다
   final from = overnight ? morning : lastMotion;
   final tooLate =
-      from != null &&
-      !from.add(quietThreshold).isBefore(start.add(const Duration(hours: 22)));
+      from != null && !from.add(threshold).isBefore(settings.nextNight(now));
+  final away = settings.isAway(now);
   final n = hourOf(now).difference(start).inHours + 1;
   final today = [
     for (final x in hours)
@@ -206,7 +213,7 @@ NormalHome _normal(
     quietLabel: quiet == null ? '-' : span(quiet),
     quietFraction: quiet == null || counted == null
         ? 0
-        : (counted.inSeconds / quietThreshold.inSeconds).clamp(0, 1),
+        : (counted.inSeconds / threshold.inSeconds).clamp(0, 1),
     // 시험 모드면 실제 판정값 대신 시험 모드임을 보인다 (I3 7절 끝)
     thresholdLabel: testMode
         ? '시험 모드'
@@ -214,7 +221,7 @@ NormalHome _normal(
         ? '밤 시간'
         : overnight
         ? '밤 포함'
-        : '/ ${span(quietThreshold)}',
+        : '/ ${span(threshold)}',
     lastMotionText: lastMotion == null
         ? '아직 움직임 기록이 없어요'
         : '${when(lastMotion, now)}에 움직임이 있었어요',
@@ -252,20 +259,22 @@ NormalHome _normal(
       pending: activityPending,
       installedAt: installedAt,
     ),
-    // 시험 모드의 기기는 시각으로 밤을 정하지 않는다
-    quietNote: testMode
+    // 외출 중이면 기기는 확인하지 않는다 (B13). 시험 모드의 기기는 시각으로 밤을 정하지 않는다
+    quietNote: away
+        ? '외출 중이라 확인을 쉬어요'
+        : testMode
         ? '시험 모드라 더 빨리 확인을 시작해요'
         : night
-        ? '밤에는 쉬고 아침 7시부터 다시 세요'
-        : counted != null && counted >= quietThreshold
+        ? '밤에는 쉬고 $wake부터 다시 세요'
+        : counted != null && counted >= threshold
         // 버튼을 눌렀거나, 알림을 닫았지만 기기는 아직 알림 상태일 수 있다.
         // 서버가 가르쳐 주지 않으므로 확인을 시작한다고 약속하지 않는다.
-        ? '${span(quietThreshold)}이 지났어요. 전화로 확인해 보세요'
+        ? '${span(threshold)}이 지났어요. 전화로 확인해 보세요'
         : tooLate
-        ? '밤 10시부터 쉬고 아침 7시부터 다시 세요'
+        ? '$sleep부터 쉬고 $wake부터 다시 세요'
         : overnight
-        ? '아침 7시부터 ${span(quietThreshold)}이 되면 확인을 시작해요'
-        : '${span(quietThreshold)}이 되면 확인을 시작해요',
+        ? '$wake부터 ${span(threshold)}이 되면 확인을 시작해요'
+        : '${span(threshold)}이 되면 확인을 시작해요',
     insight: activityPending
         ? '움직임 기록은 아직 집계 전이에요'
         : peak == null && today.any((x) => x.testN > 0)
@@ -348,6 +357,7 @@ OfflineHome _offline(
   DateTime now,
   bool testMode,
   DateTime? installedAt,
+  LifeSettings settings,
 ) {
   // 이 가구에 연결하기 전의 소식은 이 가구 것이 아니다. 서버도 연결한 시각부터 센다
   // (B5 `greatest(last_seen_at, valid_from)`).
@@ -433,6 +443,16 @@ OfflineHome _offline(
         : '확인 중 끊김 · 어르신께 여쭤보던 중에 끊겼어요',
     escalation: seen == null
         ? const []
+        : settings.isAway(now)
+        // 외출 중에는 보호자·기관 알림을 보내지 않는다 (B14). 끊김 표시는 그대로다.
+        ? [
+            step('10분 · 끊김 표시', offlineShown),
+            EscalationStep(
+              label: '외출 중이라 보호자·기관 알림은 쉬어요',
+              time: '${when(settings.awayUntil!, now)}까지',
+              done: false,
+            ),
+          ]
         : [
             step('10분 · 끊김 표시', offlineShown),
             step('1시간 · 보호자 알림', offlineGuardian),

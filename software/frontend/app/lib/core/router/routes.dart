@@ -27,6 +27,9 @@ abstract final class Routes {
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
 
+  /// C6 생활 시간 (F14)
+  static const settingsLife = '/settings/life';
+
   /// 음성 바로 보내기 (F12): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
   static const voicePush = '/voice-push';
   static String voicePushSent(String id) => '/voice-push/sent/$id';

@@ -12,6 +12,9 @@ import '../alerts/data/mock_alert_repository.dart';
 import '../auth/presentation/auth_providers.dart';
 import '../home/data/mock_home_repository.dart';
 import '../home/presentation/home_providers.dart';
+import '../life_settings/data/mock_life_settings_repository.dart';
+import '../life_settings/domain/life_settings.dart';
+import '../life_settings/presentation/life_settings_providers.dart';
 import '../push/presentation/push_providers.dart';
 import '../voice_push/data/mock_voice_push_repository.dart';
 
@@ -46,6 +49,24 @@ class DevGalleryScreen extends ConsumerWidget {
       ('B1 홈 · 정상', () => home(MockHomeRepository.normalId)),
       ('B2 홈 · 확인 중', () => home(MockHomeRepository.checkingId)),
       ('B3 홈 · 연결 끊김', () => home(MockHomeRepository.offlineId)),
+      (
+        'B13 홈 · 외출 중 (가짜 데이터일 때 3일 외출로 바꿈)',
+        () async {
+          // 서버에 연결한 빌드에서는 가짜 가구를 서버에 저장하지 않는다
+          final repo = ref.read(lifeSettingsRepositoryProvider);
+          if (repo is MockLifeSettingsRepository) {
+            final id = MockHomeRepository.normalId;
+            final now = DateTime.now();
+            await repo.save(
+              id,
+              (await repo.fetch(id))
+                  .copyWith(awayUntil: AwayChoice.threeDays.untilFrom(now)),
+            );
+            ref.invalidate(lifeSettingsProvider(id));
+          }
+          home(MockHomeRepository.normalId);
+        },
+      ),
       ('홈 · 알림 (Figma 없음)', () => home(MockHomeRepository.alertId)),
       ('홈 · 비상 (Figma 없음)', () => home(MockHomeRepository.emergencyId)),
       ('B4 푸시 알림 (미리 보기)', () => context.push(Routes.devPush)),
@@ -76,6 +97,7 @@ class DevGalleryScreen extends ConsumerWidget {
       ('C2·C3 최근 활동 (오늘/7일)', () => context.go(Routes.activity)),
       ('C4 가족 음성', () => context.go(Routes.voice)),
       ('C5 설정', () => context.go(Routes.settings)),
+      ('C6 생활 시간', () => context.go(Routes.settingsLife)),
     ];
 
     return Scaffold(

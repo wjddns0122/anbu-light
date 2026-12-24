@@ -17,6 +17,7 @@ import '../../features/device_registration/presentation/registration_done_screen
 import '../../features/device_registration/presentation/voice_record_screen.dart';
 import '../../features/device_registration/presentation/wifi_setup_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/life_settings/presentation/life_settings_screen.dart';
 import '../../features/onboarding/presentation/notification_permission_screen.dart';
 import '../../features/settings/presentation/my_profile_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -143,6 +144,10 @@ final _routes = <RouteBase>[
               GoRoute(
                 path: 'text-size',
                 builder: (_, _) => const TextSizeScreen(fromSettings: true),
+              ),
+              GoRoute(
+                path: 'life',
+                builder: (_, _) => const LifeSettingsScreen(),
               ),
               GoRoute(
                 path: 'voice',

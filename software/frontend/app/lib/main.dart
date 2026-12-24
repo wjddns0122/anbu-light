@@ -18,6 +18,8 @@ import 'features/device_registration/presentation/registration_providers.dart';
 import 'features/device_registration/presentation/widgets/camera_qr_scanner.dart';
 import 'features/home/data/supabase_home_repository.dart';
 import 'features/home/presentation/home_providers.dart';
+import 'features/life_settings/data/supabase_life_settings_repository.dart';
+import 'features/life_settings/presentation/life_settings_providers.dart';
 import 'features/push/data/fcm_push_messaging.dart';
 import 'features/push/data/supabase_push_token_registry.dart';
 import 'features/push/domain/push_service.dart';
@@ -98,6 +100,11 @@ Future<void> main() async {
         if (SupabaseConfig.isSet)
           voicePushRepositoryProvider.overrideWithValue(
             SupabaseVoicePushRepository(Supabase.instance.client),
+          ),
+        // 생활 시간(F14). 서버(B14)가 아직 없으면 기본값을 읽기 전용으로 보인다.
+        if (SupabaseConfig.isSet)
+          lifeSettingsRepositoryProvider.overrideWithValue(
+            SupabaseLifeSettingsRepository(Supabase.instance.client),
           ),
         elderPhoneStoreProvider.overrideWithValue(PrefsElderPhoneStore()),
         // 처음 켰으면(null) 로그인 전에 글자 크기를 묻는다 (A0)

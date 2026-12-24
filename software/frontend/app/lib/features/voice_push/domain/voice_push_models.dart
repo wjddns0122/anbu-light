@@ -2,6 +2,8 @@
 /// 확인 질문용 가족 음성(F9, `voice_messages`)과는 따로다.
 library;
 
+import '../../life_settings/domain/life_settings.dart';
+
 /// 녹음할 수 있는 길이 (서버 `duration_ms` 1000~30000)
 const voicePushLimit = Duration(seconds: 30);
 
@@ -113,22 +115,14 @@ class VoicePush {
 }
 
 /// 한국 시간 (UTC+9). 한국은 일광 절약 시간이 없다.
-const _kst = Duration(hours: 9);
+/// 어르신이 주무실 수 있는 시간인지. 가구의 주무시는 시간(F14)을 따르고, 없으면 한국 22시~다음 날 7시 전. B12에서 언제 틀지 묻는다.
+bool isQuietHours(DateTime now, [LifeSettings life = const LifeSettings()]) =>
+    life.isNightAt(now);
 
-/// 어르신이 주무실 수 있는 시간(한국 22시~다음 날 7시 전)인지. B12에서 언제 틀지 묻는다.
-bool isQuietHours(DateTime now) {
-  final hour = now.toUtc().add(_kst).hour;
-  return hour >= voicePushNightHour || hour < voicePushMorningHour;
-}
+/// [now] 다음의 일어나시는 시각 (UTC, 기본 한국 시간 아침 7시). 밤 11시면 다음 날, 새벽 1시면 그날 아침이다.
+DateTime nextMorning(DateTime now, [LifeSettings life = const LifeSettings()]) =>
+    life.nextWake(now);
 
-/// [now] 다음의 한국 시간 아침 7시 (UTC). 밤 11시면 다음 날, 새벽 1시면 그날 아침이다.
-DateTime nextMorning(DateTime now) {
-  final k = now.toUtc().add(_kst);
-  final today = DateTime.utc(
-    k.year,
-    k.month,
-    k.day,
-    voicePushMorningHour,
-  ).subtract(_kst);
-  return today.isAfter(now) ? today : today.add(const Duration(days: 1));
-}
+/// 일어나시는 시각 글: 정시면 "7시", 아니면 "6:30" (B12 "아침 6:30에 틀기")
+String wakeText(int minute) =>
+    minute % 60 == 0 ? '${minute ~/ 60}시' : '${minute ~/ 60}:${(minute % 60).toString().padLeft(2, '0')}';

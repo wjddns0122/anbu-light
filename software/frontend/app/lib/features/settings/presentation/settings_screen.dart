@@ -18,6 +18,8 @@ import '../../calls/presentation/call_elder.dart';
 import '../../home/domain/home_repository.dart';
 import '../../home/domain/home_state.dart';
 import '../../home/presentation/home_providers.dart';
+import '../../life_settings/data/life_settings_presenter.dart';
+import '../../life_settings/presentation/life_settings_providers.dart';
 import '../../onboarding/presentation/onboarding_providers.dart';
 import '../../text_size/domain/text_size.dart';
 import '../../text_size/presentation/text_size_providers.dart';
@@ -74,6 +76,8 @@ class SettingsScreen extends ConsumerWidget {
                 label: '기기 와이파이 다시 설정',
                 onTap: () => context.go(Routes.settingsWifi),
               ),
+              if (household != null)
+                _LifeRow(householdId: household.householdId),
             ],
           ),
           const SectionLabel('알림'),
@@ -160,6 +164,39 @@ class SettingsScreen extends ConsumerWidget {
             : Text('$guardians명', style: AppText.body13.muted),
       ),
     ];
+  }
+}
+
+/// 생활 시간 (F14): 지금 값 요약 → C6
+class _LifeRow extends ConsumerWidget {
+  const _LifeRow({required this.householdId});
+
+  final String householdId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(lifeSettingsProvider(householdId)).value;
+    return SettingsRow(
+      icon: AppIcons.clock,
+      label: '생활 시간',
+      // 글자를 키워도 넘치지 않게 요약이 줄을 바꾼다
+      wideTrailing: true,
+      trailing: settings == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(lifeSummary(settings), style: AppText.body13.muted),
+                // 외출 중이면 아래 줄에 눈에 띄게 (C6 외출 줄과 같은 색)
+                if (settings.isAway(DateTime.now()))
+                  Text(
+                    '외출 중',
+                    style: AppText.body13.semibold.withColor(AppColors.blue700),
+                  ),
+              ],
+            ),
+      onTap: () => context.go(Routes.settingsLife),
+    );
   }
 }
 

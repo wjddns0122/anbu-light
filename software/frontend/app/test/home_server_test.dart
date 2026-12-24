@@ -883,12 +883,15 @@ void main() {
         'household_status',
         'device_status',
         'device_assignments',
+        'household_settings',
         'hourly_activity',
       ]);
       final assigned = requests[2].url.queryParameters;
       expect(assigned['household_id'], 'eq.h1');
       expect(assigned['valid_to'], 'is.null');
-      final hours = requests[3].url.queryParameters;
+      // 확인 시작·밤·외출은 가구의 생활 시간(F14)
+      expect(requests[3].url.queryParameters['household_id'], 'eq.h1');
+      final hours = requests[4].url.queryParameters;
       expect(hours['household_id'], 'eq.h1');
       // 오늘 0시(KST)와 24시간 전 가운데 이른 쪽부터
       expect(hours['hour'], 'gte.2026-12-19T01:00:00.000Z');

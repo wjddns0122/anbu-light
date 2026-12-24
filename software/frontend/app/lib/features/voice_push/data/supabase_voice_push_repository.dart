@@ -92,13 +92,10 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
 
   @override
   Future<VoicePush> fetch(String id) async {
-    final Map<String, dynamic>? row;
+    final List<Map<String, dynamic>> rows;
     try {
-      row = await _client
-          .from(_table)
-          .select(_columns)
-          .eq('id', id)
-          .maybeSingle();
+      // maybeSingle()은 실패하면 오류 코드 자리에 HTTP 상태를 넣어 PGRST205를 알 수 없다. 목록으로 읽는다
+      rows = await _client.from(_table).select(_columns).eq('id', id).limit(1);
     } on PostgrestException catch (e) {
       // 표가 서버에 없다
       if (e.code == 'PGRST205' || e.code == '42P01') {
@@ -106,8 +103,8 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
       }
       rethrow;
     }
-    if (row == null) throw const VoicePushException('보낸 음성을 찾지 못했어요.');
-    return voicePushFromRow(row);
+    if (rows.isEmpty) throw const VoicePushException('보낸 음성을 찾지 못했어요.');
+    return voicePushFromRow(rows.first);
   }
 }
 

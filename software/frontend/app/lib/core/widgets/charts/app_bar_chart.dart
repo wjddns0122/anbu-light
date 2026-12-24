@@ -8,9 +8,9 @@ import '../../theme/app_spacing.dart';
 class ChartBand {
   const ChartBand({required this.from, required this.to, required this.color});
 
-  /// 시작·끝 막대 번호 (끝 포함하지 않음)
-  final int from;
-  final int to;
+  /// 시작·끝 막대 번호 (끝 포함하지 않음). 칸 중간이면 소수 (예: 6.5는 6번 칸의 가운데).
+  final num from;
+  final num to;
   final Color color;
 }
 

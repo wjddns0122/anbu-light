@@ -8,6 +8,8 @@ import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
 import 'package:anbu_guardian/features/device_registration/presentation/registration_providers.dart';
+import 'package:anbu_guardian/features/life_settings/domain/life_settings.dart';
+import 'package:anbu_guardian/features/life_settings/presentation/life_settings_providers.dart';
 import 'package:anbu_guardian/features/voice/domain/voice_audio.dart';
 import 'package:anbu_guardian/features/voice/domain/voice_recording.dart';
 import 'package:anbu_guardian/features/voice/presentation/voice_providers.dart';
@@ -498,22 +500,25 @@ void main() {
     });
 
     test('행 하나를 읽어 단계에 쓰는 시각과 보낸 사람을 받는다', () async {
-      respond = (r) => json(r, {
-        'id': 'p1',
-        'duration_ms': 12000,
-        'play_after': '2026-12-24T01:05:02+00:00',
-        'created_at': '2026-12-24T01:05:02+00:00',
-        'delivered_at': '2026-12-24T01:05:03+00:00',
-        'attempts': 1,
-        'played_at': null,
-        'heard_at': null,
-        'failed_at': null,
-        'member': {'display_name': '보호자1'},
-      });
+      respond = (r) => json(r, [
+        {
+          'id': 'p1',
+          'duration_ms': 12000,
+          'play_after': '2026-12-24T01:05:02+00:00',
+          'created_at': '2026-12-24T01:05:02+00:00',
+          'delivered_at': '2026-12-24T01:05:03+00:00',
+          'attempts': 1,
+          'played_at': null,
+          'heard_at': null,
+          'failed_at': null,
+          'member': {'display_name': '보호자1'},
+        },
+      ]);
       final p = await repo().fetch('p1');
       final q = sent.single.url.queryParameters;
       expect(sent.single.url.path, '/rest/v1/voice_pushes');
       expect(q['id'], 'eq.p1');
+      expect(q['limit'], '1'); // maybeSingle이 아닌 목록으로 읽어야 표가 없을 때 PGRST205를 안다
       expect(q['select'], contains('member:members(display_name)'));
       expect(p.duration, const Duration(seconds: 12));
       expect(p.deliveredAt, DateTime.utc(2026, 12, 24, 1, 5, 3));
@@ -521,6 +526,23 @@ void main() {
       expect(
         p.statusAt(DateTime.utc(2026, 12, 24, 1, 6)),
         VoicePushStatus.delivered,
+      );
+    });
+
+    test('표가 서버에 아직 없으면(PGRST205) 준비 중이라고 한다', () async {
+      respond = (r) => json(r, {
+        'code': 'PGRST205',
+        'message': "Could not find the table 'public.voice_pushes'",
+      }, 404);
+      await expectLater(
+        repo().fetch('p1'),
+        throwsA(
+          isA<VoicePushException>().having(
+            (e) => e.message,
+            'message',
+            contains('준비 중'),
+          ),
+        ),
       );
     });
 
@@ -552,6 +574,7 @@ void main() {
       String location = Routes.voicePush,
       RegisteredHousehold? home = _home,
       double textScale = 1,
+      LifeSettings? life,
     }) => pumpApp(
       tester,
       container = ProviderContainer(
@@ -561,6 +584,8 @@ void main() {
           voicePushRepositoryProvider.overrideWithValue(repo),
           voicePushClockProvider.overrideWithValue(() => now),
           registeredHouseholdProvider.overrideWith((ref) async => home),
+          if (life != null)
+            shownLifeSettingsProvider.overrideWith((ref) async => ('h1', life)),
         ],
       ),
       signedIn: true,
@@ -686,6 +711,31 @@ void main() {
       final reads = repo.fetches;
       await tick(tester, 3);
       expect(repo.fetches, reads);
+    });
+
+    const late = LifeSettings(nightFrom: 23 * 60, nightTo: 6 * 60 + 30);
+
+    testWidgets('가구가 아직 안 주무시는 시간(22:30, 주무시는 시간 23:00~)이면 묻지 않고 바로 튼다', (
+      tester,
+    ) async {
+      now = _kst(24, 22, 30); // 기본(22~7시)으로는 밤이다
+      await open(tester, life: late);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      expect(find.text('밤이에요. 언제 틀까요?'), findsNothing);
+      expect(repo.sent.single.playAfter, isNull);
+      await close(tester);
+    });
+
+    testWidgets('가구의 주무시는 시간이면 묻고, 일어나시는 시각(06:30)에 튼다', (tester) async {
+      now = _kst(24, 23, 30);
+      await open(tester, life: late);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      expect(find.text('내일 아침 6:30에 기기에서 재생돼요'), findsOneWidget);
+      await tap(tester, find.text('아침 6:30에 틀기로 보내기'));
+      expect(repo.sent.single.playAfter, _kst(25, 6, 30));
+      await close(tester);
     });
 
     testWidgets('밤에 "지금 바로 틀기"를 고르면 바로 틀고, 시트를 닫으면 보내지 않는다', (tester) async {
