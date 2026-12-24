@@ -1,6 +1,7 @@
 // Wi-Fi 연결과 설정 모드 (H8, PRD D4·S6).
 //
 // 연결: 설정 페이지에서 저장한 집 Wi-Fi(기기 안 NVS)를 쓴다. 저장값이 없으면 secrets.h 값을 쓴다 (책상 시험용).
+//   넘겨주기 초기화(wifiForget) 뒤에는 secrets.h 값도 쓰지 않는다. 새 값을 저장할 때까지 설정 모드다.
 //
 // 설정 모드: 기기가 비밀번호 없는 임시 Wi-Fi "AnbuLight-<기기 ID>"를 띄우고 링을 보라색으로 켠다.
 //   휴대폰으로 그 Wi-Fi에 접속하면 설정 페이지가 뜬다 (안 뜨면 브라우저에서 http://192.168.4.1).
@@ -8,12 +9,14 @@
 //   붙으면 잠시 뒤 임시 Wi-Fi를 끄고 링이 초록으로 돌아간다. 휴대폰 화면은 그 전에 끊길 수 있다.
 //
 // 설정 모드로 들어가는 경우
-//   1. 쓸 Wi-Fi 값이 없다 (저장값도 secrets.h 값도 없음)
+//   1. 쓸 Wi-Fi 값이 없다 (저장값도 secrets.h 값도 없음, 또는 넘겨주기 초기화 직후)
 //   2. 켠 뒤 60초 동안 한 번도 붙지 못했다 (공유기 비밀번호가 바뀌었거나 다른 집으로 옮김)
 //   3. 시험 명령 w (TEST_MODE에서만)
 //   켜져 있는 동안 연결이 끊기는 것만으로는 들어가지 않는다. 공유기가 재시작할 때마다 임시 Wi-Fi가 열리지 않게 하려는 것이고,
 //   끊김은 서버의 연결 끊김 판정(S5)이 알린다. 바꾸려면 전원을 뺐다 꽂고 1분 기다린다.
-//   버튼으로 들어가는 방법은 두지 않았다. 정전 직후 비상 버튼을 누르고 있는 경우와 겹치면 비상이 묻힌다.
+//   버튼을 길게 눌러 들어가는 방법은 두지 않았다. 정전 직후 비상 버튼을 누르고 있는 경우와 겹치면 비상이 묻힌다.
+//   다른 집에 줄 때는 넘겨주기 초기화(켠 뒤 1분 안에 짧게 10번, anbu_light.ino)로 저장값을 지우면 1번으로 들어간다.
+//   길게 누르면 그대로 비상이고, 그 부팅에서는 넘겨주기를 더 받지 않는다.
 //
 // 설정 모드에서도 버튼·센서·알림 판정은 그대로 돈다. 기록은 붙은 뒤 보낸다.
 // 설정 모드에서는 휴대폰이 붙어 있지 않을 때만 1분마다 저장값으로 다시 붙어 본다 (정전 뒤 공유기가 늦게 켜진 경우).
@@ -82,8 +85,9 @@ static void wifiLoadCreds() {
   wifiPrefs.begin("wifi", true);
   wifiSsid = wifiPrefs.getString("ssid", "");
   wifiPass = wifiPrefs.getString("pass", "");
+  bool forgot = wifiPrefs.isKey("forgot");  // 넘겨주기 초기화 뒤에는 secrets.h 값도 쓰지 않는다
   wifiPrefs.end();
-  if (wifiSsid.length() == 0 && !placeholder(WIFI_SSID)) {
+  if (wifiSsid.length() == 0 && !forgot && !placeholder(WIFI_SSID)) {
     wifiSsid = WIFI_SSID;
     wifiPass = WIFI_PASSWORD;
   }
@@ -94,10 +98,23 @@ static void wifiSaveCreds(const String &ssid, const String &pass) {
   wifiPrefs.begin("wifi", false);
   wifiPrefs.putString("ssid", ssid);
   wifiPrefs.putString("pass", pass);
+  wifiPrefs.remove("forgot");
   wifiPrefs.end();
   wifiSsid = ssid;
   wifiPass = pass;
   wifiHaveCreds = true;
+}
+
+// 넘겨주기 초기화 (anbu_light.ino): 저장한 집 Wi-Fi를 지우고, secrets.h 값으로도 붙지 않게 표시한다.
+// 다시 켜면 쓸 값이 없어 설정 모드로 들어간다. 새 값을 저장하면 표시도 지운다.
+void wifiForget() {
+  wifiPrefs.begin("wifi", false);
+  wifiPrefs.clear();
+  wifiPrefs.putBool("forgot", true);
+  wifiPrefs.end();
+  wifiSsid = "";
+  wifiPass = "";
+  wifiHaveCreds = false;
 }
 
 String wifiSetupName() { return String("AnbuLight-") + DEVICE_ID; }

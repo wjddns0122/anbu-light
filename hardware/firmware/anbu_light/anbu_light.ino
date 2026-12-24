@@ -17,9 +17,11 @@
 //   빨강          무응답 또는 비상 (알림 상태)
 //   보라          Wi-Fi 설정 모드: 임시 Wi-Fi "AnbuLight-<기기 ID>"에 휴대폰으로 접속해 집 Wi-Fi를 넣는다 (wifi_setup.h)
 //   하양(약)      서버가 기기를 거절함 (401·403·404: 토큰·기기 등록 확인). 야간에는 꺼짐
+//   하양(차오름)  넘겨주기 초기화 누르는 중 (4번째부터 센 만큼). 다 차면 하양 세 번 깜빡이고 다시 켜진다
 //   (연결 끊김 표시는 서버 연동 때 추가)
 //
 // 버튼: 짧게 = "괜찮아요", 3초 길게 = 비상. 비상은 기기에서 취소할 수 없다.
+//   넘겨주기 초기화: 켠 뒤 1분 안에 짧게 10번 이어서 누르면 집 Wi-Fi·가족 음성을 지우고 다시 켠다 (아래 "넘겨주기 초기화").
 //
 // 시리얼 출력 (115200): event=<이름> ... uptime_s=..
 // 시리얼 명령 (한 글자 + Enter). s는 늘, 나머지는 TEST_MODE일 때만
@@ -29,6 +31,7 @@
 //   a 음량 점검: 링을 켠 채 확인 음성을 6000 / 10000 / 14000 / 20000 크기로 차례로 (약 16초)
 //   w Wi-Fi 설정 모드 열기 (저장된 값은 새 값이 연결될 때까지 그대로)
 //   v 가족 음성 재생 경로 시험: 내장 "확인됐어요" 음성을 가족 음성 파일로 써 둔다 (재부팅하면 안 씀). 그 뒤 i로 확인 질문
+//   f 넘겨주기 초기화 바로 실행 (저장한 집 Wi-Fi가 지워져 앱이나 설정 페이지로 다시 넣어야 한다)
 #include <ESP_I2S.h>
 #include <Wire.h>
 #include "uplink.h"
@@ -67,6 +70,11 @@ const uint32_t LONG_PRESS_MS = 3000;
 const uint32_t DEBOUNCE_MS = 30;
 const uint32_t RELEASE_MS = 200;  // 길게 누르는 중 접촉이 잠깐 끊겨도 뗀 것으로 보지 않는다 (2026.12.03 진단)
 const uint32_t OK_LIGHT_MS = 3000;
+// 넘겨주기 초기화: 켠 뒤 1분 안에 버튼을 짧게 10번 이어서 누른다 (뗀 뒤 다음 누름까지 1.5초 안)
+const uint32_t HANDOVER_WINDOW_MS = 60000;
+const int HANDOVER_PRESSES = 10;
+const uint32_t HANDOVER_GAP_MS = 1500;
+const int HANDOVER_SHOW_FROM = 4;  // 이만큼 누르면 링에 센 수를 보여 준다. 평소 "괜찮아요" 한두 번에는 안 보인다
 
 const int LED_COUNT = 16;
 const uint8_t BRIGHT = 60;  // 255의 약 24%. 30%(76)를 넘기지 않는다.
@@ -115,11 +123,13 @@ uint32_t logEvent(const char *name, int value = 0) {
 }
 
 // ---- LED 링 (SKC6812, GRB 24비트) ----
-void ringFill(uint8_t r, uint8_t g, uint8_t b) {
+// 앞의 lit칸만 켜고 나머지는 끈다
+void ringShow(int lit, uint8_t r, uint8_t g, uint8_t b) {
   if (!ringReady) return;
-  uint32_t grb = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
+  uint32_t on = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
   int n = 0;
   for (int i = 0; i < LED_COUNT; i++) {
+    uint32_t grb = i < lit ? on : 0;
     for (int bit = 23; bit >= 0; bit--) {
       bool one = grb & (1UL << bit);
       symbols[n].level0 = 1;
@@ -132,6 +142,8 @@ void ringFill(uint8_t r, uint8_t g, uint8_t b) {
   rmtWrite(PIN_RING, symbols, n, RMT_WAIT_FOR_EVER);
   delayMicroseconds(300);
 }
+
+void ringFill(uint8_t r, uint8_t g, uint8_t b) { ringShow(LED_COUNT, r, g, b); }
 
 // 우선순위: 알림 > 확인 요청 > 버튼 확인 > Wi-Fi 설정 > 온도 > 예열 > 야간 > 서버 거절 > 정상
 void updateRing() {
@@ -351,6 +363,48 @@ void shortPress() {
 
 void emergency() { raiseAlert(ALERT_EMERGENCY, "emergency"); }
 
+// ---- 넘겨주기 초기화 ----
+// 기기를 다른 집에 줄 때 쓴다. 펌웨어는 그대로 두고, 기기에 남은 이 집의 값(집 Wi-Fi, 가족 음성, 보내지 못한 기록)을 지운 뒤 다시 켠다.
+// 다시 켜지면 쓸 Wi-Fi가 없어 설정 모드(보라)로 들어가고, 새 보호자가 앱에서 처음부터 설정한다.
+// 서버의 가구 연결과 기록은 그대로다. 운영자가 따로 뗀다 (hardware/README.md "기기 넘겨주기").
+// 켠 뒤 1분 안에만 받는다. 그 안에 3초 길게 누르면(비상) 이번 부팅에서는 더 받지 않고, 비상·무응답 알림 중에도 받지 않는다.
+// 누를 때마다 평소처럼 "괜찮아요"로도 처리한다 (확인 질문 중이면 응답이 된다).
+bool handoverBlocked = false;
+int handoverCount = 0;
+uint32_t handoverLastAt = 0;
+
+void handoverReset() {
+  Serial.println("event=handover_reset");
+  stopFamily();
+  voiceLeft = 0;
+  tailLeft = 0;
+  if (audioOn) audioStop();
+  familyForget();
+  wifiForget();
+  for (int i = 0; i < 3; i++) {  // 하양 세 번 깜빡임
+    ringFill(BRIGHT, BRIGHT, BRIGHT);
+    delay(300);
+    ringFill(0, 0, 0);
+    delay(300);
+  }
+  familyForget();  // 깜빡이는 사이 보내기 태스크가 음성을 썼으면 다시 지운다
+  Serial.println("handover done restarting");
+  Serial.flush();
+  ESP.restart();  // RAM에 있던 보내지 못한 기록도 여기서 사라진다
+}
+
+void countHandoverPress() {
+  if (handoverBlocked || inAlert() || millis() >= HANDOVER_WINDOW_MS) {
+    handoverCount = 0;
+    return;
+  }
+  if (handoverCount > 0 && millis() - handoverLastAt > HANDOVER_GAP_MS) handoverCount = 0;
+  handoverCount++;
+  handoverLastAt = millis();
+  if (handoverCount >= HANDOVER_PRESSES) handoverReset();
+  else if (handoverCount >= HANDOVER_SHOW_FROM) ringShow(handoverCount * LED_COUNT / HANDOVER_PRESSES, BRIGHT, BRIGHT, BRIGHT);
+}
+
 // ---- 입력 ----
 void checkButton() {
   static int stable = HIGH;
@@ -371,10 +425,12 @@ void checkButton() {
       longDone = false;
     } else if (!longDone) {
       shortPress();
+      countHandoverPress();
     }
   }
   if (stable == LOW && !longDone && millis() - pressedAt >= LONG_PRESS_MS) {
     longDone = true;
+    handoverBlocked = true;
     emergency();
   }
 }
@@ -616,6 +672,7 @@ void checkCommands() {
     case 'a': audioTest(); break;
     case 'w': wifiStartSetup(); break;
     case 'v': familyTestFill(); break;
+    case 'f': handoverReset(); break;
   }
 }
 
