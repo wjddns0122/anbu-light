@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/alert_models.dart';
@@ -92,20 +93,7 @@ class _PushCard extends StatelessWidget {
           Row(
             spacing: AppSpace.s6,
             children: [
-              Container(
-                width: AppSpace.s20,
-                height: AppSpace.s20,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: const AppIcon(
-                  AppIcons.bell,
-                  size: AppIconSize.xs,
-                  color: AppColors.primaryForeground,
-                ),
-              ),
+              const AppLogo(size: AppSpace.s20),
               Text('안부등', style: AppText.caption12.semibold),
               Expanded(child: Text('· ${push.ago}', style: AppText.caption12.muted)),
               PillBadge(label: label, icon: icon, tone: tone),

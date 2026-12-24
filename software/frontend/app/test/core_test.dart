@@ -12,7 +12,10 @@ import 'package:anbu_guardian/features/alerts/presentation/alert_providers.dart'
 import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
 import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
 import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
+import 'package:anbu_guardian/core/widgets/app_logo.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -158,6 +161,24 @@ void main() {
     final tabs = tester.getRect(find.byType(AppBottomNav));
     _expectBannerOnScreen(tester, bottom: tabs.top);
     expect(tabs.bottom, lessThanOrEqualTo(800));
+  });
+
+  testWidgets('A1 로고는 teal 상자 안의 "집 + 빛"이고, 길게 누르면 개발용 화면 목록', (
+    tester,
+  ) async {
+    final router = await pumpApp(tester, ProviderContainer());
+    final logo = find.byType(AppLogo);
+    expect(logo, findsOneWidget);
+    expect(tester.getSize(logo), const Size(52, 52));
+    final svg = tester.widget<SvgPicture>(
+      find.descendant(of: logo, matching: find.byType(SvgPicture)),
+    );
+    expect(svg.width, 36);
+    final file = await rootBundle.loadString(AppLogo.asset);
+    expect(file, contains('#FBBF24'));
+    await tester.longPress(logo);
+    await tester.pumpAndSettle();
+    expect(router.state.matchedLocation, Routes.dev);
   });
 
   testWidgets('값이 없거나 하나뿐이거나 모두 같은 차트도 에러 없이 그린다', (tester) async {

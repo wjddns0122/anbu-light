@@ -31,7 +31,7 @@ class FcmPushMessaging implements PushMessaging {
     );
     await self._local.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_stat_notify'),
       ),
       // 앱이 켜져 있을 때 띄운 알림을 누름
       onDidReceiveNotificationResponse: (r) => self._open(r.payload),

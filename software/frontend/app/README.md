@@ -68,6 +68,8 @@ lib/
     auth(F2) onboarding(F5) device_registration(F10) home(F3)
     push(F5) alerts(F4) activity(F8) voice(F9) settings dev
 assets/icons/     Figma icon/* (lucide) SVG
+assets/brand/     로고 "집 + 빛" SVG (Figma 로고 시안 3). 앱 아이콘은 android/app/src/main/res의 같은 그림
+                  (8 이상 벡터, 7 이하 PNG는 tool/make_launcher_icons.py). 알림 작은 아이콘은 흰 집(ic_stat_notify)
 test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서버 연결(F3), 기기 등록(F10), 가족 음성(F9), 전화·설정·방문 결과, 화면 이동, 알림 처리(F4), 위급할 때만 119(F7), 글자 2배·A0 글자 크기, 상태 용어
 ```
 
