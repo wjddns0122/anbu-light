@@ -71,7 +71,7 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
           else
             ref.watch(qrScannerProvider)(_onCode),
           HelpLine(
-            text: 'QR 아래에 기기 번호(anbu-005 등)와 등록 코드가 있어요',
+            text: 'QR 아래에 anbu-005 같은 기기 번호가 있어요',
             icon: AppIcons.info,
             iconSize: AppIconSize.md,
             style: AppText.body13.muted,

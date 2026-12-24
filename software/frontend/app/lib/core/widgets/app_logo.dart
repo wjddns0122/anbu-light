@@ -26,7 +26,9 @@ class AppLogo extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: AppColors.brand,
-          borderRadius: BorderRadius.circular(size * AppSpace.s14 / AppSize.logo),
+          borderRadius: BorderRadius.circular(
+            size * AppSpace.s14 / AppSize.logo,
+          ),
         ),
         child: SvgPicture.asset(asset, width: symbol, height: symbol),
       ),

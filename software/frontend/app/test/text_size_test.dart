@@ -111,7 +111,11 @@ void main() {
 
   for (final scale in [1.0, 2.0]) {
     testWidgets('A0가 글자 $scale배에서 넘치지 않는다', (tester) async {
-      await pumpApp(tester, _container(MemoryTextSizeStore()), textScale: scale);
+      await pumpApp(
+        tester,
+        _container(MemoryTextSizeStore()),
+        textScale: scale,
+      );
       for (final size in TextSize.values) {
         await tap(tester, find.text(size.label).last);
       }

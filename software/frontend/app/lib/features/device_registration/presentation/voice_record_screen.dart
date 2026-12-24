@@ -327,7 +327,7 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
           ),
           Text(on ? '눌러서 멈추기' : '눌러서 녹음하기', style: AppText.body14.semibold),
           Text(
-            '${voiceLimit.inSeconds}초가 되면 자동으로 멈춰요',
+            '${voiceLimit.inSeconds}초가 되면 자동으로 멈춰요 · 16kHz 모노로 바꿔 보내요',
             style: AppText.caption12.muted,
             textAlign: TextAlign.center,
           ),

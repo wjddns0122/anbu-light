@@ -54,9 +54,7 @@ class _TextSizeScreenState extends ConsumerState<TextSizeScreen> {
       if (saved) showAppMessage(context, '글자 크기를 바꿨어요.');
       context.canPop() ? context.pop() : context.go(Routes.settings);
     } else {
-      context.go(
-        ref.read(authSessionProvider) ? Routes.home : Routes.login,
-      );
+      context.go(ref.read(authSessionProvider) ? Routes.home : Routes.login);
     }
   }
 
@@ -98,10 +96,7 @@ class _TextSizeScreenState extends ConsumerState<TextSizeScreen> {
             Text('글자 크기를 골라 주세요', style: AppText.title24),
             const SizedBox(height: AppSpace.s6),
           ],
-          Text(
-            '고른 크기로 앱의 모든 글자가 바뀌어요.',
-            style: AppText.body15.muted.paragraph,
-          ),
+          Text('고른 크기로 앱의 모든 글자가 바뀌어요.', style: AppText.body15.muted.paragraph),
           const SizedBox(height: AppSpace.s20),
           _Preview(size: _selected),
           const SizedBox(height: AppSpace.s16),
@@ -139,9 +134,8 @@ class _Preview extends StatelessWidget {
   Widget build(BuildContext context) {
     const normal = HouseholdStatus.normal;
     return MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextSizeScope.previewOf(context, size)),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextSizeScope.previewOf(context, size)),
       child: AppCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,7 +150,10 @@ class _Preview extends StatelessWidget {
               runSpacing: AppSpace.s4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(loginPreviewExample.alias, style: AppText.title18.semibold),
+                Text(
+                  loginPreviewExample.alias,
+                  style: AppText.title18.semibold,
+                ),
                 PillBadge(
                   label: StatusBadge.labelOf(normal),
                   icon: StatusBadge.iconOf(normal),

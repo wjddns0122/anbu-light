@@ -1,6 +1,8 @@
 // A6 와이파이(F10): 앱이 기기에 직접 붙어 집 와이파이를 보낸다
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/core/theme/app_colors.dart';
 import 'package:anbu_guardian/core/widgets/app_button.dart';
+import 'package:anbu_guardian/core/widgets/form_fields.dart';
 import 'package:anbu_guardian/features/device_registration/data/platform_device_wifi_client.dart';
 import 'package:anbu_guardian/features/device_registration/domain/device_wifi_client.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
@@ -176,7 +178,8 @@ void main() {
       await _open(tester, wifi);
       await tap(tester, find.text('기기와 연결하기'));
       expect(find.text('시험망'), findsOneWidget);
-      expect(find.text('신호 약함'), findsOneWidget);
+      expect(find.text('신호 약함 · 비밀번호 없음'), findsOneWidget);
+      expect(find.text('신호 강함 · 비밀번호 있음'), findsOneWidget);
       await tap(tester, find.text('열린망'));
       expect(find.byType(TextField), findsNothing);
       expect(_enabled(tester, '연결하기'), isTrue);
@@ -219,15 +222,17 @@ void main() {
       }
       await _type(tester, 0, 'a' * 64);
       expect(_enabled(tester, '연결하기'), isFalse);
-      await tap(tester, find.text('비밀번호 보기'));
+      await tap(tester, find.byTooltip('비밀번호 보기'));
       expect(field().obscureText, isFalse);
+      await tap(tester, find.byTooltip('비밀번호 숨기기'));
+      expect(field().obscureText, isTrue);
     });
 
     testWidgets('목록에 없으면 이름을 직접 넣는다', (tester) async {
       final wifi = _Wifi();
       await _open(tester, wifi);
       await tap(tester, find.text('기기와 연결하기'));
-      await tap(tester, find.text('목록에 없어요'));
+      await tap(tester, find.text('목록에 없어요 (이름 직접 입력)'));
       expect(_enabled(tester, '연결하기'), isFalse);
       await _type(tester, 0, '가' * 11); // 33바이트
       expect(_enabled(tester, '연결하기'), isFalse);
@@ -292,6 +297,38 @@ void main() {
         expect(wifi.calls, isNot(contains('leave')));
       });
     }
+
+    testWidgets('A6: 기기와 연결됐다고 보이고, 고른 이름은 고칠 수 없게 보인다', (tester) async {
+      await _open(tester, _Wifi());
+      await tap(tester, find.text('기기와 연결하기'));
+      expect(find.text('anbu-009 기기와 연결됐어요'), findsOneWidget);
+      expect(find.textContaining('기기가 찾은 것만 보여요'), findsOneWidget);
+      await tap(tester, find.text('시험망'));
+      expect(find.text('비밀번호를 넣어 주세요'), findsOneWidget);
+      expect(find.byType(ReadOnlyField), findsOneWidget);
+      expect(find.text('기기가 찾은 와이파이예요'), findsOneWidget);
+      // 다른 와이파이를 고르러 돌아간다
+      await tap(tester, find.text('다른 와이파이 고르기'));
+      expect(find.text('집 와이파이를 골라 주세요'), findsOneWidget);
+    });
+
+    testWidgets('A6-2: 비밀번호가 틀리면 칸을 빨갛게 하고 까닭을 카드로 보인다', (tester) async {
+      final wifi = _Wifi()
+        ..statuses = [const DeviceWifiStatus(DeviceWifiState.fail, 15)];
+      await _open(tester, wifi);
+      await _toPassword(tester);
+      OutlineInputBorder border() =>
+          tester.widget<TextField>(find.byType(TextField)).decoration!
+                  .enabledBorder!
+              as OutlineInputBorder;
+      expect(border().borderSide.color, isNot(AppColors.red700));
+      await _type(tester, 0, 'test-password');
+      await _press(tester, '연결하기');
+      await _wait(tester, 2);
+      expect(find.text('비밀번호가 맞지 않아요'), findsOneWidget);
+      expect(find.text('다시 넣어 주세요. 와이파이 이름은 그대로 둘게요.'), findsOneWidget);
+      expect(border().borderSide.color, AppColors.red700);
+    });
 
     testWidgets('기기가 바쁘면 알린다', (tester) async {
       await _open(tester, _Wifi()..sendError = 'busy');
@@ -363,7 +400,7 @@ void main() {
       '다른 기기': ((w) => w.deviceId = 'anbu-001', ['기기와 연결하기']),
       '목록': ((_) {}, ['기기와 연결하기']),
       '비밀번호': ((_) {}, ['기기와 연결하기', '시험망']),
-      '직접 이름': ((_) {}, ['기기와 연결하기', '목록에 없어요']),
+      '직접 이름': ((_) {}, ['기기와 연결하기', '목록에 없어요 (이름 직접 입력)']),
       '완료': ((_) {}, ['기기와 연결하기', '열린망', '연결하기']),
       '끊김': ((w) => w.sendError = 'io', ['기기와 연결하기', '열린망', '연결하기']),
     };

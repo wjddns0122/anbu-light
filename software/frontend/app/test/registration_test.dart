@@ -421,7 +421,10 @@ void main() {
       repo.lastSeenAt = DateTime.now();
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
-      expect(find.text('하계동 E 준비를 마쳤어요'), findsOneWidget);
+      expect(find.text('하계동 E 등록을 마쳤어요'), findsOneWidget);
+      // 휴대폰 알림이 꺼져 있으면 꺼졌다고 보인다 (개발용 알림 상태는 꺼짐)
+      expect(find.text('알림 받기'), findsOneWidget);
+      expect(find.text('꺼짐'), findsOneWidget);
     });
 
     testWidgets('이미 가구가 있으면 로그인 뒤 등록을 건너뛴다', (tester) async {

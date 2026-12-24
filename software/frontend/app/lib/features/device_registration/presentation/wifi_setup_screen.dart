@@ -20,6 +20,9 @@ import 'registration_providers.dart';
 import 'widgets/registration_header.dart';
 import 'widgets/setup_step_row.dart';
 
+/// 보내지 못했거나 기기가 붙지 못한 까닭. [password]면 비밀번호 칸을 빨갛게 한다.
+typedef _Problem = ({String title, String? detail, bool password});
+
 enum _Step {
   intro,
   manual,
@@ -77,7 +80,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
   /// 목록에서 고른 망. null이면 이름을 직접 넣는다.
   DeviceNetwork? _picked;
   bool _showPassword = false;
-  String? _error;
+  _Problem? _error;
 
   @override
   void initState() {
@@ -204,9 +207,21 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
     } on DeviceWifiException catch (e) {
       if (_stale(run)) return;
       return switch (e.code) {
-        'invalid_ssid' => _retry('와이파이 이름을 확인해 주세요.'),
-        'invalid_password' => _retry('비밀번호는 8~63자여야 해요.'),
-        'busy' => _retry('기기가 아직 연결해 보고 있어요. 잠시 뒤 다시 보내 주세요.'),
+        'invalid_ssid' => _retry((
+          title: '와이파이 이름을 확인해 주세요',
+          detail: null,
+          password: false,
+        )),
+        'invalid_password' => _retry((
+          title: '비밀번호는 8~63자여야 해요',
+          detail: null,
+          password: true,
+        )),
+        'busy' => _retry((
+          title: '기기가 아직 연결해 보고 있어요',
+          detail: '잠시 뒤 다시 보내 주세요.',
+          password: false,
+        )),
         'not_joined' => _leaveTo(_Step.joinFailed),
         _ => _leaveTo(_Step.unknown),
       };
@@ -232,18 +247,26 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
   }
 
   /// 넣은 이름을 둔 채 비밀번호만 비우고 다시 받는다.
-  void _retry(String message) {
+  void _retry(_Problem problem) {
     setState(() {
       _step = _Step.password;
-      _error = message;
+      _error = problem;
       _password.clear();
     });
   }
 
-  static String _failText(int reason) => switch (reason) {
-    15 || 202 => '비밀번호가 맞지 않아요. 다시 넣어 주세요.',
-    201 => '와이파이를 찾지 못했어요. 기기를 공유기 가까이 옮겨 주세요.',
-    _ => '연결하지 못했어요. 잠시 뒤 다시 해 주세요.',
+  static _Problem _failText(int reason) => switch (reason) {
+    15 || 202 => (
+      title: '비밀번호가 맞지 않아요',
+      detail: '다시 넣어 주세요. 와이파이 이름은 그대로 둘게요.',
+      password: true,
+    ),
+    201 => (
+      title: '와이파이를 찾지 못했어요',
+      detail: '기기를 공유기 가까이 옮겨 주세요.',
+      password: false,
+    ),
+    _ => (title: '연결하지 못했어요', detail: '잠시 뒤 다시 해 주세요.', password: false),
   };
 
   @override
@@ -254,6 +277,9 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
     final manual =
         _step == _Step.intro &&
         (_supported == false || (id == null && !household.isLoading));
+    final step = manual ? _Step.manual : _step;
+    // 와이파이 고르기(A6)·비밀번호(A6-2)는 Figma의 간격을 따로 둔다
+    final figma = step == _Step.pick || step == _Step.password;
 
     return AppPage(
       bannerSide: AppSpace.s20,
@@ -264,10 +290,14 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
         // 단계가 바뀌면 맨 위부터 보인다.
         key: ValueKey(_step),
         padding: AppSpace.screenFlow,
-        spacing: AppSpace.s12,
+        spacing: figma ? 0 : AppSpace.s12,
         children: [
-          Text('기기를 집 와이파이에 연결해요', style: AppText.title22),
-          ...switch (manual ? _Step.manual : _step) {
+          Text(switch (step) {
+            _Step.password when _picked == null => '와이파이 이름과 비밀번호를 넣어 주세요',
+            _Step.password => '비밀번호를 넣어 주세요',
+            _ => '기기를 집 와이파이에 연결해요',
+          }, style: AppText.title22),
+          ...switch (step) {
             _Step.intro => _intro(id),
             _Step.manual => _manual(id),
             _Step.joining => _waiting(
@@ -399,14 +429,20 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
   ];
 
   List<Widget> _pickNetwork() => [
-    Text('집 와이파이를 골라 주세요', style: AppText.body14.semibold),
-    if (_networks.isNotEmpty)
+    const SizedBox(height: AppSpace.s14),
+    _JoinedCard(deviceId: _deviceId ?? ''),
+    const SizedBox(height: AppSpace.s20),
+    Text('집 와이파이를 골라 주세요', style: AppText.body15.semibold),
+    const SizedBox(height: AppSpace.s8),
+    if (_networks.isNotEmpty) ...[
       DividedCard(
         children: [
           for (final n in _networks)
             _NetworkRow(network: n, onTap: () => _pick(n)),
         ],
       ),
+      const SizedBox(height: AppSpace.s10),
+    ],
     if (_scanning)
       const HelpLine(text: '와이파이를 찾고 있어요', icon: AppIcons.hourglass)
     else if (_scanFailed)
@@ -416,19 +452,33 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
       )
     else if (_networks.isEmpty)
       const HelpLine(text: '찾은 와이파이가 없어요', icon: AppIcons.wifiOff),
-    _band,
+    if (_scanning || _scanFailed || _networks.isEmpty)
+      const SizedBox(height: AppSpace.s10),
+    const HelpLine(
+      text: '기기는 2.4GHz 와이파이만 연결돼요. 기기가 찾은 것만 보여요',
+      icon: AppIcons.info,
+    ),
     const Spacer(),
+    const SizedBox(height: AppSpace.s24),
     AppButton(
       label: '목록 새로 고침',
+      icon: AppIcons.refreshCw,
       variant: AppButtonVariant.outline,
+      size: AppButtonSize.md,
       onPressed: _scanning ? null : () => _scan(rescan: true),
     ),
-    TextAction(label: '목록에 없어요', onPressed: () => _pick(null)),
+    const SizedBox(height: AppSpace.s12),
+    TextAction(
+      label: '목록에 없어요 (이름 직접 입력)',
+      style: AppText.body13.medium.muted,
+      onPressed: () => _pick(null),
+    ),
   ];
 
   List<Widget> _enterPassword() {
     final picked = _picked;
     final open = picked?.open ?? false;
+    final error = _error;
     // 기기와 같이 글자 수가 아니라 바이트로 센다.
     final ssidBytes = utf8.encode(picked?.ssid ?? _ssid.text).length;
     final length = utf8.encode(_password.text).length;
@@ -439,8 +489,9 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
     final ready = ssidBytes >= 1 && ssidBytes <= 32 && passwordOk;
     void changed(String _) => setState(() {});
     return [
-      if (_error case final error?)
-        Text(error, style: AppText.body14.semibold.withColor(AppColors.red600)),
+      const SizedBox(height: AppSpace.s6),
+      Text('기기가 먼저 붙어 보고, 맞을 때만 저장해요.', style: AppText.body14.muted.paragraph),
+      const SizedBox(height: AppSpace.s18),
       if (picked == null)
         LabeledField(
           label: '와이파이 이름',
@@ -453,10 +504,16 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           helpIcon: AppIcons.info,
         )
       else
-        Text(picked.ssid, style: AppText.body16.semibold),
+        LabeledField(
+          label: '와이파이 이름',
+          field: ReadOnlyField(picked.ssid),
+          help: '기기가 찾은 와이파이예요',
+          helpIcon: AppIcons.info,
+        ),
+      const SizedBox(height: AppSpace.s14),
       if (open)
         const HelpLine(text: '비밀번호가 없는 와이파이예요', icon: AppIcons.info)
-      else ...[
+      else
         LabeledField(
           label: '비밀번호',
           field: AppTextField(
@@ -465,21 +522,33 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
             literal: true,
             keyboardType: TextInputType.visiblePassword,
             onChanged: changed,
+            error: error?.password ?? false,
+            suffix: IconButton(
+              tooltip: _showPassword ? '비밀번호 숨기기' : '비밀번호 보기',
+              onPressed: () => setState(() => _showPassword = !_showPassword),
+              icon: AppIcon(
+                _showPassword ? AppIcons.eyeOff : AppIcons.eye,
+                size: AppIconSize.lg,
+                color: AppColors.mutedForeground,
+              ),
+            ),
           ),
           help: picked == null ? '8~63자예요. 비밀번호가 없으면 비워 두세요' : '8~63자예요',
           helpIcon: AppIcons.info,
         ),
-        TextAction(
-          label: _showPassword ? '비밀번호 숨기기' : '비밀번호 보기',
-          onPressed: () => setState(() => _showPassword = !_showPassword),
-        ),
+      if (error != null) ...[
+        const SizedBox(height: AppSpace.s14),
+        _ProblemCard(problem: error),
       ],
-      _band,
+      // 직접 넣는 이름은 5G 망일 수 있다
+      if (picked == null) ...[const SizedBox(height: AppSpace.s14), _band],
       const Spacer(),
+      const SizedBox(height: AppSpace.s24),
       AppButton(label: '연결하기', onPressed: ready ? _send : null),
-      AppButton(
+      const SizedBox(height: AppSpace.s12),
+      TextAction(
         label: '다른 와이파이 고르기',
-        variant: AppButtonVariant.outline,
+        style: AppText.body13.medium.muted,
         onPressed: () {
           _go(_Step.pick);
           if (!_scanning && _networks.isEmpty) _scan(rescan: true);
@@ -509,6 +578,91 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
   ];
 }
 
+/// A6 기기와 연결됨 (초록 카드)
+class _JoinedCard extends StatelessWidget {
+  const _JoinedCard({required this.deviceId});
+
+  final String deviceId;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      color: AppColors.green50,
+      borderColor: AppColors.green200,
+      padding: const EdgeInsets.all(AppSpace.s14),
+      child: Row(
+        spacing: AppSpace.s12,
+        children: [
+          const IconCircle(
+            size: AppSize.circle32,
+            color: AppColors.green100,
+            child: AppIcon(
+              AppIcons.check,
+              size: AppIconSize.md,
+              color: AppColors.green700,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpace.s2,
+              children: [
+                Text('$deviceId 기기와 연결됐어요', style: AppText.body15.semibold),
+                Text('휴대폰 확인 창에서 "연결"을 눌렀어요', style: AppText.caption12.muted),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A6-2 비밀번호 틀림 같은 오류 (빨간 카드)
+class _ProblemCard extends StatelessWidget {
+  const _ProblemCard({required this.problem});
+
+  final _Problem problem;
+
+  @override
+  Widget build(BuildContext context) {
+    const fg = AppColors.red700;
+    return AppCard(
+      color: AppColors.red50,
+      borderColor: AppColors.red200,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s14,
+        vertical: AppSpace.s12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpace.s10,
+        children: [
+          const AppIcon(
+            AppIcons.triangleAlert,
+            size: AppIconSize.lg,
+            color: fg,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpace.s2,
+              children: [
+                Text(
+                  problem.title,
+                  style: AppText.body15.semibold.withColor(fg),
+                ),
+                if (problem.detail case final detail?)
+                  Text(detail, style: AppText.body13.paragraph.withColor(fg)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _NetworkRow extends StatelessWidget {
   const _NetworkRow({required this.network, required this.onTap});
 
@@ -529,31 +683,36 @@ class _NetworkRow extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.s14,
-            vertical: AppSpace.s10,
+            vertical: AppSpace.s12,
           ),
           child: Row(
             spacing: AppSpace.s12,
             children: [
-              const AppIcon(AppIcons.wifi, size: AppIconSize.lg),
+              const AppIcon(AppIcons.wifi, size: AppIconSize.xl),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpace.s1,
+                  spacing: AppSpace.s2,
                   children: [
-                    Text(network.ssid, style: AppText.body14.semibold),
-                    Text(signal, style: AppText.caption12.muted),
+                    Text(network.ssid, style: AppText.body15.semibold),
+                    Text(
+                      '$signal · ${network.open ? '비밀번호 없음' : '비밀번호 있음'}',
+                      style: AppText.caption12.muted,
+                    ),
                   ],
                 ),
               ),
               if (!network.open)
-                Semantics(
-                  label: '비밀번호 있음',
-                  child: const AppIcon(
-                    AppIcons.lock,
-                    size: AppIconSize.md,
-                    color: AppColors.mutedForeground,
-                  ),
+                const AppIcon(
+                  AppIcons.lock,
+                  size: AppIconSize.md,
+                  color: AppColors.mutedForeground,
                 ),
+              const AppIcon(
+                AppIcons.chevronRight,
+                size: AppIconSize.md,
+                color: AppColors.mutedForeground,
+              ),
             ],
           ),
         ),
