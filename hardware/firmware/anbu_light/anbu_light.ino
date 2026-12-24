@@ -1,7 +1,12 @@
-// 제로 조작 안부등 펌웨어 (1대 단독 시험용). 배선은 hardware/배선.md를 따른다.
+// 제로 조작 안부등 펌웨어. 배선은 hardware/배선.md를 따른다.
 //
-// !! 원본 기록 전송(uplink.h)만 있고 알림 서버는 아직 없다. "알림을 보냈어요" 음성이 나와도 실제로는 아무에게도 전달되지 않는다.
-// !! 시범 운영 전에는 서버 성공 응답을 받은 뒤에만 이 음성이 나오도록 바꾼다.
+// 기본은 실제 모드(판정값 8시간·5분·30분, 시각으로 야간 22~07시). 시험할 때만 컴파일 옵션 -DANBU_TEST_MODE=1.
+//
+// 알림 음성 (H3, 약속 I2 docs/기기_통신/02_응답.md 3절)
+//   비상·무응답 기록을 남기면 "보호자에게 알리는 중이에요. 잠시만 기다려 주세요" → 서버 응답의 notified가 true면 "알림을 보냈어요".
+//   notified가 false(가구 미등록·보호자 없음)이거나 30초 안에 응답이 없으면 "알림을 보내지 못했어요. 급하시면 119에 전화하세요".
+//   그 뒤에라도 true가 오면 "알림을 보냈어요". 기록은 성공할 때까지 계속 다시 보낸다.
+// 알림 종료 (H4, 같은 문서 4절): 보호자·담당자가 알림을 닫으면 서버가 alert_closed 명령을 주고, 기기는 알림 상태를 푼다.
 //
 // 링 표시
 //   파랑(약)      PIR 예열
@@ -15,9 +20,10 @@
 // 버튼: 짧게 = "괜찮아요", 3초 길게 = 비상. 비상은 기기에서 취소할 수 없다.
 //
 // 시리얼 출력 (115200): event=<이름> ... uptime_s=..
-// 시리얼 시험 명령 (TEST_MODE일 때만, 한 글자)
+// 시리얼 명령 (한 글자 + Enter). s는 늘, 나머지는 TEST_MODE일 때만
+//   s 현재 상태
 //   i 무동작 확인 바로 시작   h 더움 흉내   c 추움 흉내   x 흉내 해제
-//   n 야간 전환               r 보호자 확인(알림 종료)    s 현재 상태
+//   n 야간 전환               r 보호자 확인(알림 종료, alert_closed 값 0)
 //   a 음량 점검: 링을 켠 채 확인 음성을 6000 / 10000 / 14000 / 20000 크기로 차례로 (약 16초)
 //   w Wi-Fi 설정 모드 열기 (저장된 값은 새 값이 연결될 때까지 그대로)
 #include <ESP_I2S.h>
@@ -26,8 +32,12 @@
 #include "voice.h"
 #include "wifi_setup.h"
 
-// 시험할 때 true: 대기 시간이 몇 초로 줄고 시험 명령을 받는다.
-const bool TEST_MODE = true;
+// 시험 모드: 대기 시간이 몇 초로 줄고 시험 명령을 받는다. 시범 운영 기기는 반드시 0 (H5).
+// 시험할 때는 컴파일 옵션으로 켠다: --build-property "compiler.cpp.extra_flags=-DANBU_TEST_MODE=1 ..."
+#ifndef ANBU_TEST_MODE
+#define ANBU_TEST_MODE 0
+#endif
+const bool TEST_MODE = ANBU_TEST_MODE;
 
 const int PIN_PIR = 27;
 const int PIN_BUTTON = 32;
@@ -84,13 +94,21 @@ uint32_t askAt = 0;
 int asked = 0;
 uint32_t okLightUntil = 0;
 
+// 알림 전달 상태 (H3·H4)
+enum NotifyState { NOTIFY_NONE, NOTIFY_WAIT, NOTIFY_SENT, NOTIFY_FAILED };
+const uint32_t NOTIFY_WAIT_MS = 30000;  // 이 안에 서버 답이 없으면 못 보냈다고 안내한다
+NotifyState notifyState = NOTIFY_NONE;
+uint32_t notifyWaitSince = 0;
+uint32_t alertSeq = 0;  // 마지막으로 남긴 emergency·check_no_response 기록의 seq
+
 const int16_t *voiceData = nullptr;
 size_t voiceLeft = 0;
 size_t tailLeft = 0;  // 음성 뒤 무음. 출력 버퍼에 남은 소리를 비운다.
 
-void logEvent(const char *name, int value = 0) {
-  uplinkPush(REC_EVENT, value, name);
+uint32_t logEvent(const char *name, int value = 0) {
+  uint32_t seq = uplinkPush(REC_EVENT, value, name);
   Serial.printf("event=%s uptime_s=%lu\n", name, (unsigned long)(millis() / 1000));
+  return seq;
 }
 
 // ---- LED 링 (SKC6812, GRB 24비트) ----
@@ -171,6 +189,65 @@ void pumpAudio() {
   i2s.write((const uint8_t *)block, frames * 4);
 }
 
+// ---- 알림 전달 (H3) ----
+// 비상·무응답 기록을 남기고, 서버 답을 기다리는 동안 "알리는 중이에요"라고 말한다. ("보내고 있어요"는 "보냈어요"와 헷갈렸다, 12.24 1호기)
+void raiseAlert(State next, const char *eventName) {
+  state = next;
+  okLightUntil = 0;
+  alertSeq = logEvent(eventName);
+  uplinkSendSoon();
+  notifyState = NOTIFY_WAIT;
+  notifyWaitSince = millis();
+  say(VOICE_SENDING, VOICE_SENDING_LEN);
+  updateRing();
+}
+
+void sayNotifyState() {
+  if (notifyState == NOTIFY_SENT) say(VOICE_ALERT, VOICE_ALERT_LEN);
+  else if (notifyState == NOTIFY_FAILED) say(VOICE_FAIL, VOICE_FAIL_LEN);
+  else say(VOICE_SENDING, VOICE_SENDING_LEN);
+}
+
+bool inAlert() { return state == ALERT_EMERGENCY || state == ALERT_NO_RESPONSE; }
+
+void leaveAlert() {
+  state = NORMAL;
+  notifyState = NOTIFY_NONE;
+  lastActivityAt = millis();
+}
+
+// 서버 응답에서 온 것을 처리한다 (uplink.h가 넘김)
+void checkServer() {
+  UplinkNote n;
+  while (uplinkTakeNote(n)) {
+    if (n.kind == NOTE_ALERT) {
+      if (!inAlert() || n.seq != alertSeq) continue;  // 온도 알림이나 지난 알림의 결과
+      Serial.printf("server alert seq=%lu notified=%d\n", (unsigned long)n.seq, n.notified ? 1 : 0);
+      if (n.notified && notifyState != NOTIFY_SENT) {
+        notifyState = NOTIFY_SENT;
+        say(VOICE_ALERT, VOICE_ALERT_LEN);
+      } else if (!n.notified && notifyState == NOTIFY_WAIT) {
+        notifyState = NOTIFY_FAILED;
+        say(VOICE_FAIL, VOICE_FAIL_LEN);
+      }
+    } else if (n.kind == NOTE_CLOSE) {
+      // 서버의 seq가 마지막 알림 기록보다 작으면 그 뒤에 새 비상이 있었다는 뜻이라 풀지 않는다 (I2 4절)
+      if (!inAlert() || n.seq < alertSeq) {
+        Serial.printf("server close ignored seq=%lu last=%lu\n", (unsigned long)n.seq, (unsigned long)alertSeq);
+        continue;
+      }
+      leaveAlert();
+      logEvent("alert_closed", 1);  // 1 = 서버 명령
+      updateRing();
+    }
+  }
+  if (notifyState == NOTIFY_WAIT && millis() - notifyWaitSince >= NOTIFY_WAIT_MS) {
+    notifyState = NOTIFY_FAILED;
+    Serial.println("server alert timeout");
+    say(VOICE_FAIL, VOICE_FAIL_LEN);
+  }
+}
+
 // ---- 상태 전환 ----
 void startCheck() {
   state = CHECKING;
@@ -190,36 +267,26 @@ void updateCheck() {
     logEvent("check_ask", ++asked);
     say(VOICE_CHECK, VOICE_CHECK_LEN);
   } else {
-    state = ALERT_NO_RESPONSE;
-    logEvent("check_no_response");
-    say(VOICE_ALERT, VOICE_ALERT_LEN);
-    updateRing();
+    raiseAlert(ALERT_NO_RESPONSE, "check_no_response");
   }
 }
 
 void shortPress() {
-  if (state == ALERT_EMERGENCY) {  // 당황해서 다시 눌러 취소되는 일을 막는다
+  if (state == ALERT_EMERGENCY) {  // 당황해서 다시 눌러 취소되는 일을 막는다. 지금 전달 상태를 다시 말한다
     logEvent("button_ignored_emergency");
-    say(VOICE_ALERT, VOICE_ALERT_LEN);
+    sayNotifyState();
     return;
   }
   if (state == CHECKING) logEvent("check_ok");
   else if (state == ALERT_NO_RESPONSE) logEvent("check_ok_late");
   else logEvent("button");
-  state = NORMAL;
-  lastActivityAt = millis();
+  leaveAlert();
   okLightUntil = millis() + OK_LIGHT_MS;
   say(VOICE_OK, VOICE_OK_LEN);
   updateRing();
 }
 
-void emergency() {
-  state = ALERT_EMERGENCY;
-  okLightUntil = 0;
-  logEvent("emergency");
-  say(VOICE_ALERT, VOICE_ALERT_LEN);
-  updateRing();
-}
+void emergency() { raiseAlert(ALERT_EMERGENCY, "emergency"); }
 
 // ---- 입력 ----
 void checkButton() {
@@ -314,6 +381,12 @@ void judgeTemp(float t) {
   else if (t <= TEMP_LOW_C) target = TEMP_COLD;
   else if (t < TEMP_HIGH_C - TEMP_MARGIN_C && t > TEMP_LOW_C + TEMP_MARGIN_C) target = TEMP_OK;
 
+  // 부팅 뒤 첫 판정은 정상이어도 남긴다. 그래야 이전 부팅의 온도 알림이 서버에서 닫힌다 (I2 8절 4번).
+  static bool firstJudged = false;
+  if (!firstJudged) {
+    firstJudged = true;
+    if (target == TEMP_OK) logEvent("temp_normal");
+  }
   if (target == tempState) {
     tempPending = tempState;
     return;
@@ -431,9 +504,18 @@ void audioTest() {
   Serial.println("audiotest done");
 }
 
+void printStatus() {
+  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d\n",
+                state, tempState, night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000),
+                WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0, notifyState, TEST_MODE ? 1 : 0);
+}
+
 void checkCommands() {
-  if (!TEST_MODE || !Serial.available()) return;
-  switch (Serial.read()) {
+  if (!Serial.available()) return;
+  int c = Serial.read();
+  if (c == 's') printStatus();
+  if (!TEST_MODE) return;
+  switch (c) {
     case 'i':
       if (state == NORMAL) startCheck();
       break;
@@ -448,19 +530,13 @@ void checkCommands() {
       break;
     case 'r':
       if (state != NORMAL) {
-        state = NORMAL;
-        lastActivityAt = millis();
-        logEvent("alert_closed");
+        leaveAlert();
+        logEvent("alert_closed", 0);  // 0 = USB 시험 명령
         updateRing();
       }
       break;
     case 'a': audioTest(); break;
     case 'w': wifiStartSetup(); break;
-    case 's':
-      Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d\n", state,
-                    tempState, night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000),
-                    WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0);
-      break;
   }
 }
 
@@ -494,6 +570,7 @@ void loop() {
   checkEnv();
   checkCommands();
   checkWifi();
+  checkServer();
   if (okLightUntil != 0 && (int32_t)(millis() - okLightUntil) >= 0) {
     okLightUntil = 0;
     updateRing();
