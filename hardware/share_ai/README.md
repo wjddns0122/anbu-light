@@ -114,6 +114,18 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
 - 못 보낸 기록은 **RAM에만** 최대 2000개. 넘치면 오래된 것부터 버리고, **전원이 꺼지면 모두 사라진다.** I2에서 넘칠 때 온습도·움직임 기록부터 버리고 사건 기록(`event`)은 버리지 않기로 정했다 (펌웨어 변경 필요).
 - 온습도가 1분마다 생기므로 기기 1대가 **하루 약 1,440회 이상** 요청한다 (이론상 최대 약 8,640회). 요금제 계산에 반영할 것.
 
+### `GET`·`POST /voice-push` (음성 바로 보내기, F11, 2026-12-24)
+
+보호자가 앱에서 보낸 음성을 기기가 받자마자 튼다. Supabase 수신에만 있다 (참고 수신기에는 없다). 주소는 `CLOUD_URL`의 끝 `ingest`를 `voice-push`로 바꾼 것이고, 헤더 `X-Device-Token`은 `/ingest`와 같다. 모양은 [openapi.yaml](openapi.yaml)의 `/voice-push`, 서버 규칙은 [F11 음성 바로 보내기](../../software/backend/docs/F11_음성_바로_보내기.md)다.
+
+| 요청 | 응답 |
+|---|---|
+| `GET /voice-push?device_id=<id>&wait=25` (롱 폴링, HTTP 제한 35초) | 200 `{"id": "…", "url": "<5분 서명 주소>", "duration_ms": 12000}` → 띵동 뒤 받으면서 튼다. 204(본문 없음) → 바로 다시 연다 |
+| `POST /voice-push` `{"device_id": "…", "id": "…", "event": "played"}` (`heard`·`failed`도 같다) | 200 `{"ok": true}` (여러 번 보내도 같다), 없는 id 404 |
+
+- 토큰 없음·틀린 토큰·없는 기기는 `/ingest`처럼 모두 401 `{"error": "token"}`이다.
+- 받은 음성에 120초 안에 `played`·`failed`가 없으면 서버가 다시 준다 (3번까지). `failed`는 세 번째일 때만 실패로 남는다.
+
 ## 5. 기록 종류
 
 공통: `seq`(부팅마다 1부터 증가), `uptime_ms`(부팅 후 ms), `t_ms`(UTC epoch ms, 시각을 못 맞췄으면 `null`), `type`.

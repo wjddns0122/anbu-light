@@ -1,10 +1,12 @@
 openapi: 3.0.3
 info:
   title: 안부등 기기 수신 API
-  version: "0.3.0"
+  version: "0.4.0"
   description: >
     ESP32 기기가 원본 기록을 보내는 API. 설명은 README.md.
     성공은 정확히 200. 중복 제거 열쇠는 (device_id, boot_id, seq).
+    0.4.0 (2026-12-24): 음성 바로 보내기(F11)의 /voice-push를 더했다 (Supabase 수신만, 참고 수신기에는 없다).
+    /ingest는 바뀌지 않았다.
 servers:
   - url: http://127.0.0.1:8787
     description: 로컬 참고 수신기
@@ -35,6 +37,62 @@ paths:
         "400": { description: 형식 오류. 기기는 같은 묶음을 다시 보낸다. }
         "401": { description: 토큰 오류 }
         "413": { description: 본문이 비었거나 64KB 초과 }
+  /voice-push:
+    get:
+      summary: 보호자가 보낸 음성 기다리기 (롱 폴링, F11)
+      description: >
+        기기의 지금 가구에 틀 음성이 있으면 바로 200을 준다. 없으면 서버가 1초마다 다시 보며 wait초까지 기다리고,
+        그래도 없으면 204를 준다. 기기는 알림·확인 질문·Wi-Fi 설정 모드·재생 중이 아닐 때 wait=25, HTTP 제한 시간 35초로 연다.
+        준 음성은 120초 안에 played·failed가 오지 않으면 다시 준다 (3번까지). 만든 지 24시간이 지난 음성은 주지 않는다.
+        설명은 software/backend/docs/F11_음성_바로_보내기.md.
+      parameters:
+        - name: device_id
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,32}$" }
+        - name: wait
+          in: query
+          required: false
+          description: 기다릴 초. 1~25로 자른다. 없거나 정수가 아니면 25
+          schema: { type: integer, minimum: 1, maximum: 25, default: 25 }
+      responses:
+        "200":
+          description: 틀 음성. 기기는 "띵동" 뒤 url을 받으면서 바로 튼다 (저장하지 않는다)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoicePush"
+        "204": { description: wait초 동안 틀 음성이 없다 (가구가 없는 기기 포함). 본문 없음. 기기는 바로 다시 연다 }
+        "400": { description: "device_id 형식 오류. 본문 {\"error\": \"device_id\"}" }
+        "401": { description: "토큰 없음, 틀린 토큰, 없는 기기 (ingest와 같이 가르지 않는다). 본문 {\"error\": \"token\"}" }
+        "500": { description: "DB 오류 {\"error\": \"database\"} 또는 주소 오류 {\"error\": \"storage\"}. 잠시 뒤 다시 연다" }
+    post:
+      summary: 재생 결과 알리기 (F11)
+      description: >
+        played: 끝까지 틀었다. heard: 튼 뒤 30초 안에 버튼을 짧게 눌렀다. failed: 받기·틀기에 실패했다 (형식 오류, 끊김).
+        서버는 기기의 지금 가구 행만 바꾸고, 이미 남긴 값은 그대로 둔다. 같은 결과를 여러 번 보내도 200이다.
+        failed는 세 번째로 받은 음성일 때만 실패로 남기고, 그 전에는 120초 뒤 같은 음성을 다시 준다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoicePushAck"
+      responses:
+        "200":
+          description: 남겼다 (이미 남긴 값이면 그대로)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, enum: [true] }
+        "400": { description: "형식 오류 (json, device_id, id, event). 기기는 다시 보내지 않는다" }
+        "401": { description: "GET과 같다. 본문 {\"error\": \"token\"}" }
+        "404": { description: "기기의 지금 가구에 그 id가 없다. 본문 {\"error\": \"not found\"}" }
+        "413": { description: 본문이 비었거나 64KB 초과 }
+        "500": { description: "DB 오류 {\"error\": \"database\"}. 잠시 뒤 다시 보낸다" }
 components:
   securitySchemes:
     deviceToken:
@@ -42,6 +100,24 @@ components:
       in: header
       name: X-Device-Token
   schemas:
+    VoicePush:
+      type: object
+      required: [id, url, duration_ms]
+      properties:
+        id: { type: string, format: uuid, description: 재생 결과를 알릴 때 쓴다 }
+        url:
+          type: string
+          description: >
+            내려받기 주소 (서명 주소, 5분 유효). WAV, PCM 16비트, 모노, 16000 Hz, 30초 이내.
+            앱이 최대 크기를 0.9 FS로 맞춰 올린다
+        duration_ms: { type: integer, minimum: 1000, maximum: 30000 }
+    VoicePushAck:
+      type: object
+      required: [device_id, id, event]
+      properties:
+        device_id: { type: string, pattern: "^[A-Za-z0-9_-]{1,32}$" }
+        id: { type: string, format: uuid, description: GET 200의 id }
+        event: { type: string, enum: [played, heard, failed] }
     IngestResponse:
       type: object
       required: [saved, duplicated]
