@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -76,15 +78,33 @@ class NormalHomeView extends StatelessWidget {
             ],
           ),
         ),
-        AppButton(
-          label: '전화 걸기',
-          icon: AppIcons.phone,
-          size: AppButtonSize.sm,
-          onPressed: () => callElder(
-            context,
-            householdId: state.householdId,
-            alias: state.alias,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpace.s8,
+          children: [
+            Expanded(
+              child: AppButton(
+                label: '전화 걸기',
+                icon: AppIcons.phone,
+                size: AppButtonSize.sm,
+                onPressed: () => callElder(
+                  context,
+                  householdId: state.householdId,
+                  alias: state.alias,
+                ),
+              ),
+            ),
+            // 음성 바로 보내기 (F11)
+            Expanded(
+              child: AppButton(
+                label: '음성 보내기',
+                icon: AppIcons.mic,
+                size: AppButtonSize.sm,
+                variant: AppButtonVariant.outline,
+                onPressed: () => context.push(Routes.voicePush),
+              ),
+            ),
+          ],
         ),
       ],
     );

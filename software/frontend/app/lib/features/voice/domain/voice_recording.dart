@@ -11,11 +11,13 @@ const voiceMinPeak = 100;
 const _wavHeader = 44;
 
 /// 녹음 중인 소리. 폰이 16 kHz를 주지 않아도 저장할 때 바꾼다.
+/// [limit]까지만 담는다 (가족 음성 20초, 음성 바로 보내기 30초).
 class VoiceRecording {
-  VoiceRecording(this.sampleRate)
-    : _samples = Int16List(sampleRate * voiceLimit.inSeconds);
+  VoiceRecording(this.sampleRate, {this.limit = voiceLimit})
+    : _samples = Int16List(sampleRate * limit.inSeconds);
 
   final int sampleRate;
+  final Duration limit;
   final Int16List _samples;
   int _length = 0;
 
@@ -48,7 +50,7 @@ class VoiceRecording {
     return peak < 32768 * 0.02;
   }
 
-  /// 20초를 [bars]칸으로 나눈 소리 크기 0~1. 아직 녹음하지 않은 칸은 0이다.
+  /// [limit]을 [bars]칸으로 나눈 소리 크기 0~1. 아직 녹음하지 않은 칸은 0이다.
   List<double> levels(int bars) => _levels(_samples, bars);
 
   /// 지금까지 채운 칸 수
@@ -93,6 +95,24 @@ List<double> wavLevels(Uint8List wav, int bars) =>
 /// 이 앱이 만든 WAV에서 가장 큰 소리 (0~32768). 기기가 재는 것과 같은 값이다.
 int wavPeak(Uint8List wav) =>
     _wavSamples(wav).fold(0, (peak, s) => max(peak, s.abs()));
+
+/// 이 앱이 만든 WAV의 가장 큰 소리가 [peak]가 되게 키우거나 줄인 사본.
+/// 소리가 없으면(가장 큰 소리 0) 그대로 돌려준다.
+Uint8List normalizeWav(Uint8List wav, int peak) {
+  final now = wavPeak(wav);
+  if (now == 0) return wav;
+  final out = Uint8List.fromList(wav);
+  final data = ByteData.sublistView(out, _wavHeader);
+  for (var i = 0; i + 1 < data.lengthInBytes; i += 2) {
+    final s = data.getInt16(i, Endian.little);
+    data.setInt16(
+      i,
+      (s * peak / now).round().clamp(-32768, 32767),
+      Endian.little,
+    );
+  }
+  return out;
+}
 
 List<int> _wavSamples(Uint8List wav) {
   if (wav.length <= _wavHeader) return const [];
