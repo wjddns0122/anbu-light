@@ -20,7 +20,7 @@ import '../domain/text_size.dart';
 import 'text_size_providers.dart';
 import 'text_size_scope.dart';
 
-/// A0 글자 크기. 처음 켤 때 로그인 전에 한 번 보이고, 설정 → 글자 크기에서 다시 연다.
+/// A0 글자 크기 (F13). 처음 켤 때 로그인 전에 한 번 보이고, 설정 → 글자 크기에서 다시 연다.
 /// 고르는 동안은 미리 보기만 바뀌고, 버튼을 누르면 앱 전체에 적용해 이 폰에 저장한다.
 class TextSizeScreen extends ConsumerStatefulWidget {
   const TextSizeScreen({super.key, this.fromSettings = false});

@@ -29,7 +29,7 @@ import 'widgets/night_play_sheet.dart';
 
 enum _Step { ready, starting, recording, recorded, sending }
 
-/// B10 음성 보내기 · 녹음 (F11)
+/// B10 음성 보내기 · 녹음 (F12)
 /// 녹음 → (들어 보기) → 보내기. 밤(22~7시)이면 B12에서 언제 틀지 고른다.
 /// 녹음한 소리는 보내기 전까지 폰의 메모리에만 있다.
 class VoicePushRecordScreen extends ConsumerStatefulWidget {
@@ -127,20 +127,12 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
   /// 시작하지 못했을 때 돌아갈 상태 (앞서 녹음한 것이 있으면 그대로 둔다)
   _Step get _back => _wav.isEmpty ? _Step.ready : _Step.recorded;
 
-  void _askPermission() => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          '마이크 권한을 켜야 녹음할 수 있어요.',
-          style: AppText.body15.withColor(AppColors.white),
-        ),
-        action: SnackBarAction(
-          label: '설정 열기',
-          onPressed: () => openAppSettings(context),
-        ),
-      ),
-    );
+  void _askPermission() => showAppMessage(
+    context,
+    '마이크 권한을 켜야 녹음할 수 있어요.',
+    actionLabel: '설정 열기',
+    onAction: () => openAppSettings(context),
+  );
 
   Future<void> _stop() async {
     if (_step != _Step.recording) return;

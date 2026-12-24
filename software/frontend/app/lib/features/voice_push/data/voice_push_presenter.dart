@@ -123,7 +123,7 @@ VoicePushView presentVoicePush(
             : TimelineTone.neutral,
       )
     else if (status == VoicePushStatus.delivered)
-      // 받고 한참 지나도 재생 소식이 없으면 서버가 2분 뒤 다시 준다 (F11 약속)
+      // 받고 한참 지나도 재생 소식이 없으면 서버가 2분 뒤 다시 준다 (F12 약속)
       now.isBefore(p.deliveredAt!.add(p.duration + _redeliverAfter))
           ? const TimelineEntry(
               time: '지금',

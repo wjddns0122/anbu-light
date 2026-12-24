@@ -1,6 +1,7 @@
 // 위젯 시험이 같이 쓰는 도구. 앱 전체를 360×800 화면에 띄운다.
 import 'package:anbu_guardian/app.dart';
 import 'package:anbu_guardian/core/router/app_router.dart';
+import 'package:anbu_guardian/core/widgets/app_notice.dart';
 import 'package:anbu_guardian/features/auth/presentation/auth_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,12 +56,10 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-/// 화면 아래 안내(SnackBar)를 닫는다. 안내는 화면 맨 아래 버튼을 잠시 가리므로,
-/// 안내를 본 뒤 그 버튼을 다시 누르는 시험은 사용자가 기다린 것처럼 먼저 닫는다.
+/// 화면 위쪽 안내(AppNotice)를 바로 닫는다. 안내는 아래쪽 버튼을 가리지 않으므로
+/// 보통은 필요 없다. 위쪽(뒤로 가기 막대 등)을 누르는 시험만 사용자가 기다린 것처럼 먼저 닫는다.
 Future<void> closeMessage(WidgetTester tester) async {
-  tester
-      .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
-      .hideCurrentSnackBar();
+  AppNotice.hide();
   await tester.pumpAndSettle();
 }
 

@@ -94,7 +94,7 @@ class NormalHomeView extends StatelessWidget {
                 ),
               ),
             ),
-            // 음성 바로 보내기 (F11)
+            // 음성 바로 보내기 (F12)
             Expanded(
               child: AppButton(
                 label: '음성 보내기',

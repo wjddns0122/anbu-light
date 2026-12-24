@@ -1,4 +1,4 @@
-// A0 글자 크기: 처음 켤 때 한 번 고르고, 휴대폰 글자 크기에 곱해 앱 전체에 적용한다.
+// A0 글자 크기(F13): 처음 켤 때 한 번 고르고, 휴대폰 글자 크기에 곱해 앱 전체에 적용한다.
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/auth/presentation/login_email_screen.dart';
 import 'package:anbu_guardian/features/home/presentation/home_screen.dart';
@@ -115,9 +115,11 @@ void main() {
     expect(find.text('아주 크게'), findsOneWidget);
     expect(_scaleAt(tester, find.text('글자 크기')), 1.3);
 
-    // 저장하지 않고 뒤로 가면 그대로 둔다
+    // 저장하지 않고 뒤로 가면 그대로 둔다.
+    // "글자 크기를 바꿨어요" 안내가 위쪽의 뒤로 가기를 가리므로 사용자가 기다린 것처럼 닫는다.
     await tap(tester, find.text('글자 크기'));
     await tap(tester, find.text('보통'));
+    await closeMessage(tester);
     await tap(tester, find.byTooltip('뒤로'));
     expect(store.size, TextSize.extraLarge);
     expect(find.text('아주 크게'), findsOneWidget);

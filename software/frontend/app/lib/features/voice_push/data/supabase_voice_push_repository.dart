@@ -5,7 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../domain/voice_push_models.dart';
 import '../domain/voice_push_repository.dart';
 
-/// 음성 바로 보내기(F11)를 Supabase로 보낸다 (F11 약속: 버킷 `voice-push`,
+/// 음성 바로 보내기(F12)를 Supabase로 보낸다 (F12 약속: 버킷 `voice-push`,
 /// 함수 `send_voice_push`, 표 `voice_pushes`).
 class SupabaseVoicePushRepository implements VoicePushRepository {
   const SupabaseVoicePushRepository(this._client);

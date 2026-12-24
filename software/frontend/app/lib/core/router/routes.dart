@@ -1,6 +1,6 @@
 /// 화면 경로. 화면 코드는 문자열 대신 이 값을 쓴다.
 abstract final class Routes {
-  /// A0 글자 크기 (처음 켤 때 로그인 전에 한 번)
+  /// A0 글자 크기 (F13, 처음 켤 때 로그인 전에 한 번)
   static const textSize = '/onboarding/text-size';
 
   static const login = '/login';
@@ -27,7 +27,7 @@ abstract final class Routes {
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
 
-  /// 음성 바로 보내기 (F11): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
+  /// 음성 바로 보내기 (F12): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
   static const voicePush = '/voice-push';
   static String voicePushSent(String id) => '/voice-push/sent/$id';
 

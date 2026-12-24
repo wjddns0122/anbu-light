@@ -1,22 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../theme/app_colors.dart';
-import '../theme/app_typography.dart';
+import 'app_notice.dart';
 
-/// 화면 아래에 짧은 안내를 띄운다.
-void showAppMessage(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: AppText.body15.withColor(AppColors.white),
-        ),
-      ),
-    );
-}
+/// 화면 위쪽(상태 표시줄 아래)에 짧은 안내를 띄운다. 앱의 모든 안내는 이것으로 띄운다.
+/// 아래쪽 버튼을 가리지 않고, 4초 뒤 저절로 닫힌다 ([AppNotice]).
+/// [actionLabel]을 주면 버튼("설정 열기" 같은)을 두고, 누르면 [onAction]을 부른다.
+void showAppMessage(
+  BuildContext context,
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+}) => AppNotice.show(
+  context,
+  message,
+  actionLabel: actionLabel,
+  onAction: onAction,
+);
 
 /// 아직 서버·기기와 연결하지 않은 버튼. 눌러도 조용히 지나가지 않게 알려 준다.
 /// 연결할 곳은 `notReady(`로 찾는다.
