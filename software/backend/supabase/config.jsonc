@@ -515,6 +515,13 @@
       "verify_jwt": false,
       "import_map": "./functions/weather/deno.json",
       "entrypoint": "./functions/weather/index.ts"
+    },
+    // F11 음성 바로 보내기 (기기의 롱 폴링과 재생 결과). ingest처럼 JWT 검사를 끄고 기기 토큰(X-Device-Token)으로 인증한다.
+    "voice-push": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/voice-push/deno.json",
+      "entrypoint": "./functions/voice-push/index.ts"
     }
   }
 }

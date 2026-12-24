@@ -6,7 +6,7 @@ export const MAX_RECORDS = 60;
 // 가족 음성 내려받기 주소의 유효 시간(초). 1시간은 S3 서명 주소의 흔한 기본값이다.
 // 기기가 바쁘거나(확인 중 등) 내려받기를 한 번 실패해도 넉넉하다. 기기가 받은 번호를 voice_version으로 보내기 전까지는 묶음마다 새 주소를 받는다.
 export const VOICE_URL_TTL_S = 60 * 60;
-const DEVICE_ID = /^[A-Za-z0-9_-]{1,32}$/;
+export const DEVICE_ID = /^[A-Za-z0-9_-]{1,32}$/;
 
 export type RecordRow = {
   device_id: string;
@@ -56,7 +56,7 @@ export async function sha256(text: string) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function readLimited(req: Request): Promise<string | null> {
+export async function readLimited(req: Request): Promise<string | null> {
   const chunks: BlobPart[] = [];
   let size = 0;
   for await (const chunk of req.body ?? []) {
