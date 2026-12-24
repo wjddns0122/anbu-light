@@ -1,4 +1,5 @@
 -- I2 서버 → 기기 응답 시험 (public.ingest_response). 실행: supabase test db --workdir software/backend
+-- 응답 전체를 비교하는 시험은 settings(B14, 기본값)까지 함께 본다.
 -- 기록은 수신 함수(service_role)처럼 records에 on conflict do nothing으로 넣고, 같은 역할로 응답을 계산한다.
 -- 보호자·담당자가 알림을 닫는 일은 postgres로 alerts를 바꿔 흉내 낸다 (실제로는 I3 `close_alert`가 같은 열(`state`·`closed_at`·`close_reason`)을 바꾼다).
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
@@ -66,6 +67,13 @@ returns jsonb
 language sql
 as $$ select jsonb_build_object('seq', seq, 'alert_id', alert_id, 'notified', notified) $$;
 
+-- 응답의 settings (B14). 이 시험의 가구에는 생활 시간 설정 행이 없으므로 늘 기본값이다 (22:00~07:00, 480분, 부재 없음).
+-- 설정 행이 있을 때와 부재는 b14_household_settings.test.sql 6절에서 본다.
+create function pg_temp.i2_default_settings()
+returns jsonb
+language sql
+as $$ select jsonb_build_object('night_from_min', 1320, 'night_to_min', 420, 'idle_limit_min', 480, 'away_until', null) $$;
+
 
 -- 1. 권한
 select ok(
@@ -87,7 +95,8 @@ select is(
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(10, pg_temp.i2_alert('i2-dev-a', 1, 10), true)),
     'commands', '[]'::jsonb,
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '새 비상 기록: 그 기록의 알림 ID와 notified true를 주고, 열린 알림이라 명령은 없다'
 );
@@ -100,7 +109,8 @@ select is(
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(12, pg_temp.i2_alert('i2-dev-a', 1, 10), true)),
     'commands', '[]'::jsonb,
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '비상 합치기: 다시 누른 비상은 합쳐진 알림(10)의 ID와 notified true를 받는다'
 );
@@ -114,7 +124,8 @@ select is(
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(10, pg_temp.i2_alert('i2-dev-a', 1, 10), true)),
     'commands', '[]'::jsonb,
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '같은 묶음을 다시 보내면 같은 alert_id를 다시 준다'
 );
@@ -130,7 +141,8 @@ select is(
   jsonb_build_object(
     'alerts', '[]'::jsonb,
     'commands', jsonb_build_array(jsonb_build_object('type', 'alert_closed', 'boot_id', 1, 'seq', 12)),
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '알림이 닫히면 지금 부팅의 가장 나중 비상 기록(12)의 seq로 alert_closed 명령을 준다 (빈 묶음에도)'
 );
@@ -138,7 +150,7 @@ select is(
 select pg_temp.i2_record('i2-dev-a', 2, 1, 'env');
 select is(
   public.ingest_response('i2-dev-a', 2, array[1]::bigint[]),
-  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb, 'voice', 'null'::jsonb),
+  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb, 'voice', 'null'::jsonb, 'settings', pg_temp.i2_default_settings()),
   '부팅이 다르면 이전 부팅의 닫힌 알림으로 명령을 주지 않는다'
 );
 
@@ -149,7 +161,8 @@ select is(
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(15, pg_temp.i2_alert('i2-dev-a', 1, 15), true)),
     'commands', '[]'::jsonb,
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '닫힌 알림 뒤에 다시 누르면 새 알림 ID를 주고 명령은 멈춘다'
 );
@@ -167,7 +180,7 @@ select is(
 select pg_temp.i2_record('i2-dev-a', 1, 16, 'alert_closed');
 select is(
   public.ingest_response('i2-dev-a', 1, array[16]::bigint[]),
-  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb, 'voice', 'null'::jsonb),
+  jsonb_build_object('alerts', '[]'::jsonb, 'commands', '[]'::jsonb, 'voice', 'null'::jsonb, 'settings', pg_temp.i2_default_settings()),
   '기기의 alert_closed 기록이 가장 나중 기록이면 명령을 주지 않는다'
 );
 
@@ -181,7 +194,8 @@ select is(
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(20, pg_temp.i2_alert('i2-dev-a', 1, 20), true)),
     'commands', jsonb_build_array(jsonb_build_object('type', 'alert_closed', 'boot_id', 1, 'seq', 20)),
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '닫힌 무응답 알림: 응답에 그 알림과 alert_closed 명령(20)이 함께 온다'
 );
@@ -203,7 +217,8 @@ select is(
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(1, pg_temp.i2_alert('i2-dev-a', 3, 1), true)),
     'commands', '[]'::jsonb,
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '온도 알림: alert_id와 notified를 주고, 닫혀도 명령은 주지 않는다'
 );
@@ -217,7 +232,8 @@ select is(
   jsonb_build_object(
     'alerts', jsonb_build_array(pg_temp.i2_item(1, null, false), pg_temp.i2_item(2, null, false)),
     'commands', '[]'::jsonb,
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '가구에 등록되지 않은 기기: alert_id null, notified false, 명령 없음'
 );
@@ -232,7 +248,8 @@ select is(
       pg_temp.i2_item(2, pg_temp.i2_alert('i2-dev-c', 1, 1), false)
     ),
     'commands', '[]'::jsonb,
-    'voice', 'null'::jsonb
+    'voice', 'null'::jsonb,
+    'settings', pg_temp.i2_default_settings()
   ),
   '보호자가 없는 가구(담당자만): 알림은 있지만 notified false (합쳐진 비상도 같다)'
 );
