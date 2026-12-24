@@ -1,17 +1,44 @@
-// 공통 규칙: 119 상시 표시(F7), 상태 이름·순서(PRD 8장), 차트.
+// 공통 규칙: 위급할 때만 119 표시(F7), 상태 이름·순서(PRD 8장), 차트.
 import 'package:anbu_guardian/core/domain/household_status.dart';
+import 'package:anbu_guardian/core/router/app_shell.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/core/widgets/badges.dart';
 import 'package:anbu_guardian/core/widgets/charts/app_bar_chart.dart';
 import 'package:anbu_guardian/core/widgets/charts/app_line_chart.dart';
 import 'package:anbu_guardian/core/widgets/emergency_banner.dart';
+import 'package:anbu_guardian/features/alerts/data/mock_alert_repository.dart';
+import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
+import 'package:anbu_guardian/features/alerts/presentation/alert_providers.dart';
 import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
-import 'package:anbu_guardian/features/auth/presentation/login_email_screen.dart';
+import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
+import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
+
+/// 다른 보호자가 이미 닫은 알림
+class _Closed extends MockAlertRepository {
+  @override
+  Future<AlertDetail> fetchDetail(String alertId) async =>
+      (await super.fetchDetail(alertId)).withState(AlertState.closed);
+}
+
+/// [household]를 고른 뒤 [path]를 연다 (로그인하면 고른 가구가 지워지므로 그 뒤에 고른다)
+Future<void> _open(
+  WidgetTester tester,
+  String path, {
+  String? household,
+  bool signedIn = true,
+}) async {
+  final container = ProviderContainer();
+  await pumpApp(tester, container, signedIn: signedIn);
+  if (household != null) {
+    container.read(selectedHouseholdProvider.notifier).select(household);
+  }
+  await goTo(tester, container, path);
+}
 
 /// 119 띠가 화면 안에 보이는지 (스크롤하지 않고)
 void _expectBannerOnScreen(WidgetTester tester, {double bottom = 800}) {
@@ -47,34 +74,90 @@ void main() {
     expect(maskEmail('@example.com'), '');
   });
 
-  testWidgets('119 띠는 긴 화면에서도 스크롤 없이 늘 보인다 (F7)', (tester) async {
-    for (final path in [
-      Routes.home,
-      Routes.alertDetail('a-102'),
-      Routes.alertDetail('a-103'),
-      Routes.activity,
-      Routes.settings,
+  testWidgets('119 띠는 진행 중인 알림에서만, 스크롤 없이 보인다 (F7)', (tester) async {
+    // 대답 없음 알림 상세(B5)와 알림 상태의 홈
+    for (final (path, household) in [
+      (Routes.alertDetail(MockAlertRepository.noResponseId), null),
+      (Routes.home, MockHomeRepository.alertId),
     ]) {
       // 앞 화면의 앱을 내린 뒤 새로 띄운다 (같은 홈 화면 위에 새 앱을 바로 올리면
       // 시험 도구의 접근성 정보 갱신이 어긋난다).
       await tester.pumpWidget(const SizedBox());
-      await pumpApp(
-        tester,
-        ProviderContainer(),
-        signedIn: true,
-        location: path,
-      );
+      await _open(tester, path, household: household);
       _expectBannerOnScreen(tester);
     }
   });
 
-  testWidgets('탭 없는 화면의 119 띠가 시스템 내비게이션 바에 가리지 않는다', (tester) async {
+  testWidgets('위급하지 않은 화면에는 119 띠가 없다', (tester) async {
+    for (final (path, household, signedIn) in [
+      (Routes.textSize, null, false),
+      (Routes.login, null, false),
+      (Routes.loginCode, null, false),
+      (Routes.notifications, null, true),
+      (Routes.registerQr, null, true),
+      (Routes.registerInfo, null, true),
+      (Routes.registerWifi, null, true),
+      (Routes.registerVoice, null, true),
+      (Routes.registerDone, null, true),
+      (Routes.home, MockHomeRepository.normalId, true),
+      (Routes.home, MockHomeRepository.checkingId, true),
+      (Routes.home, MockHomeRepository.offlineId, true),
+      (Routes.alerts, null, true),
+      (Routes.alertClosed(MockAlertRepository.noResponseId), null, true),
+      (Routes.activity, null, true),
+      (Routes.settings, null, true),
+      (Routes.voice, null, true),
+      (Routes.voiceRecord, null, true),
+      (Routes.settingsWifi, null, true),
+      (Routes.settingsProfile, null, true),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, path, household: household, signedIn: signedIn);
+      expect(find.byType(EmergencyBanner), findsNothing, reason: path);
+    }
+  });
+
+  testWidgets('비상(B6·B9)은 띠 대신 119 버튼이 먼저 있다', (tester) async {
+    for (final (path, household) in [
+      (Routes.alertDetail(MockAlertRepository.emergencyId), null),
+      (Routes.home, MockHomeRepository.emergencyId),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, path, household: household);
+      expect(find.byType(EmergencyBanner), findsNothing, reason: path);
+      final call = find.text('119에 전화하기');
+      expect(call, findsOneWidget, reason: path);
+      expect(tester.getRect(call).bottom, lessThan(800), reason: path);
+    }
+  });
+
+  testWidgets('닫힌 알림의 상세에는 119 띠가 없다', (tester) async {
+    final container = ProviderContainer(
+      overrides: [alertRepositoryProvider.overrideWithValue(_Closed())],
+    );
+    await pumpApp(
+      tester,
+      container,
+      signedIn: true,
+      location: Routes.alertDetail(MockAlertRepository.noResponseId),
+    );
+    expect(find.text('이미 닫힌 알림이에요'), findsOneWidget);
+    expect(find.byType(EmergencyBanner), findsNothing);
+  });
+
+  testWidgets('119 띠가 시스템 내비게이션 바와 하단 탭에 가리지 않는다', (tester) async {
     const navBar = 48.0;
     tester.view.padding = const FakeViewPadding(bottom: navBar);
     tester.view.viewPadding = const FakeViewPadding(bottom: navBar);
-    await pumpApp(tester, ProviderContainer());
-    expect(find.byType(LoginEmailScreen), findsOneWidget);
-    _expectBannerOnScreen(tester, bottom: 800 - navBar);
+    await pumpApp(
+      tester,
+      ProviderContainer(),
+      signedIn: true,
+      location: Routes.alertDetail(MockAlertRepository.noResponseId),
+    );
+    final tabs = tester.getRect(find.byType(AppBottomNav));
+    _expectBannerOnScreen(tester, bottom: tabs.top);
+    expect(tabs.bottom, lessThanOrEqualTo(800));
   });
 
   testWidgets('값이 없거나 하나뿐이거나 모두 같은 차트도 에러 없이 그린다', (tester) async {

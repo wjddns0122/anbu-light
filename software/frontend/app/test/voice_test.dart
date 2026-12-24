@@ -402,6 +402,7 @@ void main() {
       await record(tester, 2);
       await press(tester, '녹음 멈추기');
       await tap(tester, find.text('이 목소리로 저장'));
+      await closeMessage(tester);
       await tap(tester, find.text('다시 녹음하기'));
       mic.input.add(_pcm(3));
       await tester.pumpAndSettle();
@@ -470,6 +471,7 @@ void main() {
       );
       expect(find.text('0:03'), findsOneWidget);
 
+      await closeMessage(tester);
       await tap(tester, find.text('다시 녹음하기'));
       mic.input.add(_pcm(2, level: 10));
       await tester.pumpAndSettle();
@@ -477,6 +479,7 @@ void main() {
       expect(find.textContaining('앞서 녹음한 목소리는 그대로 있어요'), findsOneWidget);
       expect(find.text('0:03'), findsOneWidget);
 
+      await closeMessage(tester);
       await tap(tester, find.text('들어 보기'));
       expect(wavPeak(speaker.played.single), 8000);
       await tap(tester, find.text('그만 듣기'));

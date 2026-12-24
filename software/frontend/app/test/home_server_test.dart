@@ -554,6 +554,35 @@ void main() {
     expect(home.description, endsWith('09:42에 늦게 버튼을 누르셨어요.'));
   });
 
+  test('누군가 확인한 알림이면 B9 "확인했어요"를 끈다', () {
+    AlertHome present(String state) =>
+        presentHome(
+              household(status: 'emergency', openAlertId: 'a1'),
+              now: now,
+              alert: AlertRow(
+                id: 'a1',
+                alertNo: 1,
+                householdId: 'h1',
+                alias: null,
+                kind: 'emergency',
+                stage: 'guardian',
+                state: state,
+                testMode: false,
+                createdAt: kstAt(20, 9, 59),
+                actions: const [],
+              ),
+            )
+            as AlertHome;
+    expect(present('open').acknowledged, isFalse);
+    expect(present('acknowledged').acknowledged, isTrue);
+    expect(present('visit_requested').acknowledged, isTrue);
+    expect(
+      (presentHome(household(status: 'emergency'), now: now) as AlertHome)
+          .acknowledged,
+      isFalse,
+    );
+  });
+
   test('다시 연결됐지만 닫지 않은 끊김 알림은 다시 연결됐다고 보인다', () {
     final home =
         presentHome(

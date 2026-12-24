@@ -364,6 +364,7 @@ void main() {
       repo
         ..error = null
         ..hang = true;
+      await closeMessage(tester);
       await tester.tap(find.text('기기 등록하기'));
       await tester.pump();
       expect(_enabled(tester, '등록하고 있어요'), isFalse);
@@ -372,6 +373,7 @@ void main() {
       expect(find.textContaining('인터넷 연결을 확인'), findsOneWidget);
 
       repo.hang = false;
+      await closeMessage(tester);
       await tap(tester, find.text('기기 등록하기'));
       expect(locationOf(router), Routes.registerWifi);
     });
