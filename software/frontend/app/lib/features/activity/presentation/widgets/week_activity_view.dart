@@ -4,10 +4,12 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
+import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../domain/activity_models.dart';
 
@@ -18,6 +20,7 @@ class WeekActivityView extends StatelessWidget {
   final WeekActivity data;
 
   static Color _reasonColor(AlertReasonKind k) => switch (k) {
+    AlertReasonKind.emergency => AppColors.red400,
     AlertReasonKind.temperature => AppColors.chart1,
     AlertReasonKind.noResponse => AppColors.chart2,
     AlertReasonKind.offline => AppColors.muted,
@@ -34,16 +37,20 @@ class WeekActivityView extends StatelessWidget {
             children: [
               CardHeader(
                 title: '7일 움직임',
-                subtitle: '하루 감지 횟수 · 예시',
+                subtitle: data.motionNote,
                 trailing: Text(data.average, style: AppText.caption12.medium),
               ),
+              // 기록이 없는 날은 0이 아니라 옅은 막대로 그린다 (I3 7절)
               AppBarChart(
                 values: data.dailyMotion,
                 height: AppChart.h70,
                 gap: AppSpace.s12,
+                emptyColor: AppColors.zinc300,
                 colorAt: (i) => i == todayIndex ? AppColors.chart3 : null,
               ),
               ChartAxis(labels: data.dayLabels, even: true),
+              if (data.notice case final notice?)
+                HelpLine(text: notice, icon: AppIcons.info),
             ],
           ),
         ),
@@ -60,11 +67,11 @@ class WeekActivityView extends StatelessWidget {
                 maxY: 1,
                 series: [
                   LineSeries(
-                    values: _normalize(data.temperatures, 20, 25),
+                    values: _normalize(data.temperatures),
                     color: AppColors.chart1,
                   ),
                   LineSeries(
-                    values: _normalize(data.humidities, 38, 47),
+                    values: _normalize(data.humidities),
                     color: AppColors.chart3,
                   ),
                 ],
@@ -89,17 +96,22 @@ class WeekActivityView extends StatelessWidget {
           child: Column(
             spacing: AppSpace.s12,
             children: [
-              const CardHeader(title: '지난 30일 알림', subtitle: '알림이 온 이유'),
+              CardHeader(title: '지난 30일 알림', subtitle: data.reasonNote),
               Row(
                 spacing: AppSpace.s16,
                 children: [
                   RingChart(
                     size: AppChart.ring76,
                     thicknessRatio: 0.38,
-                    segments: [
-                      for (final r in data.reasons)
-                        RingSegment(r.count.toDouble(), _reasonColor(r.kind)),
-                    ],
+                    segments: data.reasonTotal == 0
+                        ? const [RingSegment(1, AppColors.muted)]
+                        : [
+                            for (final r in data.reasons)
+                              RingSegment(
+                                r.count.toDouble(),
+                                _reasonColor(r.kind),
+                              ),
+                          ],
                     center: Text(
                       '${data.reasonTotal}건',
                       style: AppText.body15.medium,
@@ -127,7 +139,15 @@ class WeekActivityView extends StatelessWidget {
     );
   }
 
-  static List<double> _normalize(List<double> v, double lo, double hi) => [
-    for (final x in v) ((x - lo) / (hi - lo)).clamp(0, 1),
-  ];
+  /// 그 값들의 최저~최고를 0~1로. 기록이 없는 시간(null)은 그대로 둔다.
+  static List<double?> _normalize(List<double?> v) {
+    final known = v.whereType<double>();
+    if (known.isEmpty) return v;
+    final lo = known.reduce((a, b) => a < b ? a : b);
+    final hi = known.reduce((a, b) => a > b ? a : b);
+    // 폭이 1보다 좁으면 작은 차이를 부풀리지 않게 폭 1로 가운데에 둔다
+    final range = hi - lo < 1 ? 1.0 : hi - lo;
+    final base = hi - lo < 1 ? (lo + hi - range) / 2 : lo;
+    return [for (final x in v) x == null ? null : (x - base) / range];
+  }
 }

@@ -6,6 +6,46 @@ import '../domain/home_state.dart';
 import 'home_presenter.dart';
 import 'home_rows.dart';
 
+/// 보고 있는 가구의 상태 (I3 3절). [householdId]가 null이거나 내 가구가 아니면
+/// 가장 급한 가구다. 연결된 가구가 없으면 [NoHouseholdException].
+Future<HouseholdRow> readHousehold(
+  SupabaseClient client,
+  String? householdId,
+) async {
+  // 내 가구는 몇 개뿐이라 모두 읽고 고른다. 개발용 화면의 가짜 가구 ID도
+  // uuid 오류 없이 첫 가구로 돌아간다.
+  final rows = await client
+      .from('household_status')
+      .select(HouseholdRow.columns)
+      // Dart의 order는 기본이 내림차순이다
+      .order('status_rank', ascending: true)
+      .order('alias', ascending: true);
+  if (rows.isEmpty) throw const NoHouseholdException();
+  final all = [for (final r in rows) HouseholdRow.fromJson(r)];
+  return all.firstWhere(
+    (x) => x.householdId == householdId,
+    orElse: () => all.first,
+  );
+}
+
+/// 지금 기기를 이 가구에 연결한 시각. 그 전의 소식·시간은 이 가구 것이 아니다 (I3 7절).
+Future<DateTime?> readInstalledAt(
+  SupabaseClient client,
+  String householdId,
+) async {
+  final assigned = await client
+      .from('device_assignments')
+      .select('valid_from')
+      .eq('household_id', householdId)
+      .isFilter('valid_to', null)
+      .order('valid_from', ascending: false)
+      .limit(1)
+      .maybeSingle();
+  return assigned == null
+      ? null
+      : DateTime.parse(assigned['valid_from'] as String);
+}
+
 /// 홈(F3)을 Supabase에서 읽는다 (I3 3·4·7절).
 /// 읽기는 RLS가 자기 가구만 준다 (B2).
 class SupabaseHomeRepository implements HomeRepository {
@@ -25,20 +65,7 @@ class SupabaseHomeRepository implements HomeRepository {
   @override
   Future<HomeState> fetchHome(String? householdId) async {
     final now = _now();
-    // 내 가구는 몇 개뿐이라 모두 읽고 고른다. 개발용 화면의 가짜 가구 ID도
-    // uuid 오류 없이 첫 가구로 돌아간다.
-    final rows = await _client
-        .from('household_status')
-        .select(HouseholdRow.columns)
-        // Dart의 order는 기본이 내림차순이다
-        .order('status_rank', ascending: true)
-        .order('alias', ascending: true);
-    if (rows.isEmpty) throw const NoHouseholdException();
-    final all = [for (final r in rows) HouseholdRow.fromJson(r)];
-    final h = all.firstWhere(
-      (x) => x.householdId == householdId,
-      orElse: () => all.first,
-    );
+    final h = await readHousehold(_client, householdId);
 
     final device = h.deviceId == null
         ? null
@@ -67,18 +94,7 @@ class SupabaseHomeRepository implements HomeRepository {
       );
     }
 
-    // 지금 기기를 이 가구에 연결한 시각. 그 전의 소식·시간은 이 가구 것이 아니다 (I3 7절).
-    final assigned = await _client
-        .from('device_assignments')
-        .select('valid_from')
-        .eq('household_id', h.householdId)
-        .isFilter('valid_to', null)
-        .order('valid_from', ascending: false)
-        .limit(1)
-        .maybeSingle();
-    final installedAt = assigned == null
-        ? null
-        : DateTime.parse(assigned['valid_from'] as String);
+    final installedAt = await readInstalledAt(_client, h.householdId);
     if (h.status == 'offline') {
       return presentHome(
         h,
