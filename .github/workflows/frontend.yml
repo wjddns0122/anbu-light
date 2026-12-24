@@ -3,7 +3,7 @@
 # changes job이 바뀐 폴더를 보고 그쪽 job만 돌린다 (이 파일이 바뀌면 모두 돈다).
 # 로컬에서 같은 시험 (CONTRIBUTING.md 5절):
 # - 앱: software/frontend/app에서 flutter analyze, flutter test
-# - 대시보드: software/frontend/dashboard에서 npm ci, npm run lint, npm run build
+# - 대시보드: software/frontend/dashboard에서 npm ci, npm run lint, npm test, npm run build
 # apk job은 Android로 실제 빌드되는지 보고, 받아서 설치해 볼 디버그 APK를 남긴다.
 name: frontend
 
@@ -141,7 +141,7 @@ jobs:
           if-no-files-found: error
 
   dashboard:
-    name: 기관 대시보드 (lint, build)
+    name: 기관 대시보드 (lint, test, build)
     needs: changes
     if: needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
@@ -163,6 +163,10 @@ jobs:
 
       - name: 정적 분석
         run: npm run lint
+
+      # vitest + Testing Library (jsdom). 서버 없이 돈다.
+      - name: 시험
+        run: npm test
 
       # 타입 검사(tsc -b)와 빌드. 서버 주소·키 없이 빌드하므로 비밀값을 쓰지 않는다 (예시 자료 모드).
       - name: 빌드
