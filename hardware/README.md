@@ -6,7 +6,7 @@
 |---|---|
 | [배선.md](배선.md) | 연결표, 점검 결과, **11.29 발화 사고 기록과 재발 방지**, 남은 일 |
 | [test/README.md](test/README.md) | 부품 하나씩 점검하는 순서와 업로드 방법 |
-| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.7.1`). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h). 올리는 방법은 아래 "펌웨어 올리기" |
+| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.8.0`, 버전은 [version.h](firmware/anbu_light/version.h)). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h). 올리는 방법은 아래 "펌웨어 올리기" |
 | [데이터_약속.md](데이터_약속.md) | 기기 → 서버 원본 기록 형식, Mac 수집 방법 |
 | [share_ai/](share_ai/README.md) | AI·백엔드 담당에게 넘긴 API 명세·샘플·시험 스크립트 |
 | [cloud/](cloud/README.md) | Supabase 시험 수신 (함수, 표) |
@@ -24,7 +24,7 @@
 | H3 | 서버 성공 응답 뒤에만 "알림을 보냈어요" | 12.17 | `fw 0.5.0` (12.24). `notified=false` 경로는 1호기 실기 확인, `true` 경로는 가구 등록(F10) 뒤 확인 |
 | H4 | 서버의 알림 종료 명령으로 기기 상태 해제 | 12.17 | `fw 0.5.0` (12.24). 실기 확인은 가구 등록(F10) 뒤 |
 | H7 | 케이스 3D 출력 | 12.14 | 아래 요구사항 |
-| H8 | Wi-Fi 설정 페이지 (기기 임시 Wi-Fi) | 12.23 | 1·2호기 실기 통과 (12.24, 배선.md). 남은 시험 4·6·7·8 |
+| H8 | Wi-Fi 설정 페이지 (기기 임시 Wi-Fi) | 12.23 | 1·2호기 실기 통과 (12.24, 배선.md). 남은 시험 4·6·7·8. `fw 0.8.0`: 보호자 앱이 직접 설정하는 API (아래) |
 | H9 | 가족 음성 내려받기·재생 | 12.29 | `fw 0.6.0` (12.24). 재생 경로·`voice_version` 전송 실기 통과. `fw 0.7.1`: 저장하기 전에 한 번 받아 검사해, 쓸 수 없는 음성(무음 녹음 등)이면 옛 음성을 그대로 둔다. 실제 내려받기는 가구 등록(F10)·녹음(F9) 뒤 확인 |
 
 12.24~29에 통합 테스트 2(설치 → 음성 → 알림 전체)와 케이스에 넣은 상태의 안전 점검을 마치고 12.30에 2대로 시범 운영을 시작한다 (PRD 10장).
@@ -56,7 +56,14 @@
 - 다른 집으로 옮기거나 공유기 비밀번호가 바뀌었으면 전원을 뺐다 꽂고 1분 기다린다. 켜져 있는 동안 끊긴 것만으로는 보라가 되지 않는다 (끊김은 서버의 S5 판정이 알린다).
 - 버튼으로 설정 모드를 여는 방법은 두지 않았다. 정전 직후 비상 버튼을 누르고 있는 경우와 겹치면 비상이 묻힌다.
 - 저장된 값은 기기 안(NVS)에 있다. `secrets.h`의 Wi-Fi 값은 저장된 값이 없을 때만 쓴다.
-- 보호자 앱의 설치 안내(F10)에는 위 2~4를 쓴다.
+- **보호자 앱 (A6, `fw 0.8.0`부터):** 앱이 위 2~4를 대신한다. 앱이 임시 Wi-Fi에 직접 붙어(Android 10 이상, 연결 확인 창 한 번) 아래 API로 목록을 받고 값을 보낸다. Android 10 미만이거나 앱이 붙지 못하면 앱이 위 2~4 안내를 보인다.
+
+  | 요청 | 응답 |
+  |---|---|
+  | `GET /api/info` | `{"device_id","fw","state","reason"}` |
+  | `GET /api/networks` (`?rescan=1`이면 새로 찾기) | `{"scanning":bool,"networks":[{"ssid","rssi","open"}]}` 센 순서, 20개까지 |
+  | `POST /api/wifi` (폼 `ssid`, `pass`) | 202 `{"state":"trying"}` / 400 `invalid_ssid`·`invalid_password` / 409 `busy` |
+  | `GET /api/status` | `{"state":"idle·trying·ok·fail","reason"}`. `reason`은 실패일 때 끊긴 이유 (15·202 비밀번호, 201 못 찾음) |
 - 임시 Wi-Fi에는 비밀번호가 없다. 근처 사람이 다른 Wi-Fi를 넣을 수는 있지만, 서버 전송은 인증서로 확인하므로 기록을 빼 가지는 못하고 끊기면 S5가 알린다.
 
 ### 실기 시험 (시리얼 115200을 보면서)
