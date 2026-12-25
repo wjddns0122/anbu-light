@@ -16,6 +16,7 @@ import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
 import 'package:anbu_guardian/features/home/domain/home_repository.dart';
 import 'package:anbu_guardian/features/home/domain/home_state.dart';
 import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
+import 'package:anbu_guardian/features/device_registration/presentation/widgets/qr_viewfinder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -318,6 +319,35 @@ void main() {
         true,
         true,
       ]);
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('카메라 칸의 플래시 안내가 잘리지 않는다 (글자 $scale배)', (tester) async {
+        await pumpApp(
+          tester,
+          ProviderContainer(),
+          signedIn: true,
+          location: Routes.registerQr,
+          textScale: scale,
+        );
+        tester.view.physicalSize = const Size(320, 568);
+        await tester.pumpAndSettle();
+        final box = tester.getRect(find.byType(QrViewfinder));
+        final text = tester.getRect(find.textContaining('플래시'));
+        expect(text.left, greaterThan(box.left));
+        expect(text.right, lessThan(box.right));
+        expect(text.top, greaterThan(box.top));
+      });
+    }
+
+    testWidgets('카메라를 열지 못하면 오류 글 위에 맞춤 칸과 플래시 안내를 두지 않는다', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: QrViewfinder(camera: Text('카메라 권한이 꺼져 있어요'), guide: false),
+        ),
+      );
+      expect(find.text('카메라 권한이 꺼져 있어요'), findsOneWidget);
+      expect(find.textContaining('플래시'), findsNothing);
     });
 
     testWidgets('다른 QR이면 알리고 그대로 있는다', (tester) async {
