@@ -44,6 +44,30 @@ Future<void> callElder(
     // 읽지 못하면 다시 받는다
   }
   if (!root.mounted) return;
+  if (phone case final saved?) {
+    // 설정에는 보고 있는 가구만 나오므로, 틀린 번호는 어디서 걸든 여기서 바꾼다
+    ScaffoldMessenger.of(root)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 15),
+          persist: false,
+          content: Text(
+            '$alias 번호가 틀렸나요?',
+            style: AppText.body15.withColor(AppColors.white),
+          ),
+          action: SnackBarAction(
+            label: '번호 바꾸기',
+            onPressed: () => showElderPhoneSheet(
+              root,
+              householdId: householdId,
+              alias: alias,
+              current: saved,
+            ),
+          ),
+        ),
+      );
+  }
   phone ??= await showElderPhoneSheet(
     root,
     householdId: householdId,

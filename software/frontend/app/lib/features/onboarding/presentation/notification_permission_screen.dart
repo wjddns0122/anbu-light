@@ -24,7 +24,10 @@ import 'onboarding_providers.dart';
 /// A3 알림 권한 (F5). "알림 허용하고 계속"이 Android 13 이상의 알림 권한을 묻는다.
 /// 거절해도 다음 화면으로 간다 (설정에서 다시 켤 수 있다).
 class NotificationPermissionScreen extends ConsumerStatefulWidget {
-  const NotificationPermissionScreen({super.key});
+  const NotificationPermissionScreen({super.key, this.fromSettings = false});
+
+  /// 설정 > 알림 받기에서 연 경우 (다음 단계로 가는 버튼 없음)
+  final bool fromSettings;
 
   @override
   ConsumerState<NotificationPermissionScreen> createState() =>
@@ -81,8 +84,16 @@ class _NotificationPermissionScreenState
     // 두 번 거절하면 Android가 다시 묻지 않으므로 휴대폰 설정을 연다
     Future<void> allowHere() async {
       final allowed = await allow();
-      ref.invalidate(notificationStatusProvider);
-      if (!allowed && context.mounted) await openNotificationSettings(context);
+      var canAskAgain = false;
+      try {
+        final now = await ref.refresh(notificationStatusProvider.future);
+        canAskAgain = now.canAskAgain;
+      } catch (_) {
+        // 상태를 모르면 휴대폰 설정에서 켜게 한다
+      }
+      if (!allowed && !canAskAgain && context.mounted) {
+        await openNotificationSettings(context);
+      }
     }
 
     Future<void> sendTest() async {
@@ -97,6 +108,8 @@ class _NotificationPermissionScreenState
         context,
         shown
             ? '시험 알림을 띄웠어요. 소리가 나는지 확인해 주세요.'
+            : status.value?.allowed ?? false
+            ? '시험 알림을 띄우지 못했어요. "중요 알림 소리"를 먼저 켜 주세요.'
             : '시험 알림을 띄우지 못했어요. 먼저 알림을 허용해 주세요.',
       );
     }
@@ -197,14 +210,22 @@ class _NotificationPermissionScreenState
               ),
             ),
             const Spacer(),
-            AppButton(
-              label: _busy ? '확인하고 있어요' : '알림 허용하고 계속',
-              onPressed: _busy ? null : () => _run(allowAndNext),
-            ),
-            TextAction(
-              label: '나중에 할게요',
-              onPressed: _busy ? null : () => _run(next),
-            ),
+            if (widget.fromSettings)
+              AppButton(
+                label: '휴대폰 알림 설정 열기',
+                variant: AppButtonVariant.outline,
+                onPressed: () => openNotificationSettings(context),
+              )
+            else ...[
+              AppButton(
+                label: _busy ? '확인하고 있어요' : '알림 허용하고 계속',
+                onPressed: _busy ? null : () => _run(allowAndNext),
+              ),
+              TextAction(
+                label: '나중에 할게요',
+                onPressed: _busy ? null : () => _run(next),
+              ),
+            ],
           ],
         ),
       ),

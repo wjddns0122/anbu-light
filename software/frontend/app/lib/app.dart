@@ -79,7 +79,12 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     ref.invalidate(homeStateProvider);
     final router = ref.read(appRouterProvider);
     final delegate = router.routerDelegate;
-    void open() => router.push(Routes.alertDetail(alertId));
+    void open() {
+      // 시트나 묻는 창이 떠 있으면 알림이 그 아래에 열려 보이지 않는다
+      delegate.navigatorKey.currentState?.popUntil((r) => r is! PopupRoute);
+      router.push(Routes.alertDetail(alertId));
+    }
+
     if (delegate.currentConfiguration.isNotEmpty) {
       open();
       return;

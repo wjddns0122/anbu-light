@@ -1,8 +1,10 @@
 // 어르신께 전화(F4), 설정(C5)·내 정보, 알림 상태(F5), 방문 결과(F4)
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:anbu_guardian/core/platform/system_settings.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/core/widgets/badges.dart';
 import 'package:anbu_guardian/features/alerts/data/mock_alert_repository.dart';
 import 'package:anbu_guardian/features/alerts/data/supabase_alert_repository.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
@@ -119,11 +121,29 @@ class _Notifications implements NotificationSetupRepository {
   Future<NotificationStatus> fetchStatus() async => status;
 }
 
+/// 처음에는 읽고, [error]를 넣으면 다시 읽지 못한다
+class _FlakyHome extends MockHomeRepository {
+  _FlakyHome([this.state]);
+
+  final HomeState? state;
+  Object? error;
+
+  @override
+  Future<HomeState> fetchHome(String? householdId) async {
+    if (error case final e?) throw e;
+    return state ?? await super.fetchHome(householdId);
+  }
+}
+
 class _Push extends NoopPushMessaging {
   _Push({this.allows = false, this.shows = false});
 
   final bool allows;
   final bool shows;
+  final opened = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get openedAlertIds => opened.stream;
 
   @override
   Future<bool> requestPermission() async => allows;
@@ -213,6 +233,31 @@ void main() {
       await tap(tester, find.text('전화 걸기'));
       expect(urls, hasLength(2));
       expect(find.byType(TextField), findsNothing);
+
+      // 틀린 번호는 어느 화면에서 걸었든 바꿀 수 있다
+      await tester.tap(find.text('번호 바꾸기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '02-000-0000');
+      await tap(tester, find.text('저장하기'));
+      expect(store.phones.values, ['020000000']);
+      expect(urls, hasLength(2));
+    });
+
+    testWidgets('번호를 넣는 동안 누른 푸시의 알림이 가려지지 않는다', (tester) async {
+      final push = _Push();
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [pushMessagingProvider.overrideWithValue(push)],
+        ),
+        signedIn: true,
+      );
+      await tap(tester, find.text('전화 걸기'));
+      expect(find.byType(TextField), findsOneWidget);
+      push.opened.add(MockAlertRepository.emergencyId);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('119에 전화하기'), findsOneWidget);
     });
 
     testWidgets('번호를 넣는 동안 홈이 바뀌어도 전화를 건다', (tester) async {
@@ -342,7 +387,7 @@ void main() {
         signedIn: true,
         location: Routes.settings,
       );
-      expect(find.text('2명'), findsOneWidget);
+      expect(find.text('나 포함 2명'), findsOneWidget);
       expect(find.text('저장됨'), findsOneWidget);
       await tap(tester, find.text('어르신 전화번호'));
       expect(
@@ -369,7 +414,11 @@ void main() {
       );
       expect(find.text('꺼짐'), findsOneWidget);
       await tap(tester, find.text('알림 받기'));
+      expect(find.text('시험 알림 보내기'), findsOneWidget);
+      expect(find.text('나중에 할게요'), findsNothing);
+      await tap(tester, find.text('휴대폰 알림 설정 열기'));
       expect(pages, ['notifications']);
+      await tap(tester, find.byTooltip('뒤로'));
 
       notifications.status = const NotificationStatus(
         allowed: true,
@@ -389,6 +438,76 @@ void main() {
       _resume(tester);
       await tester.pumpAndSettle();
       expect(find.text('꺼짐'), findsOneWidget);
+    });
+
+    testWidgets('새로 읽지 못하면 옛 "정상"을 보이지 않는다', (tester) async {
+      final home = _FlakyHome();
+      final c = ProviderContainer(
+        overrides: [homeRepositoryProvider.overrideWithValue(home)],
+      );
+      await pumpApp(tester, c, signedIn: true, location: Routes.settings);
+      expect(find.text('정상'), findsOneWidget);
+      expect(find.text('10:05 기준'), findsOneWidget);
+      home.error = Exception('offline');
+      c.invalidate(homeStateProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('정상'), findsNothing);
+      expect(find.text('새로 불러오지 못했어요'), findsOneWidget);
+    });
+
+    testWidgets('소식을 받은 적 없는 기기를 "연결 끊김"이라고 하지 않는다', (tester) async {
+      for (final everSeen in [true, false]) {
+        final state = OfflineHome(
+          householdId: 'h1',
+          alias: '월계동 C',
+          deviceLabel: 'anbu-003',
+          offlineLabel: '',
+          offlineFraction: 0,
+          sinceText: '',
+          note: '',
+          escalation: const [],
+          checklist: const [],
+          lastRecord: const LastRecord(timeLabel: '', envText: ''),
+          everSeen: everSeen,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await pumpApp(
+          tester,
+          ProviderContainer(
+            overrides: [
+              homeRepositoryProvider.overrideWithValue(_FlakyHome(state)),
+            ],
+          ),
+          signedIn: true,
+          location: Routes.settings,
+        );
+        expect(find.text('월계동 C'), findsOneWidget);
+        expect(
+          find.byType(StatusBadge),
+          everSeen ? findsOneWidget : findsNothing,
+        );
+      }
+    });
+
+    testWidgets('저장도 다시 읽기도 실패하면 쓴 글과 까닭이 남는다', (tester) async {
+      final c = container();
+      await pumpApp(
+        tester,
+        c,
+        signedIn: true,
+        location: Routes.settingsProfile,
+      );
+      await tester.enterText(find.byType(TextField).first, '큰딸');
+      settings
+        ..nameError = Exception('offline')
+        ..readError = Exception('offline');
+      await tap(tester, find.text('저장하기'));
+      expect(find.text('큰딸'), findsOneWidget);
+      expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
+      settings.readError = null;
+      c.invalidate(myProfileProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('큰딸'), findsOneWidget);
     });
 
     testWidgets('서버를 읽지 못해도 로그아웃할 수 있다', (tester) async {
@@ -536,6 +655,32 @@ void main() {
       await tap(tester, find.text('허용'));
       await tap(tester, find.text('설정 열기'));
       expect(pages, ['notifications', 'battery']);
+    });
+
+    testWidgets('한 번만 거절했으면 휴대폰 설정으로 보내지 않는다', (tester) async {
+      final status = _Notifications()
+        ..status = const NotificationStatus(
+          allowed: false,
+          channelOn: true,
+          batteryExempt: false,
+          canAskAgain: true,
+        );
+      final pages = await open(tester, _Push(), status);
+      await tap(tester, find.text('허용'));
+      expect(pages, isEmpty);
+      expect(find.text('허용'), findsOneWidget);
+    });
+
+    testWidgets('"어르신 알림"만 꺼져 있으면 그것을 켜라고 한다', (tester) async {
+      final status = _Notifications()
+        ..status = const NotificationStatus(
+          allowed: true,
+          channelOn: false,
+          batteryExempt: true,
+        );
+      await open(tester, _Push(), status);
+      await tap(tester, find.text('시험 알림 보내기'));
+      expect(find.textContaining('"중요 알림 소리"를 먼저'), findsOneWidget);
     });
 
     testWidgets('시험 알림을 띄우고, 못 띄우면 그렇다고 한다', (tester) async {

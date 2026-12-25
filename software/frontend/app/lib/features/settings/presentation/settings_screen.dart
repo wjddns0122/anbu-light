@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/platform/system_settings.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -60,7 +59,12 @@ class SettingsScreen extends ConsumerWidget {
                   showChevron: false,
                 )
               else
-                ..._householdRows(context, ref, household),
+                ..._householdRows(
+                  context,
+                  ref,
+                  household,
+                  stale: home.hasError,
+                ),
               SettingsRow(
                 icon: AppIcons.mic,
                 label: '가족 음성',
@@ -84,7 +88,7 @@ class SettingsScreen extends ConsumerWidget {
                   false => const PillBadge(label: '꺼짐', tone: BadgeTone.amber),
                   null => null,
                 },
-                onTap: () => openNotificationSettings(context),
+                onTap: () => context.go(Routes.settingsNotifications),
               ),
             ],
           ),
@@ -114,15 +118,25 @@ class SettingsScreen extends ConsumerWidget {
   List<Widget> _householdRows(
     BuildContext context,
     WidgetRef ref,
-    HomeState h,
-  ) {
+    HomeState h, {
+    required bool stale,
+  }) {
     final guardians = ref.watch(guardianCountProvider(h.householdId)).value;
     final phone = ref.watch(elderPhoneProvider(h.householdId));
     return [
       SettingsRow(
         icon: AppIcons.house,
         label: h.alias,
-        trailing: StatusBadge(h.status),
+        // 홈과 같은 규칙: 새로 읽지 못한 상태나 받은 적 없는 기기의 "끊김"은 보이지 않고,
+        // "정상"은 언제 기준인지 같이 쓴다 (README 디자인 규칙)
+        detail: stale
+            ? '새로 불러오지 못했어요'
+            : h is NormalHome
+            ? h.checkedAt
+            : null,
+        trailing: stale || (h is OfflineHome && !h.everSeen)
+            ? null
+            : StatusBadge(h.status),
         onTap: () => context.go(Routes.home),
       ),
       SettingsRow(
@@ -152,7 +166,7 @@ class SettingsScreen extends ConsumerWidget {
         showChevron: false,
         trailing: guardians == null
             ? null
-            : Text('$guardians명', style: AppText.body13.muted),
+            : Text('나 포함 $guardians명', style: AppText.body13.muted),
       ),
     ];
   }
