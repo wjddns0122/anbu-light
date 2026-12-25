@@ -215,6 +215,31 @@ void main() {
       expect(find.byType(TextField), findsNothing);
     });
 
+    testWidgets('번호를 넣는 동안 홈이 바뀌어도 전화를 건다', (tester) async {
+      final urls = _calls(tester);
+      final container = ProviderContainer();
+      await pumpApp(tester, container, signedIn: true);
+      await tap(tester, find.text('전화 걸기'));
+      container
+          .read(selectedHouseholdProvider.notifier)
+          .select(MockHomeRepository.emergencyId);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '010-0000-0000');
+      await tap(tester, find.text('저장하고 전화 걸기'));
+      expect(urls, ['tel:01000000000']);
+    });
+
+    testWidgets('아래쪽 버튼 줄이 있는 폰에서 시트 버튼이 가리지 않는다', (tester) async {
+      await pumpApp(tester, ProviderContainer(), signedIn: true);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('전화 걸기'));
+      expect(
+        tester.getRect(find.text('저장하고 전화 걸기')).bottom,
+        lessThan(800 - 48),
+      );
+    });
+
     testWidgets('시트를 닫으면 걸지 않고, 저장하지 못하면 알린다', (tester) async {
       final urls = _calls(tester);
       await pumpApp(
@@ -380,6 +405,21 @@ void main() {
       await tap(tester, find.text('로그아웃'));
       expect(c.read(authSessionProvider), isFalse);
       expect(locationOf(router), Routes.login);
+    });
+
+    testWidgets('내 정보를 읽지 못했어도 1분 뒤 다시 읽는다', (tester) async {
+      settings.readError = Exception('offline');
+      await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settings,
+      );
+      expect(find.text('불러오지 못했어요'), findsOneWidget);
+      settings.readError = null;
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('보호자5'), findsOneWidget);
     });
 
     testWidgets('가구가 없으면 기기 등록을 권한다', (tester) async {

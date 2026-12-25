@@ -132,7 +132,11 @@ class SettingsScreen extends ConsumerWidget {
         trailing: phone.isLoading
             ? null
             : Text(
-                phone.value == null ? '없음' : '저장됨',
+                phone.hasError
+                    ? '읽지 못함'
+                    : phone.value == null
+                    ? '없음'
+                    : '저장됨',
                 style: AppText.body13.muted,
               ),
         onTap: () => showElderPhoneSheet(
