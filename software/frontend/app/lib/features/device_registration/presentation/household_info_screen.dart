@@ -87,6 +87,7 @@ class _HouseholdInfoScreenState extends ConsumerState<HouseholdInfoScreen> {
               field: AppTextField(
                 controller: _deviceId,
                 hint: 'anbu-005',
+                exact: true,
                 onChanged: _changed,
               ),
             ),
@@ -95,6 +96,7 @@ class _HouseholdInfoScreenState extends ConsumerState<HouseholdInfoScreen> {
               field: AppTextField(
                 controller: _code,
                 hint: 'ABCD-EFGH-JKLM-NPQR',
+                exact: true,
                 onChanged: _changed,
               ),
               help: '기기 바닥 QR 아래에 있는 글자 16개예요. 소문자로 써도 돼요',

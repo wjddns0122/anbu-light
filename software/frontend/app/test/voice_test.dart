@@ -82,12 +82,15 @@ class _Speaker implements VoicePlayer {
 class _Repo implements VoiceRepository {
   final saved = <(String, String, int, Duration)>[];
   Object? error;
+  Object? readError;
   List<VoiceMessage> messages = [];
   Completer<Uint8List>? file;
 
   @override
-  Future<List<VoiceMessage>> fetchMessages(String householdId) async =>
-      messages;
+  Future<List<VoiceMessage>> fetchMessages(String householdId) async {
+    if (readError case final e?) throw e;
+    return messages;
+  }
 
   @override
   Future<Uint8List> download(String path) async {
@@ -501,6 +504,16 @@ void main() {
       await tap(tester, find.text('이 목소리로 저장'));
       expect(find.textContaining('기기를 먼저 등록'), findsOneWidget);
       expect(repo.saved, isEmpty);
+    });
+
+    testWidgets('읽지 못했어도 1분 뒤 다시 읽는다', (tester) async {
+      repo.readError = Exception('offline');
+      await open(tester, location: Routes.voice);
+      expect(find.text('정보를 불러오지 못했어요.'), findsOneWidget);
+      repo.readError = null;
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('아직 저장한 목소리가 없어요'), findsOneWidget);
     });
 
     testWidgets('저장한 목소리가 없으면 없다고 하고 녹음을 권한다', (tester) async {

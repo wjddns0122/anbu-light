@@ -16,6 +16,7 @@ class AppTextField extends StatelessWidget {
     this.keyboardType,
     this.autofocus = false,
     this.maxLength,
+    this.exact = false,
     this.onChanged,
   });
 
@@ -27,6 +28,10 @@ class AppTextField extends StatelessWidget {
 
   /// 이보다 길게 쓰지 못한다
   final int? maxLength;
+
+  /// 라벨을 보고 그대로 넣는 값(기기 번호, 등록 코드). 키보드가 고치거나 추천 단어로
+  /// 기억하지 않게 한다.
+  final bool exact;
   final ValueChanged<String>? onChanged;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
@@ -43,6 +48,9 @@ class AppTextField extends StatelessWidget {
         autofocus: autofocus,
         keyboardType: keyboardType,
         onChanged: onChanged,
+        autocorrect: !exact,
+        enableSuggestions: !exact,
+        enableIMEPersonalizedLearning: !exact,
         inputFormatters: [
           if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
         ],

@@ -297,6 +297,29 @@ void main() {
       expect(repo.calls, ['register anbu-009 ABCDEFGHJKLMNPQR 하계동 E']);
     });
 
+    testWidgets('기기 번호와 등록 코드는 키보드가 고치거나 기억하지 않는다', (tester) async {
+      await pumpApp(
+        tester,
+        _container(_FakeRepo()),
+        signedIn: true,
+        location: Routes.registerInfo,
+      );
+      final fields = tester.widgetList<TextField>(find.byType(TextField));
+      expect(fields.map((f) => f.autocorrect), [false, false, true, true]);
+      expect(fields.map((f) => f.enableSuggestions), [
+        false,
+        false,
+        true,
+        true,
+      ]);
+      expect(fields.map((f) => f.enableIMEPersonalizedLearning), [
+        false,
+        false,
+        true,
+        true,
+      ]);
+    });
+
     testWidgets('다른 QR이면 알리고 그대로 있는다', (tester) async {
       await pumpApp(
         tester,

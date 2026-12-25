@@ -65,7 +65,7 @@ class FamilyVoiceScreen extends ConsumerWidget {
 
 /// 기기가 새 목소리를 받았는지는 서버가 아직 모른다 (I3 8절 "기기 반영 여부").
 /// 그래서 "기기에 저장됨"이라고 하지 않는다.
-const _deviceNote = '기기가 새 목소리를 받기 전까지는 기본 안내 음성이 나와요';
+const _deviceNote = '기기가 인터넷에 연결되면 새 목소리를 받아요. 받기 전에는 전에 쓰던 음성이나 기본 안내 음성이 나와요';
 
 class _NoVoiceCard extends StatelessWidget {
   const _NoVoiceCard({required this.alias});
