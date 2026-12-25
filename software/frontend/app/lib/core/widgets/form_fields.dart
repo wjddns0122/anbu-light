@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -14,6 +15,8 @@ class AppTextField extends StatelessWidget {
     this.icon,
     this.keyboardType,
     this.autofocus = false,
+    this.maxLength,
+    this.exact = false,
     this.onChanged,
   });
 
@@ -22,6 +25,13 @@ class AppTextField extends StatelessWidget {
   final AppIcons? icon;
   final TextInputType? keyboardType;
   final bool autofocus;
+
+  /// 이보다 길게 쓰지 못한다
+  final int? maxLength;
+
+  /// 라벨을 보고 그대로 넣는 값(기기 번호, 등록 코드). 키보드가 고치거나 추천 단어로
+  /// 기억하지 않게 한다.
+  final bool exact;
   final ValueChanged<String>? onChanged;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
@@ -38,6 +48,12 @@ class AppTextField extends StatelessWidget {
         autofocus: autofocus,
         keyboardType: keyboardType,
         onChanged: onChanged,
+        autocorrect: !exact,
+        enableSuggestions: !exact,
+        enableIMEPersonalizedLearning: !exact,
+        inputFormatters: [
+          if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
+        ],
         style: AppText.body15,
         textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
@@ -134,54 +150,6 @@ class HelpLine extends StatelessWidget {
           ),
         Expanded(child: Text(text, style: style ?? AppText.caption12.muted)),
       ],
-    );
-  }
-}
-
-/// 둥근 선택 칩 (A5 어르신과의 관계)
-class ChoicePill extends StatelessWidget {
-  const ChoicePill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? AppColors.primaryForeground : AppColors.foreground;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppColors.primary : AppColors.background,
-        shape: StadiumBorder(
-          side: selected
-              ? BorderSide.none
-              : const BorderSide(color: AppColors.border),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const StadiumBorder(),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: AppSpace.s36),
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s14),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpace.s4,
-              children: [
-                if (selected)
-                  AppIcon(AppIcons.check, size: AppIconSize.sm, color: fg),
-                Text(label, style: AppText.body14.medium.withColor(fg)),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

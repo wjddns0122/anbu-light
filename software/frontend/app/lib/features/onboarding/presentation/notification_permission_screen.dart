@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,26 +15,63 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/layout.dart';
+import '../../../core/server_read.dart';
+import '../../device_registration/presentation/registration_providers.dart';
 import '../../push/presentation/push_providers.dart';
 import '../domain/notification_setup_models.dart';
 import 'onboarding_providers.dart';
 
 /// A3 알림 권한 (F5). "알림 허용하고 계속"이 Android 13 이상의 알림 권한을 묻는다.
 /// 거절해도 다음 화면으로 간다 (설정에서 다시 켤 수 있다).
-class NotificationPermissionScreen extends ConsumerWidget {
+class NotificationPermissionScreen extends ConsumerStatefulWidget {
   const NotificationPermissionScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationPermissionScreen> createState() =>
+      _NotificationPermissionScreenState();
+}
+
+class _NotificationPermissionScreenState
+    extends ConsumerState<NotificationPermissionScreen> {
+  /// 서버의 대답을 기다리는 동안 다시 눌러 다음 화면이 두 번 열리지 않게 한다
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    await action();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final items = ref.watch(notificationSetupProvider);
-    void next() => context.push(Routes.registerQr);
+    // 이미 가구가 있는 보호자(다시 로그인)는 기기 등록을 건너뛴다.
+    Future<void> next() async {
+      bool registered;
+      try {
+        registered = await ref
+            .read(registrationRepositoryProvider)
+            .hasHousehold()
+            .timeout(serverTimeout);
+      } catch (_) {
+        registered = false; // 모르면 등록 화면으로. 거기서 건너뛸 수 있다
+      }
+      if (!context.mounted) return;
+      if (registered) {
+        context.go(Routes.home);
+      } else {
+        // 돌아올 때까지 기다리지 않는다
+        unawaited(context.push(Routes.registerQr));
+      }
+    }
+
     Future<void> allowAndNext() async {
       try {
         await ref.read(pushMessagingProvider).requestPermission();
       } catch (_) {
         // 권한을 묻지 못해도 등록은 계속한다
       }
-      if (context.mounted) next();
+      if (context.mounted) await next();
     }
 
     return AppPage(
@@ -109,8 +148,14 @@ class NotificationPermissionScreen extends ConsumerWidget {
               ),
             ),
             const Spacer(),
-            AppButton(label: '알림 허용하고 계속', onPressed: allowAndNext),
-            TextAction(label: '나중에 할게요', onPressed: next),
+            AppButton(
+              label: _busy ? '확인하고 있어요' : '알림 허용하고 계속',
+              onPressed: _busy ? null : () => _run(allowAndNext),
+            ),
+            TextAction(
+              label: '나중에 할게요',
+              onPressed: _busy ? null : () => _run(next),
+            ),
           ],
         ),
       ),

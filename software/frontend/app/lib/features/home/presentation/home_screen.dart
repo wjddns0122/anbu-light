@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/router/routes.dart';
 import '../../../core/widgets/app_bars.dart';
+import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/home_repository.dart';
 import '../domain/home_state.dart';
@@ -23,6 +26,13 @@ class HomeScreen extends ConsumerWidget {
         value: home,
         errorText: (e) => e is NoHouseholdException
             ? '연결된 가구가 없어요.\n기기를 등록하면 여기에 보여요.'
+            : null,
+        errorAction: (e) => e is NoHouseholdException
+            ? AppButton(
+                label: '기기 등록하기',
+                expand: false,
+                onPressed: () => context.push(Routes.registerQr),
+              )
             : null,
         builder: (state) {
           final header = HouseholdHeader(

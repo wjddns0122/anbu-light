@@ -17,123 +17,129 @@ import 'registration_providers.dart';
 import 'widgets/registration_header.dart';
 
 /// A5 기기 등록 2/4 · 가구 정보 (F10)
-class HouseholdInfoScreen extends ConsumerWidget {
+/// QR로 왔으면 읽은 기기 번호를 보이고, 직접 입력이면 기기 번호와 등록 코드를 받는다.
+class HouseholdInfoScreen extends ConsumerStatefulWidget {
   const HouseholdInfoScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return AppPage(
-      bannerSide: AppSpace.s20,
-      header: const RegistrationHeader(step: 2),
-      body: AsyncBody(
-        value: ref.watch(registrationInfoProvider),
-        builder: (info) => _HouseholdInfoForm(info: info),
-      ),
-    );
-  }
+  ConsumerState<HouseholdInfoScreen> createState() =>
+      _HouseholdInfoScreenState();
 }
 
-class _HouseholdInfoForm extends StatefulWidget {
-  const _HouseholdInfoForm({required this.info});
+class _HouseholdInfoScreenState extends ConsumerState<HouseholdInfoScreen> {
+  /// 별칭과 이름의 최대 글자 수 (I3 6절)
+  static const _maxName = 30;
 
-  final RegistrationInfo info;
-
-  @override
-  State<_HouseholdInfoForm> createState() => _HouseholdInfoFormState();
-}
-
-class _HouseholdInfoFormState extends State<_HouseholdInfoForm> {
-  late final _alias = TextEditingController(text: widget.info.defaultAlias);
-  late final _name = TextEditingController(text: widget.info.guardianName);
-  int _relation = 0;
+  late final DeviceClaim? _scanned = ref.read(scannedDeviceProvider);
+  final _deviceId = TextEditingController();
+  final _code = TextEditingController();
+  final _alias = TextEditingController();
+  final _name = TextEditingController();
+  bool _busy = false;
 
   @override
   void dispose() {
+    _deviceId.dispose();
+    _code.dispose();
     _alias.dispose();
     _name.dispose();
     super.dispose();
   }
 
+  DeviceClaim? get _claim =>
+      _scanned ?? DeviceClaim.fromInput(_deviceId.text, _code.text);
+
+  Future<void> _submit(DeviceClaim claim) async {
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(registrationActionsProvider)
+          .register(claim, alias: _alias.text.trim(), name: _name.text.trim());
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        showAppMessage(context, registrationErrorText(e));
+      }
+      return;
+    }
+    // 등록 코드는 한 번만 쓰므로 뒤로 가도 이 화면으로 돌아오지 않게 한다.
+    if (mounted) context.go(Routes.registerWifi);
+  }
+
+  void _changed(String _) => setState(() {});
+
   @override
   Widget build(BuildContext context) {
-    final info = widget.info;
-    return ScrollBody(
-      padding: AppSpace.screenFlow,
-      spacing: AppSpace.s16,
-      children: [
-        _FoundDeviceCard(device: info.device),
-        LabeledField(
-          label: '가구 별칭',
-          field: AppTextField(controller: _alias),
-          help: '실명·주소 대신 "동 이름 + 글자" 같은 별칭만 써 주세요',
-          helpIcon: AppIcons.shieldCheck,
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpace.s8,
-          children: [
-            Text('어르신과의 관계', style: AppText.body14.semibold),
-            Wrap(
-              spacing: AppSpace.s6,
-              runSpacing: AppSpace.s6,
-              children: [
-                for (var i = 0; i < info.relations.length; i++)
-                  ChoicePill(
-                    label: info.relations[i],
-                    selected: i == _relation,
-                    onTap: () => setState(() => _relation = i),
-                  ),
-              ],
+    final claim = _claim;
+    final ready = !_busy && claim != null && _alias.text.trim().isNotEmpty;
+    return AppPage(
+      bannerSide: AppSpace.s20,
+      header: const RegistrationHeader(step: 2),
+      body: ScrollBody(
+        padding: AppSpace.screenFlow,
+        spacing: AppSpace.s16,
+        children: [
+          if (_scanned case final c?)
+            _ScannedDeviceCard(deviceId: c.deviceId)
+          else ...[
+            LabeledField(
+              label: '기기 번호',
+              field: AppTextField(
+                controller: _deviceId,
+                hint: 'anbu-005',
+                exact: true,
+                onChanged: _changed,
+              ),
+            ),
+            LabeledField(
+              label: '등록 코드',
+              field: AppTextField(
+                controller: _code,
+                hint: 'ABCD-EFGH-JKLM-NPQR',
+                exact: true,
+                onChanged: _changed,
+              ),
+              help: '기기 바닥 QR 옆에 있는 글자 16개예요. 소문자로 써도 돼요',
+              helpIcon: AppIcons.info,
             ),
           ],
-        ),
-        LabeledField(
-          label: '앱에 보일 내 이름',
-          field: AppTextField(controller: _name),
-        ),
-        AppCard(
-          padding: const EdgeInsets.all(AppSpace.s14),
-          onTap: () => notReady(context),
-          child: Row(
-            spacing: AppSpace.s12,
-            children: [
-              const AppIcon(
-                AppIcons.users,
-                size: AppIconSize.lg,
-                color: AppColors.mutedForeground,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpace.s2,
-                  children: [
-                    Text('함께 받을 가족 초대', style: AppText.body15.semibold),
-                    Text('나중에 설정에서도 할 수 있어요', style: AppText.caption12.muted),
-                  ],
-                ),
-              ),
-              const AppIcon(
-                AppIcons.chevronRight,
-                size: AppIconSize.lg,
-                color: AppColors.mutedForeground,
-              ),
-            ],
+          LabeledField(
+            label: '가구 별칭',
+            field: AppTextField(
+              controller: _alias,
+              hint: '하계동 E',
+              maxLength: _maxName,
+              onChanged: _changed,
+            ),
+            help: '실명·주소 대신 "동 이름 + 글자" 같은 별칭만 써 주세요',
+            helpIcon: AppIcons.shieldCheck,
           ),
-        ),
-        const Spacer(),
-        AppButton(
-          label: '다음',
-          onPressed: () => context.push(Routes.registerWifi),
-        ),
-      ],
+          LabeledField(
+            label: '앱에 보일 내 이름 (선택)',
+            field: AppTextField(
+              controller: _name,
+              hint: '보호자1',
+              maxLength: _maxName,
+            ),
+            help: '실명 대신 별칭을 써 주세요. 비워 두면 바꾸지 않아요',
+            helpIcon: AppIcons.shieldCheck,
+          ),
+          const Spacer(),
+          AppButton(
+            label: _busy ? '등록하고 있어요' : '기기 등록하기',
+            onPressed: ready ? () => _submit(claim) : null,
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _FoundDeviceCard extends StatelessWidget {
-  const _FoundDeviceCard({required this.device});
+/// 등록 전에는 서버가 기기 정보를 주지 않으므로 QR에서 읽은 번호만 보인다 (I3 6절).
+class _ScannedDeviceCard extends StatelessWidget {
+  const _ScannedDeviceCard({required this.deviceId});
 
-  final FoundDevice device;
+  final String deviceId;
 
   @override
   Widget build(BuildContext context) {
@@ -154,17 +160,7 @@ class _FoundDeviceCard extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpace.s2,
-              children: [
-                Text(
-                  '${device.deviceId} 기기를 찾았어요',
-                  style: AppText.body15.semibold,
-                ),
-                Text(device.detail, style: AppText.caption12.muted),
-              ],
-            ),
+            child: Text('$deviceId QR을 읽었어요', style: AppText.body15.semibold),
           ),
         ],
       ),

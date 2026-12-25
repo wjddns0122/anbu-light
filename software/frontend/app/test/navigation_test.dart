@@ -115,7 +115,7 @@ void main() {
     expect(find.text('와이파이 다시 설정'), findsOneWidget);
     expect(find.text('기기 등록'), findsNothing);
 
-    await tap(tester, find.text('와이파이 설정 열기'));
+    await tap(tester, find.text('연결을 마쳤어요'));
     expect(locationOf(router), Routes.settings);
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
