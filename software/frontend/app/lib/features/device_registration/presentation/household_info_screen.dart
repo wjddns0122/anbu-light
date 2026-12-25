@@ -99,7 +99,7 @@ class _HouseholdInfoScreenState extends ConsumerState<HouseholdInfoScreen> {
                 exact: true,
                 onChanged: _changed,
               ),
-              help: '기기 바닥 QR 아래에 있는 글자 16개예요. 소문자로 써도 돼요',
+              help: '기기 바닥 QR 옆에 있는 글자 16개예요. 소문자로 써도 돼요',
               helpIcon: AppIcons.info,
             ),
           ],

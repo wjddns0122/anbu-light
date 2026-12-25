@@ -8,6 +8,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../domain/registration_models.dart';
 import 'qr_viewfinder.dart';
 
 /// 실제 카메라로 QR을 읽는 칸. 누르면 플래시를 켜고 끈다.
@@ -80,21 +81,23 @@ class _CameraQrScannerState extends State<CameraQrScanner>
     if (camera == null) return const QrViewfinder(camera: SizedBox.expand());
     return QrViewfinder(
       guide: !_failed,
-      camera: GestureDetector(
-        onTap: _toggleTorch,
-        child: MobileScanner(
-          key: ObjectKey(camera),
-          controller: camera,
-          onDetect: (capture) {
-            for (final b in capture.barcodes) {
-              if (b.rawValue case final raw?) {
-                widget.onCode(raw);
-                return;
-              }
-            }
-          },
-          errorBuilder: (_, e) => _CameraError(
-            denied: e.errorCode == MobileScannerErrorCode.permissionDenied,
+      camera: Semantics(
+        button: _failed ? null : true,
+        label: _failed ? null : '플래시 켜고 끄기',
+        child: GestureDetector(
+          onTap: _failed ? null : _toggleTorch,
+          child: MobileScanner(
+            key: ObjectKey(camera),
+            controller: camera,
+            onDetect: (capture) {
+              final code = DeviceClaim.pickQr(
+                capture.barcodes.map((b) => b.rawValue).nonNulls,
+              );
+              if (code != null) widget.onCode(code);
+            },
+            errorBuilder: (_, e) => _CameraError(
+              denied: e.errorCode == MobileScannerErrorCode.permissionDenied,
+            ),
           ),
         ),
       ),

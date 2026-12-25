@@ -198,7 +198,7 @@ class _NotificationPermissionScreenState
             ),
             const Spacer(),
             AppButton(
-              label: '알림 허용하고 계속',
+              label: _busy ? '확인하고 있어요' : '알림 허용하고 계속',
               onPressed: _busy ? null : () => _run(allowAndNext),
             ),
             TextAction(
