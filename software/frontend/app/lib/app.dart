@@ -9,7 +9,9 @@ import 'core/theme/app_theme.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/home/presentation/home_providers.dart';
+import 'features/device_registration/presentation/registration_providers.dart';
 import 'features/push/presentation/push_providers.dart';
+import 'features/voice/presentation/voice_providers.dart';
 
 /// 홈·알림을 서버에서 다시 읽는 간격 (I3 1절 5번)
 const refreshEvery = Duration(minutes: 1);
@@ -59,6 +61,9 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     ref.invalidate(alertListProvider);
     ref.invalidate(alertDetailProvider);
     ref.invalidate(closedAlertProvider);
+    // 탭에 남아 있는 화면이 한 번 읽지 못한 채로 멈추지 않게 한다
+    ref.invalidate(registeredHouseholdProvider);
+    ref.invalidate(familyVoiceProvider);
   }
 
   /// 라우터가 첫 화면을 잡기 전에 열면 첫 화면에 덮이므로, 잡힌 뒤에 연다.
