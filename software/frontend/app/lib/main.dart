@@ -19,6 +19,12 @@ import 'features/push/data/fcm_push_messaging.dart';
 import 'features/push/data/supabase_push_token_registry.dart';
 import 'features/push/domain/push_service.dart';
 import 'features/push/presentation/push_providers.dart';
+import 'features/calls/data/elder_phone_stores.dart';
+import 'features/calls/presentation/call_elder.dart';
+import 'features/onboarding/data/device_notification_setup_repository.dart';
+import 'features/onboarding/presentation/onboarding_providers.dart';
+import 'features/settings/data/supabase_settings_repository.dart';
+import 'features/settings/presentation/settings_providers.dart';
 import 'features/voice/data/device_voice_audio.dart';
 import 'features/voice/data/supabase_voice_repository.dart';
 import 'features/voice/presentation/voice_providers.dart';
@@ -49,7 +55,7 @@ Future<void> main() async {
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),
           ),
-        // 홈(F3)·알림(F4)·기기 등록(F10)·음성(F9)은 서버와 연결했다. 활동·설정 등은 아직 가짜 데이터다.
+        // 홈(F3)·알림(F4)·기기 등록(F10)·음성(F9)·설정은 서버와 연결했다. 활동(F8)은 아직 가짜 데이터다.
         if (SupabaseConfig.isSet)
           homeRepositoryProvider.overrideWithValue(
             SupabaseHomeRepository(Supabase.instance.client),
@@ -70,7 +76,15 @@ Future<void> main() async {
           voiceRepositoryProvider.overrideWithValue(
             SupabaseVoiceRepository(Supabase.instance.client),
           ),
+        if (SupabaseConfig.isSet)
+          settingsRepositoryProvider.overrideWithValue(
+            SupabaseSettingsRepository(Supabase.instance.client),
+          ),
+        elderPhoneStoreProvider.overrideWithValue(PrefsElderPhoneStore()),
         if (!kIsWeb) ...[
+          notificationSetupRepositoryProvider.overrideWithValue(
+            const DeviceNotificationSetupRepository(),
+          ),
           voiceRecorderProvider.overrideWithValue(DeviceVoiceRecorder.new),
           voicePlayerProvider.overrideWithValue(DeviceVoicePlayer.new),
           qrScannerProvider.overrideWithValue(

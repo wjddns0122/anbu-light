@@ -15,6 +15,7 @@ import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../core/widgets/segmented_tabs.dart';
+import '../../calls/presentation/call_elder.dart';
 import '../domain/alert_models.dart';
 import 'alert_providers.dart';
 import 'widgets/alert_actions.dart';
@@ -208,7 +209,11 @@ class _OngoingCard extends ConsumerWidget {
                   icon: AppIcons.phone,
                   variant: AppButtonVariant.outline,
                   size: AppButtonSize.xs,
-                  onPressed: () => notReady(context),
+                  onPressed: () => callElder(
+                    context,
+                    householdId: alert.householdId,
+                    alias: alert.alias,
+                  ),
                 ),
               ),
             ],

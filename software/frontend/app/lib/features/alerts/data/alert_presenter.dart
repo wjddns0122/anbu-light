@@ -181,6 +181,7 @@ AlertList presentList(
     for (final a in open)
       OngoingAlert(
         id: a.id,
+        householdId: a.householdId,
         alias: '${_test(a)}${_alias(a)}',
         time: when(a.shownAt, now),
         statusText: _ongoingText(
@@ -310,6 +311,9 @@ EmergencyAlert _emergency(
   final ack = a.firstHumanResponse;
   return EmergencyAlert(
     id: a.id,
+    householdId: a.householdId,
+    alias: _alias(a),
+    visit: visitOf(a, now),
     title: '${_test(a)}비상 버튼을 눌렀어요',
     time: when(a.shownAt, now),
     description:
@@ -417,6 +421,9 @@ NoResponseAlert _noResponse(
 
   return NoResponseAlert(
     id: a.id,
+    householdId: a.householdId,
+    alias: _alias(a),
+    visit: visitOf(a, now),
     title: '${_test(a)}대답 없음',
     time: when(a.shownAt, now),
     description:
@@ -472,6 +479,9 @@ InfoAlert _info(
   return InfoAlert(
     kind: a.kind == 'offline' ? InfoKind.offline : InfoKind.temperature,
     id: a.id,
+    householdId: a.householdId,
+    alias: _alias(a),
+    visit: visitOf(a, now),
     title: '${_test(a)}$title',
     time: when(a.shownAt, now),
     description: '${_alias(a)} · $text',
@@ -573,8 +583,27 @@ List<TimelineEntry> timeline(
   return entries;
 }
 
+VisitResult? visitOf(AlertRow a, DateTime now) {
+  final v = a.visit;
+  if (v == null) return null;
+  final by = v.displayName?.trim() ?? '';
+  return VisitResult(
+    visitedAt: when(v.visitedAt, now),
+    metWith: switch (v.metWith) {
+      'self' => '어르신을 만났어요',
+      'family' => '가족을 만났어요',
+      'neighbor' => '이웃을 만났어요',
+      'none' => '아무도 만나지 못했어요',
+      _ => '-',
+    },
+    reason: reasonLabel(v.reason),
+    by: by.isEmpty ? '기관 담당자' : by,
+    memo: v.memo,
+  );
+}
+
 /// B8 처리 완료
-ClosedAlert presentClosed(AlertRow a, {bool staffed = true}) {
+ClosedAlert presentClosed(AlertRow a, {bool staffed = true, DateTime? now}) {
   final first = a.firstHumanResponse;
   ActionRow? closer;
   for (final x in a.actions) {
@@ -599,5 +628,6 @@ ClosedAlert presentClosed(AlertRow a, {bool staffed = true}) {
     ],
     date: '${k.month}월 ${k.day}일',
     log: timeline(a, a.closedAt ?? a.createdAt, staffed: staffed),
+    visit: visitOf(a, now ?? DateTime.now()),
   );
 }

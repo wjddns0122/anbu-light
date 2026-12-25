@@ -13,6 +13,14 @@ Future<void> openWifiSettings(BuildContext context) =>
 Future<void> openAppSettings(BuildContext context) =>
     _open(context, 'app', '휴대폰 설정에서 안부등 앱을 직접 열어 주세요.');
 
+/// 이 앱의 알림을 켜고 끄는 화면
+Future<void> openNotificationSettings(BuildContext context) =>
+    _open(context, 'notifications', '휴대폰 설정에서 안부등 앱의 알림을 직접 켜 주세요.');
+
+/// 배터리 최적화에서 뺄 앱을 고르는 화면
+Future<void> openBatterySettings(BuildContext context) =>
+    _open(context, 'battery', '휴대폰 설정에서 배터리 최적화를 직접 열어 주세요.');
+
 Future<void> _open(BuildContext context, String page, String fallback) async {
   try {
     await systemSettingsChannel.invokeMethod<void>(page);

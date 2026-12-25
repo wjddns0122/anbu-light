@@ -18,6 +18,9 @@ abstract interface class PushMessaging {
   /// 앱이 켜져 있을 때 푸시가 왔다. 화면을 바로 다시 읽는다.
   Stream<void> get received;
 
+  /// 이 폰에 시험 알림을 띄운다 (서버를 거치지 않는다). 띄울 수 없으면 false.
+  Future<bool> showTest();
+
   /// 꺼져 있던 앱을 알림을 눌러 열었으면 그 `alert_id` (한 번만 준다)
   Future<String?> takeInitialAlertId();
 }

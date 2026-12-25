@@ -143,25 +143,25 @@ class AsyncBody<T> extends StatelessWidget {
     final error = value.error;
     return value.when(
       skipError: error == null || errorText?.call(error) == null,
-      data: (data) => error == null
-          ? builder(data)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  color: AppColors.amber100,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.s20,
-                    vertical: AppSpace.s8,
-                  ),
-                  child: Text(
-                    '새로 불러오지 못했어요. 지금과 다를 수 있어요.',
-                    style: AppText.body13.medium.withColor(AppColors.amber800),
-                  ),
-                ),
-                Expanded(child: builder(data)),
-              ],
+      // 안내가 생기고 없어져도 본문의 자리를 그대로 둔다 (쓰던 글이 지워지지 않게)
+      data: (data) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (error != null)
+            Container(
+              color: AppColors.amber100,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.s20,
+                vertical: AppSpace.s8,
+              ),
+              child: Text(
+                '새로 불러오지 못했어요. 지금과 다를 수 있어요.',
+                style: AppText.body13.medium.withColor(AppColors.amber800),
+              ),
             ),
+          Expanded(key: const ValueKey('body'), child: builder(data)),
+        ],
+      ),
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(
         child: Padding(

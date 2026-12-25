@@ -63,17 +63,42 @@ class FcmPushMessaging implements PushMessaging {
       id: (alertId ?? m.messageId ?? '').hashCode,
       title: n.title,
       body: n.body,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          alertChannel.id,
-          alertChannel.name,
-          channelDescription: alertChannel.description,
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-      ),
+      notificationDetails: _details,
       payload: alertId,
     );
+  }
+
+  static final _details = NotificationDetails(
+    android: AndroidNotificationDetails(
+      alertChannel.id,
+      alertChannel.name,
+      channelDescription: alertChannel.description,
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
+
+  @override
+  Future<bool> showTest() async {
+    final android = _local
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (!(await android?.areNotificationsEnabled() ?? false)) return false;
+    // 앱 알림은 켜져 있어도 "어르신 알림"만 꺼 두면 아무것도 뜨지 않는다
+    final channels = await android?.getNotificationChannels() ?? const [];
+    if (channels.any(
+      (c) => c.id == alertChannel.id && c.importance == Importance.none,
+    )) {
+      return false;
+    }
+    await _local.show(
+      id: 0,
+      title: '시험 알림',
+      body: '어르신 소식이 있으면 이렇게 알려 드려요.',
+      notificationDetails: _details,
+    );
+    return true;
   }
 
   @override

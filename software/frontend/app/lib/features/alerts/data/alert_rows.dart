@@ -20,6 +20,7 @@ class AlertRow {
     this.lastMotionAt,
     this.checkStartedAt,
     this.actions = const [],
+    this.visit,
   });
 
   factory AlertRow.fromJson(Map<String, dynamic> j) => AlertRow(
@@ -66,6 +67,28 @@ class AlertRow {
 
   /// 시각 순
   final List<ActionRow> actions;
+
+  /// 방문 결과. 상세·처리 완료에서만 읽는다.
+  final VisitRow? visit;
+
+  AlertRow withVisit(VisitRow? visit) => AlertRow(
+    id: id,
+    alertNo: alertNo,
+    householdId: householdId,
+    alias: alias,
+    kind: kind,
+    stage: stage,
+    state: state,
+    testMode: testMode,
+    createdAt: createdAt,
+    occurredAt: occurredAt,
+    closedAt: closedAt,
+    closeReason: closeReason,
+    lastMotionAt: lastMotionAt,
+    checkStartedAt: checkStartedAt,
+    actions: actions,
+    visit: visit,
+  );
 
   /// 화면에 보일 발생 시각 (I3 5절: `occurred_at`이 있으면 그것).
   /// 기기 시계가 틀렸으면(받기 72시간 전 ~ 5분 뒤 밖) 서버처럼 받은 시각을 쓴다 (I3 4절).
@@ -165,6 +188,34 @@ class ActionRow {
   final String? role;
 
   bool get isMember => actor == 'member';
+}
+
+/// `visit_results` 한 행 (I3 5절)
+class VisitRow {
+  const VisitRow({
+    required this.visitedAt,
+    required this.metWith,
+    required this.reason,
+    this.memo,
+    this.displayName,
+  });
+
+  factory VisitRow.fromJson(Map<String, dynamic> j) => VisitRow(
+    visitedAt: _time(j['visited_at'])!,
+    metWith: j['met_with'] as String,
+    reason: j['reason'] as String,
+    memo: j['memo'] as String?,
+    displayName:
+        (j['member'] as Map<String, dynamic>?)?['display_name'] as String?,
+  );
+
+  final DateTime visitedAt;
+
+  /// `self` · `family` · `neighbor` · `none`
+  final String metWith;
+  final String reason;
+  final String? memo;
+  final String? displayName;
 }
 
 /// `device_status` 한 행 (I3 4절)

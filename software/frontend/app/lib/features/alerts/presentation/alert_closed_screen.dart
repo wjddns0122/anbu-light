@@ -16,6 +16,7 @@ import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/layout.dart';
 import 'alert_providers.dart';
 import 'widgets/timeline.dart';
+import 'widgets/visit_result_card.dart';
 
 /// B8 처리 완료 (F4)
 class AlertClosedScreen extends ConsumerWidget {
@@ -67,6 +68,7 @@ class AlertClosedScreen extends ConsumerWidget {
                   ),
               ],
             ),
+            if (closed.visit case final v?) VisitResultCard(visit: v),
             AppCard(
               child: Column(
                 spacing: AppSpace.s8,
