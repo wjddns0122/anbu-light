@@ -22,10 +22,20 @@ class CameraQrScanner extends StatefulWidget {
 
 class _CameraQrScannerState extends State<CameraQrScanner>
     with WidgetsBindingObserver {
-  MobileScannerController? _camera = _open();
+  late MobileScannerController? _camera = _open();
 
-  static MobileScannerController _open() =>
-      MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  /// 카메라를 열지 못했는지
+  bool _failed = false;
+
+  MobileScannerController _open() =>
+      MobileScannerController(formats: const [BarcodeFormat.qrCode])
+        ..addListener(_watch);
+
+  /// 카메라는 화면을 그리는 도중에도 상태를 바꾸므로, 오류 여부가 바뀔 때만 다시 그린다.
+  void _watch() {
+    final failed = _camera?.value.error != null;
+    if (mounted && failed != _failed) setState(() => _failed = failed);
+  }
 
   @override
   void initState() {
@@ -46,7 +56,10 @@ class _CameraQrScannerState extends State<CameraQrScanner>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused && _camera != null) {
       final old = _camera;
-      setState(() => _camera = null);
+      setState(() {
+        _camera = null;
+        _failed = false;
+      });
       unawaited(old?.dispose());
     } else if (state == AppLifecycleState.resumed && _camera == null) {
       setState(() => _camera = _open());
@@ -64,28 +77,27 @@ class _CameraQrScannerState extends State<CameraQrScanner>
   @override
   Widget build(BuildContext context) {
     final camera = _camera;
+    if (camera == null) return const QrViewfinder(camera: SizedBox.expand());
     return QrViewfinder(
-      camera: camera == null
-          ? const SizedBox.expand()
-          : GestureDetector(
-              onTap: _toggleTorch,
-              child: MobileScanner(
-                key: ObjectKey(camera),
-                controller: camera,
-                onDetect: (capture) {
-                  for (final b in capture.barcodes) {
-                    if (b.rawValue case final raw?) {
-                      widget.onCode(raw);
-                      return;
-                    }
-                  }
-                },
-                errorBuilder: (_, e) => _CameraError(
-                  denied:
-                      e.errorCode == MobileScannerErrorCode.permissionDenied,
-                ),
-              ),
-            ),
+      guide: !_failed,
+      camera: GestureDetector(
+        onTap: _toggleTorch,
+        child: MobileScanner(
+          key: ObjectKey(camera),
+          controller: camera,
+          onDetect: (capture) {
+            for (final b in capture.barcodes) {
+              if (b.rawValue case final raw?) {
+                widget.onCode(raw);
+                return;
+              }
+            }
+          },
+          errorBuilder: (_, e) => _CameraError(
+            denied: e.errorCode == MobileScannerErrorCode.permissionDenied,
+          ),
+        ),
+      ),
     );
   }
 }
