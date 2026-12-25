@@ -24,7 +24,7 @@ import '../../voice/presentation/voice_providers.dart';
 import 'registration_providers.dart';
 import 'widgets/registration_header.dart';
 
-enum _Step { ready, starting, recording, recorded, saving }
+enum _Step { ready, starting, recording, recorded, saving, saved }
 
 /// A7 기기 등록 4/4 · 가족 음성 (F9)
 /// 녹음 → 들어 보기 → 저장. 녹음한 소리는 저장하기 전까지 폰의 메모리에만 있다.
@@ -53,6 +53,20 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
   VoiceRecording? _recording;
   StreamSubscription<Uint8List>? _input;
   bool _playing = false;
+
+  /// 녹음을 들려줄 가구. 여러 집을 맡으면 보이는 가구가 1분마다 바뀔 수 있어 처음 것으로 고정한다.
+  String? _householdId;
+  String? _alias;
+
+  /// 다른 탭이나 알림에 가려지지 않았는지
+  bool _visible = true;
+
+  /// 나갈지 묻는 창이 떠 있는지
+  bool _asking = false;
+  bool _left = false;
+
+  /// 기기가 받지 않을 만큼 소리가 없는지
+  bool _silent = false;
 
   /// 저장할 파일 이름과 내용. 다시 시도할 때도 같은 것을 보낸다.
   String _fileName = '';
@@ -85,11 +99,13 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!TickerMode.valuesOf(context).enabled) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _silence();
-      });
-    }
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _visible ? _finish() : _silence();
+    });
   }
 
   void _silence() {
@@ -109,6 +125,12 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
       }
       final input = await _recorder.start();
       if (!mounted) return; // dispose가 녹음을 끈다
+      if (!_visible || appHidden) {
+        // 켜지는 사이에 화면을 떠났다. 보이지 않는 곳에서 녹음하지 않는다.
+        await _recorder.stop();
+        if (mounted) setState(() => _step = _back);
+        return;
+      }
       final recording = VoiceRecording(input.sampleRate);
       setState(() {
         _recording = recording;
@@ -172,6 +194,7 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
     }
     setState(() {
       _wav = recording.toWav();
+      _silent = isSilentWav(_wav);
       _fileName = '${const Uuid().v4()}.wav';
       _step = _Step.recorded;
     });
@@ -192,9 +215,14 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
     setState(() => _step = _Step.saving);
     await _player.stop();
     try {
-      await ref
-          .read(voiceActionsProvider)
-          .save(fileName: _fileName, wav: _wav, duration: _recording!.duration);
+      final actions = ref.read(voiceActionsProvider);
+      final id = _householdId ??= await actions.readHouseholdId();
+      await actions.save(
+        householdId: id,
+        fileName: _fileName,
+        wav: _wav,
+        duration: _recording!.duration,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _step = _Step.recorded);
@@ -202,9 +230,63 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
       return;
     }
     if (!mounted) return;
+    setState(() => _step = _Step.saved);
+    _finish();
+  }
+
+  /// 저장을 마쳤으면 나간다. 가려져 있으면 위에 있는 화면이 닫히므로 다시 보일 때 나간다.
+  void _finish() {
+    if (_step != _Step.saved || !_visible || _asking || _left) return;
+    _left = true;
     showAppMessage(context, '목소리를 저장했어요.');
     _leave();
   }
+
+  bool get _unsaved => _recording != null || _wav.isNotEmpty;
+
+  /// 저장하지 않은 녹음이 있으면 묻고 나간다.
+  Future<void> _close(VoidCallback leave) async {
+    if (_asking || _left) return;
+    if (!_unsaved) return leave();
+    _asking = true;
+    _silence();
+    final saving = _step == _Step.saving;
+    final out = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          saving ? '아직 저장하고 있어요' : '녹음을 지우고 나갈까요?',
+          style: AppText.title18,
+        ),
+        content: Text(
+          saving ? '지금 나가면 저장됐는지 알려 드리지 못해요.' : '저장하지 않은 목소리는 사라져요.',
+          style: AppText.body15,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('머무르기', style: AppText.body15.semibold),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('나가기', style: AppText.body15.semibold),
+          ),
+        ],
+      ),
+    );
+    _asking = false;
+    if (!mounted) return;
+    if (_step == _Step.saved) return _finish();
+    if (out ?? false) {
+      _left = true;
+      leave();
+    }
+  }
+
+  void _goBack() => context.canPop()
+      ? context.pop()
+      : context.go(widget.fromSettings ? Routes.voice : Routes.home);
 
   void _leave() => widget.fromSettings
       ? context.canPop()
@@ -214,64 +296,86 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
 
   @override
   Widget build(BuildContext context) {
-    final alias = ref.watch(registeredHouseholdProvider).value?.alias;
+    final home = ref.watch(registeredHouseholdProvider).value;
+    _householdId ??= ref.read(voiceActionsProvider).shownHouseholdId;
+    if (home != null && home.householdId == _householdId) _alias = home.alias;
+    final alias = _alias;
     final recording = _recording;
-    final recorded = _step == _Step.recorded || _step == _Step.saving;
+    final recorded =
+        _step == _Step.recorded ||
+        _step == _Step.saving ||
+        _step == _Step.saved;
 
-    return AppPage(
-      bannerSide: AppSpace.s20,
-      header: widget.fromSettings
-          ? const BackTitleBar(title: '다시 녹음')
-          : const RegistrationHeader(step: 4),
-      body: ScrollBody(
-        padding: AppSpace.screenFlow,
-        spacing: AppSpace.s14,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpace.s6,
-            children: [
-              Text('어르신께 들려줄\n목소리를 녹음해요', style: AppText.title24),
-              Text(
-                '${alias == null ? '' : '$alias · '}움직임이 오래 없을 때 기기가 이 목소리로 먼저 여쭤봐요.',
-                style: AppText.body14.muted,
-              ),
-            ],
-          ),
-          Container(
-            padding: const EdgeInsets.all(AppSpace.s16),
-            decoration: BoxDecoration(
-              color: AppColors.muted,
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-            ),
-            child: Column(
+    return PopScope(
+      canPop: !_unsaved,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_close(_goBack));
+      },
+      child: AppPage(
+        bannerSide: AppSpace.s20,
+        header: widget.fromSettings
+            ? BackTitleBar(title: '다시 녹음', onBack: () => _close(_goBack))
+            : RegistrationHeader(step: 4, onBack: () => _close(_goBack)),
+        body: ScrollBody(
+          padding: AppSpace.screenFlow,
+          spacing: AppSpace.s14,
+          children: [
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpace.s6,
               children: [
-                Text('이렇게 읽어 주세요', style: AppText.caption12.muted),
-                Text('"어머니, 괜찮으시면\n버튼 눌러 주세요."', style: AppText.title22),
-                Text('평소 부르는 호칭으로 바꿔도 돼요', style: AppText.caption12.muted),
+                Text('어르신께 들려줄\n목소리를 녹음해요', style: AppText.title24),
+                Text(
+                  '${alias == null ? '' : '$alias · '}움직임이 오래 없을 때 기기가 이 목소리로 먼저 여쭤봐요.',
+                  style: AppText.body14.muted,
+                ),
               ],
             ),
-          ),
-          Waveform(
-            levels: recording?.levels(_bars) ?? List.filled(_bars, 0),
-            height: AppChart.h56,
-            activeCount: recording?.filledBars(_bars) ?? 0,
-          ),
-          _TimerRow(
-            elapsed: recording?.duration ?? Duration.zero,
-            recording: _step == _Step.recording,
-          ),
-          if (recorded && recording!.isQuiet)
-            HelpLine(
-              text: '소리가 거의 들리지 않아요. 휴대폰을 가까이 대고 다시 녹음해 주세요',
-              icon: AppIcons.triangleAlert,
-              style: AppText.body13.withColor(AppColors.amber800),
+            Container(
+              padding: const EdgeInsets.all(AppSpace.s16),
+              decoration: BoxDecoration(
+                color: AppColors.muted,
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpace.s6,
+                children: [
+                  Text('이렇게 읽어 주세요', style: AppText.caption12.muted),
+                  Text('"어머니, 괜찮으시면\n버튼 눌러 주세요."', style: AppText.title22),
+                  Text('평소 부르는 호칭으로 바꿔도 돼요', style: AppText.caption12.muted),
+                ],
+              ),
             ),
-          const Spacer(),
-          if (recorded) ..._recordedActions() else ..._recordActions(),
-        ],
+            Waveform(
+              levels: recording?.levels(_bars) ?? List.filled(_bars, 0),
+              height: AppChart.h56,
+              activeCount: recording?.filledBars(_bars) ?? 0,
+            ),
+            // 20초가 되어 저절로 멈춘 것을 화면 읽기로도 알린다
+            Semantics(
+              liveRegion: recorded,
+              label: recorded ? '녹음을 마쳤어요' : null,
+              child: _TimerRow(
+                elapsed: recording?.duration ?? Duration.zero,
+                recording: _step == _Step.recording,
+              ),
+            ),
+            if (recorded && (_silent || recording!.isQuiet))
+              Semantics(
+                liveRegion: true,
+                child: HelpLine(
+                  text: _silent
+                      ? '소리가 녹음되지 않았어요. 마이크를 막지 않았는지 보고 다시 녹음해 주세요'
+                      : '소리가 거의 들리지 않아요. 휴대폰을 가까이 대고 다시 녹음해 주세요',
+                  icon: AppIcons.triangleAlert,
+                  style: AppText.body13.withColor(AppColors.amber800),
+                ),
+              ),
+            const Spacer(),
+            if (recorded) ..._recordedActions() else ..._recordActions(),
+          ],
+        ),
       ),
     );
   }
@@ -324,12 +428,15 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
         ],
       ),
       if (!widget.fromSettings && !on)
-        TextAction(label: '나중에 녹음할게요', onPressed: busy ? null : _leave),
+        TextAction(
+          label: '나중에 녹음할게요',
+          onPressed: busy ? null : () => _close(_leave),
+        ),
     ];
   }
 
   List<Widget> _recordedActions() {
-    final saving = _step == _Step.saving;
+    final saving = _step != _Step.recorded;
     return [
       AppButton(
         label: _playing ? '그만 듣기' : '들어 보기',
@@ -339,9 +446,14 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
       ),
       AppButton(
         label: saving ? '저장하고 있어요' : '이 목소리로 저장',
-        onPressed: saving ? null : _save,
+        onPressed: saving || _silent ? null : _save,
       ),
       TextAction(label: '다시 녹음하기', onPressed: saving ? null : _start),
+      if (!widget.fromSettings)
+        TextAction(
+          label: '나중에 녹음할게요',
+          onPressed: saving ? null : () => _close(_leave),
+        ),
     ];
   }
 }

@@ -36,6 +36,13 @@ class FamilyVoiceScreen extends ConsumerWidget {
         errorText: (e) => e is NoHouseholdException
             ? '연결된 가구가 없어요.\n기기를 등록하면 목소리를 녹음할 수 있어요.'
             : null,
+        errorAction: (e) => e is NoHouseholdException
+            ? AppButton(
+                label: '기기 등록하기',
+                expand: false,
+                onPressed: () => context.push(Routes.registerQr),
+              )
+            : null,
         builder: (v) => ScrollBody(
           spacing: AppSpace.s10,
           children: [
@@ -144,7 +151,7 @@ class _CurrentVoiceCardState extends ConsumerState<_CurrentVoiceCard>
       // 앞서 받지 못했으면 다시 받는다
       if (ref.read(file).hasError) ref.invalidate(file);
       final wav = await ref.read(file.future);
-      if (!mounted || !_visible) return;
+      if (!mounted || !_visible || appHidden) return;
       setState(() => _playing = true);
       await _player.play(wav);
     } catch (_) {
@@ -232,8 +239,8 @@ class _ScheduleCard extends StatelessWidget {
 
   // 기기의 확인 순서 (PRD 8장: 8시간, 5분 간격 3번)
   static const _items = [
-    ('8시간 움직임이 없을 때', '5분 간격으로 최대 3번'),
-    ('어르신이 버튼을 누르면', '"고마워요" 안내 후 정상으로'),
+    ('낮에 8시간 움직임이 없을 때', '5분 간격으로 최대 3번. 밤에는 쉬고 아침 7시부터 다시 세요'),
+    ('어르신이 버튼을 누르면', '멈추고, 기본 안내 음성으로 "확인됐어요. 고맙습니다."라고 해요'),
   ];
 
   @override
@@ -312,11 +319,15 @@ class _HistoryCard extends StatelessWidget {
                     style: AppText.body13,
                   ),
                 ),
-                Flexible(
-                  child: Text(switch (m.by?.trim()) {
-                    final name? when name.isNotEmpty => name,
-                    _ => '보호자',
-                  }, style: AppText.caption12.muted),
+                Expanded(
+                  child: Text(
+                    switch (m.by?.trim()) {
+                      final name? when name.isNotEmpty => name,
+                      _ => '보호자',
+                    },
+                    style: AppText.caption12.muted,
+                    textAlign: TextAlign.end,
+                  ),
                 ),
               ],
             ),

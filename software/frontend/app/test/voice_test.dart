@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
 import 'package:anbu_guardian/features/device_registration/presentation/registration_providers.dart';
 import 'package:anbu_guardian/features/voice/data/supabase_voice_repository.dart';
@@ -38,6 +39,9 @@ class _Mic implements VoiceRecorder {
   int starts = 0;
   int stops = 0;
   bool disposed = false;
+
+  /// 켜지는 데 걸리는 시간 (블루투스 마이크 등)
+  Completer<void>? opening;
   late StreamController<Uint8List> input;
 
   @override
@@ -47,6 +51,7 @@ class _Mic implements VoiceRecorder {
   Future<VoiceInput> start() async {
     if (startError case final e?) throw e;
     starts++;
+    await opening?.future;
     input = StreamController();
     return VoiceInput(sampleRate: rate, pcm: input.stream);
   }
@@ -85,6 +90,7 @@ class _Repo implements VoiceRepository {
   Object? readError;
   List<VoiceMessage> messages = [];
   Completer<Uint8List>? file;
+  Completer<void>? saving;
 
   @override
   Future<List<VoiceMessage>> fetchMessages(String householdId) async {
@@ -107,6 +113,7 @@ class _Repo implements VoiceRepository {
     required Duration duration,
   }) async {
     saved.add((householdId, path, wav.length, duration));
+    await saving?.future;
     if (error case final e?) throw e;
   }
 }
@@ -174,6 +181,13 @@ void main() {
       expect(wavLevels(r.toWav(), 4), everyElement(greaterThan(0.4)));
       expect(wavLevels(Uint8List(10), 3), [0, 0, 0]);
     });
+  });
+
+  test('기기가 받지 않을 만큼 작은 소리를 가르고, 파일 길이를 안다', () {
+    final loud = (VoiceRecording(16000)..add(_pcm(2, level: -100))).toWav();
+    final silent = (VoiceRecording(16000)..add(_pcm(2, level: 99))).toWav();
+    expect((isSilentWav(loud), isSilentWav(silent)), (false, true));
+    expect(wavDuration(loud), const Duration(seconds: 2));
   });
 
   group('서버', () {
@@ -420,10 +434,19 @@ void main() {
       expect(find.text('이 목소리로 저장'), findsNothing);
 
       await press(tester, '녹음 시작하기');
-      mic.input.add(_pcm(2, level: 10));
+      mic.input.add(_pcm(2, level: 300));
       await tester.pumpAndSettle();
       await press(tester, '녹음 멈추기');
       expect(find.textContaining('거의 들리지 않아요'), findsOneWidget);
+
+      // 기기가 받지 않을 소리는 저장하지 않는다
+      await tap(tester, find.text('다시 녹음하기'));
+      mic.input.add(_pcm(2, level: 10));
+      await tester.pumpAndSettle();
+      await press(tester, '녹음 멈추기');
+      expect(find.textContaining('소리가 녹음되지 않았어요'), findsOneWidget);
+      await tap(tester, find.text('이 목소리로 저장'));
+      expect(repo.saved, isEmpty);
     });
 
     testWidgets('녹음 중에 다른 앱으로 가면 거기까지 녹음한다', (tester) async {
@@ -446,6 +469,127 @@ void main() {
       await tester.pumpAndSettle();
       expect(mic.stops, 1);
       expect(find.text('이 목소리로 저장'), findsOneWidget);
+    });
+
+    Future<void> recorded(WidgetTester tester) async {
+      await record(tester, 2);
+      await press(tester, '녹음 멈추기');
+    }
+
+    testWidgets('저장하지 않은 녹음은 뒤로 가기 전에 묻는다', (tester) async {
+      final router = await open(tester, location: Routes.voice);
+      unawaited(router.push(Routes.voiceRecord));
+      await tester.pumpAndSettle();
+      await recorded(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('녹음을 지우고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(find.text('이 목소리로 저장'), findsOneWidget);
+      await tap(tester, find.byTooltip('뒤로'));
+      await tap(tester, find.text('나가기'));
+      expect(locationOf(router), Routes.voice);
+      expect(repo.saved, isEmpty);
+    });
+
+    testWidgets('등록 중 저장이 계속 안 되면 건너뛸 수 있다', (tester) async {
+      repo.error = Exception('network');
+      final router = await open(tester);
+      await recorded(tester);
+      await tap(tester, find.text('이 목소리로 저장'));
+      await tap(tester, find.text('나중에 녹음할게요'));
+      await tap(tester, find.text('나가기'));
+      expect(locationOf(router), Routes.registerDone);
+    });
+
+    testWidgets('묻는 동안 저장이 끝나면 창을 닫은 뒤 한 번만 나간다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await open(tester, location: Routes.voice);
+      unawaited(router.push(Routes.voiceRecord));
+      await tester.pumpAndSettle();
+      await recorded(tester);
+      await tap(tester, find.text('이 목소리로 저장'));
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('아직 저장하고 있어요'), findsOneWidget);
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('아직 저장하고 있어요'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(locationOf(router), Routes.voice);
+    });
+
+    testWidgets('저장하는 동안 연 알림을 닫지 않고, 돌아오면 나간다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await open(tester);
+      await recorded(tester);
+      await tap(tester, find.text('이 목소리로 저장'));
+      unawaited(router.push(Routes.alertDetail('a-101')));
+      await tester.pumpAndSettle();
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(locationOf(router), Routes.registerDone);
+    });
+
+    testWidgets('마이크가 켜지는 사이에 다른 탭으로 가면 녹음하지 않는다', (tester) async {
+      await open(tester, location: Routes.voiceRecord);
+      mic.opening = Completer<void>();
+      await press(tester, '녹음 시작하기');
+      await tap(tester, find.text('활동'));
+      mic.opening!.complete();
+      await tester.pumpAndSettle();
+      expect(mic.stops, 1);
+      expect(mic.input.hasListener, isFalse);
+    });
+
+    testWidgets('녹음하는 사이에 더 급한 집이 생겨도 처음 집에 저장한다', (tester) async {
+      var home = _home;
+      final c = ProviderContainer(
+        overrides: [
+          voiceRecorderProvider.overrideWithValue(() => mic),
+          voicePlayerProvider.overrideWithValue(() => speaker),
+          voiceRepositoryProvider.overrideWithValue(repo),
+          registeredHouseholdProvider.overrideWith((ref) async => home),
+        ],
+      );
+      await pumpApp(tester, c, signedIn: true, location: Routes.voiceRecord);
+      await recorded(tester);
+      home = const RegisteredHousehold(householdId: 'h2', alias: '하계동 F');
+      c.invalidate(registeredHouseholdProvider);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('하계동 E'), findsOneWidget);
+      await tap(tester, find.text('이 목소리로 저장'));
+      expect(repo.saved.single.$1, 'h1');
+    });
+
+    testWidgets('목소리를 받는 사이에 앱을 떠나면 틀지 않는다', (tester) async {
+      repo
+        ..messages = [VoiceMessage(path: 'h1/b.wav', createdAt: DateTime.now())]
+        ..file = Completer<Uint8List>();
+      await open(tester, location: Routes.voice);
+      await press(tester, '지금 목소리 듣기');
+      addTearDown(() {
+        for (final s in [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(s);
+        }
+      });
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      repo.file!.complete((VoiceRecording(16000)..add(_pcm(2))).toWav());
+      await tester.pump();
+      await tester.pump();
+      expect(speaker.played, isEmpty);
     });
 
     testWidgets('전화 등으로 마이크를 잃으면 거기까지 녹음한다', (tester) async {
