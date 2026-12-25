@@ -67,6 +67,7 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     ref.invalidate(familyVoiceProvider);
     ref.invalidate(myProfileProvider);
     ref.invalidate(guardianCountProvider);
+    ref.invalidate(householdAliasesProvider);
   }
 
   /// 라우터가 첫 화면을 잡기 전에 열면 첫 화면에 덮이므로, 잡힌 뒤에 연다.

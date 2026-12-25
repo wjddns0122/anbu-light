@@ -73,6 +73,10 @@ class _Settings extends MockSettingsRepository {
   Object? phoneError;
   Object? readError;
   final calls = <String>[];
+  Map<String, String> aliases = {};
+
+  @override
+  Future<Map<String, String>> fetchHouseholdAliases() async => aliases;
 
   @override
   Future<MyProfile> fetchProfile() async {
@@ -233,14 +237,6 @@ void main() {
       await tap(tester, find.text('전화 걸기'));
       expect(urls, hasLength(2));
       expect(find.byType(TextField), findsNothing);
-
-      // 틀린 번호는 어느 화면에서 걸었든 바꿀 수 있다
-      await tester.tap(find.text('번호 바꾸기'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '02-000-0000');
-      await tap(tester, find.text('저장하기'));
-      expect(store.phones.values, ['020000000']);
-      expect(urls, hasLength(2));
     });
 
     testWidgets('번호를 넣는 동안 누른 푸시의 알림이 가려지지 않는다', (tester) async {
@@ -402,6 +398,22 @@ void main() {
       await tap(tester, find.text('번호 지우기'));
       expect(phones.phones, isEmpty);
       expect(find.text('없음'), findsOneWidget);
+    });
+
+    testWidgets('여러 집을 맡으면 홈에 보이지 않는 집의 번호도 바꾼다', (tester) async {
+      settings.aliases = {MockHomeRepository.normalId: '하계동 E', 'h9': '월계동 C'};
+      phones.phones['h9'] = '01000000000';
+      await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settings,
+      );
+      expect(find.text('어르신 전화번호'), findsNWidgets(2));
+      await tap(tester, find.text('월계동 C'));
+      await tester.enterText(find.byType(TextField), '02-000-0000');
+      await tap(tester, find.text('저장하기'));
+      expect(phones.phones, {'h9': '020000000'});
     });
 
     testWidgets('알림이 꺼져 있으면 꺼짐, 휴대폰 설정에서 켜고 오면 켜짐', (tester) async {
@@ -758,6 +770,27 @@ void main() {
       expect(sent.single.url.queryParameters['id'], 'eq.u1');
       expect(await repo.countGuardians('h1'), 1);
       expect(sent.last.url.queryParameters['household_id'], 'eq.h1');
+    });
+
+    test('맡은 가구의 별칭을 모두 읽는다', () async {
+      final sent = <http.Request>[];
+      final repo = SupabaseSettingsRepository(
+        _client(
+          sent,
+          (_) => (
+            [
+              {'household_id': 'h1', 'alias': '월계동 C'},
+              {'household_id': 'h2', 'alias': '하계동 E'},
+            ],
+            200,
+          ),
+        ),
+      );
+      expect(await repo.fetchHouseholdAliases(), {
+        'h1': '월계동 C',
+        'h2': '하계동 E',
+      });
+      expect(sent.single.url.path, endsWith('/household_status'));
     });
 
     test('이름·연락처가 없어도 읽는다', () async {

@@ -122,7 +122,10 @@ class SettingsScreen extends ConsumerWidget {
     required bool stale,
   }) {
     final guardians = ref.watch(guardianCountProvider(h.householdId)).value;
-    final phone = ref.watch(elderPhoneProvider(h.householdId));
+    // 홈에는 한 집만 보이지만, 알림 목록에서는 다른 집에도 전화하므로 번호는 모두 고칠 수 있게 한다
+    final others = [
+      ...?ref.watch(householdAliasesProvider).value?.entries,
+    ].where((e) => e.key != h.householdId).toList();
     return [
       SettingsRow(
         icon: AppIcons.house,
@@ -139,27 +142,13 @@ class SettingsScreen extends ConsumerWidget {
             : StatusBadge(h.status),
         onTap: () => context.go(Routes.home),
       ),
-      SettingsRow(
-        icon: AppIcons.phone,
-        label: '어르신 전화번호',
-        // 번호는 눌러야 보인다
-        trailing: phone.isLoading
-            ? null
-            : Text(
-                phone.hasError
-                    ? '읽지 못함'
-                    : phone.value == null
-                    ? '없음'
-                    : '저장됨',
-                style: AppText.body13.muted,
-              ),
-        onTap: () => showElderPhoneSheet(
-          context,
-          householdId: h.householdId,
-          alias: h.alias,
-          current: phone.value,
-        ),
+      _ElderPhoneRow(
+        householdId: h.householdId,
+        alias: h.alias,
+        showAlias: others.isNotEmpty,
       ),
+      for (final MapEntry(:key, :value) in others)
+        _ElderPhoneRow(householdId: key, alias: value, showAlias: true),
       SettingsRow(
         icon: AppIcons.users,
         label: '함께 받는 가족',
@@ -169,6 +158,47 @@ class SettingsScreen extends ConsumerWidget {
             : Text('나 포함 $guardians명', style: AppText.body13.muted),
       ),
     ];
+  }
+}
+
+class _ElderPhoneRow extends ConsumerWidget {
+  const _ElderPhoneRow({
+    required this.householdId,
+    required this.alias,
+    required this.showAlias,
+  });
+
+  final String householdId;
+  final String alias;
+
+  /// 여러 집을 맡으면 어느 집 번호인지 적는다
+  final bool showAlias;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phone = ref.watch(elderPhoneProvider(householdId));
+    return SettingsRow(
+      icon: AppIcons.phone,
+      label: '어르신 전화번호',
+      detail: showAlias ? alias : null,
+      // 번호는 눌러야 보인다
+      trailing: phone.isLoading
+          ? null
+          : Text(
+              phone.hasError
+                  ? '읽지 못함'
+                  : phone.value == null
+                  ? '없음'
+                  : '저장됨',
+              style: AppText.body13.muted,
+            ),
+      onTap: () => showElderPhoneSheet(
+        context,
+        householdId: householdId,
+        alias: alias,
+        current: phone.value,
+      ),
+    );
   }
 }
 
