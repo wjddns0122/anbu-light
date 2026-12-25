@@ -156,7 +156,7 @@ class _CompletionRow extends StatelessWidget {
             ),
           ),
           Expanded(child: Text(label, style: AppText.body14.medium)),
-          Flexible(
+          Expanded(
             child: Text(
               value,
               style: AppText.body13.medium.muted,
