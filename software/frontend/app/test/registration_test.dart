@@ -145,6 +145,12 @@ void main() {
       }
     });
 
+    test('여러 QR이 함께 보이면 안부등 것을 고른다', () {
+      expect(DeviceClaim.pickQr(['https://example.com', _qr]), _qr);
+      expect(DeviceClaim.pickQr(['a', 'b']), 'a');
+      expect(DeviceClaim.pickQr([]), isNull);
+    });
+
     test('라벨을 보고 끊어 쓰거나 소문자로 써도 된다', () {
       final c = DeviceClaim.fromInput(' anbu-009 ', 'abcd-efgh jklm-npqr')!;
       expect((c.deviceId, c.code), ('anbu-009', 'ABCDEFGHJKLMNPQR'));
@@ -348,6 +354,23 @@ void main() {
       );
       expect(find.text('카메라 권한이 꺼져 있어요'), findsOneWidget);
       expect(find.textContaining('플래시'), findsNothing);
+    });
+
+    testWidgets('푸시로 연 알림이 위에 있는 동안 카메라를 끄고, 돌아오면 다시 켠다', (tester) async {
+      final router = await pumpApp(
+        tester,
+        _container(_FakeRepo()),
+        signedIn: true,
+        location: Routes.registerQr,
+      );
+      final camera = find.text('비추기', skipOffstage: false);
+      expect(camera, findsOneWidget);
+      unawaited(router.push(Routes.alertDetail('a-101')));
+      await tester.pumpAndSettle();
+      expect(camera, findsNothing);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(camera, findsOneWidget);
     });
 
     testWidgets('다른 QR이면 알리고 그대로 있는다', (tester) async {
