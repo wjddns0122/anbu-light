@@ -35,6 +35,7 @@ PR을 올리면 GitHub Actions([`.github/workflows/backend.yml`](../../../.githu
 |---|---|
 | API | `http://127.0.0.1:54321` |
 | 수신 함수 | `http://127.0.0.1:54321/functions/v1/ingest` |
+| 음성 바로 보내기 함수 (B13) | `http://127.0.0.1:54321/functions/v1/voice-push` |
 | Studio (웹 관리 화면) | `http://127.0.0.1:54323` |
 | DB | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
 
@@ -113,6 +114,7 @@ software/backend/
     ├── functions/ingest/   수신 함수. ingest.ts가 처리, index.ts가 연결
     ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
     ├── functions/weather/  기상청 특보 조회 함수 (B10). kma.ts가 응답 읽기, weather.ts가 처리, index.ts가 연결
+    ├── functions/voice-push/ 음성 바로 보내기 기기용 함수 (B13). voice-push.ts가 처리, index.ts가 연결
     ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
@@ -316,6 +318,17 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] B9: 기기 이동 함수(`private.move_device`). 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
 
 절차는 [B9 기기 등록 운영](B9_기기_등록_운영.md)에 있다 (기기 추가, 담당자 배정, 기기 이동, 잘못 등록). 시험은 `tests/database/b9_register_device.test.sql`이다. 운영자 함수는 `private`의 invoker 함수로 두고 `service_role`과 소유자 `postgres`만 실행한다 (앱에는 열지 않는다).
+
+### B13 음성 바로 보내기 (2026-12-24, 팀장 승인)
+
+보호자가 보낸 음성을 기기가 받자마자 한 번 튼다. 확인 질문용 가족 음성(B8)과는 별개다. 설계·응답 표·확인 방법은 [B13 음성 바로 보내기](B13_음성_바로_보내기.md)에 있다. 기기 → 서버 약속 I1(`openapi.yaml`)에 `/voice-push`를 더한다.
+
+- [x] 표 `voice_pushes`와 읽기 정책 (같은 가구의 구성원). 넣기·바꾸기는 함수로만 한다
+- [x] 비공개 Storage 버킷 `voice-push` (960 KiB, WAV). 그 가구의 보호자만 `<household_id>/<uuid>.wav`에 올리고 읽는다
+- [x] `send_voice_push(p_household_id, p_storage_path, p_duration_ms, p_play_after)`: 보호자 확인(`not_member`), 경로·파일·길이·틀 시각 확인(`invalid_input`), 같은 경로 재시도는 같은 `id`
+- [x] Edge Function `voice-push`: 기기 토큰 인증(ingest와 같다), `GET` 롱 폴링(1초 간격, `wait` 1~25초, 200 또는 204), `POST` 재생 결과(`played`·`heard`·`failed`). DB 함수 `claim_voice_push`·`ack_voice_push`(service_role 전용, `b2_service_rpc`)
+- [x] 시험: `tests/database/voice_push.test.sql`, `functions/tests/voice-push-test.ts`
+- [ ] 후속: I3 6절 표에 `send_voice_push` 더하기 (프론트 합의), 7일 지난 파일 정리, 실제 기기·앱으로 지연 확인
 
 ### P1·P2
 

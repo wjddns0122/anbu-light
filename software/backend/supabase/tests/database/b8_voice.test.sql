@@ -34,6 +34,7 @@ insert into storage.objects (bucket_id, name) values
 
 
 -- 1. 버킷과 정책 모양
+-- 정책은 bucket_id = 'voice'로 고른다. 음성 바로 보내기의 'voice-push' 정책(voice_push.test.sql)은 세지 않는다.
 select ok(
   (select not b.public and b.file_size_limit = 655360
      and b.allowed_mime_types @> array['audio/wav'] and b.allowed_mime_types <@ array['audio/wav', 'audio/x-wav']
@@ -44,7 +45,7 @@ select is(
   (select array_agg(p.cmd::text order by p.cmd)
    from pg_policies p
    where p.schemaname = 'storage' and p.tablename = 'objects'
-     and coalesce(p.qual, '') || coalesce(p.with_check, '') like '%voice%'),
+     and coalesce(p.qual, '') || coalesce(p.with_check, '') like '%''voice''%'),
   array['INSERT', 'SELECT'],
   'voice 정책은 올리기·읽기만 있다 (덮어쓰기·지우기 없음)'
 );
@@ -55,7 +56,7 @@ select ok(
      and p.roles = array['authenticated']::name[])
    from pg_policies p
    where p.schemaname = 'storage' and p.tablename = 'objects'
-     and coalesce(p.qual, '') || coalesce(p.with_check, '') like '%voice%'),
+     and coalesce(p.qual, '') || coalesce(p.with_check, '') like '%''voice''%'),
   'voice 정책은 모두 authenticated에만 있고, 경로 앞의 가구 ID를 member_household_ids()로 거른다 (bucket_id만 거르지 않는다)'
 );
 
