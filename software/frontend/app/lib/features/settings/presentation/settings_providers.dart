@@ -19,6 +19,15 @@ final myProfileProvider = FutureProvider.autoDispose<MyProfile>((ref) {
       .timeout(serverTimeout);
 }, retry: noRetry);
 
+final householdAliasesProvider =
+    FutureProvider.autoDispose<Map<String, String>>((ref) {
+      ref.watch(authSessionProvider);
+      return ref
+          .watch(settingsRepositoryProvider)
+          .fetchHouseholdAliases()
+          .timeout(serverTimeout);
+    }, retry: noRetry);
+
 final guardianCountProvider = FutureProvider.autoDispose.family<int, String>((
   ref,
   householdId,

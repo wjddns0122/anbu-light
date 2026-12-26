@@ -86,6 +86,20 @@ class VoiceRecording {
   }
 }
 
+/// 기기는 이보다 작은 소리만 있는 파일을 받지 않는다 (펌웨어 `family_voice.h`의 peak < 100)
+bool isSilentWav(Uint8List wav) {
+  final data = ByteData.sublistView(wav, _wavHeader);
+  for (var i = 0; i + 1 < data.lengthInBytes; i += 2) {
+    if (data.getInt16(i, Endian.little).abs() >= 100) return false;
+  }
+  return true;
+}
+
+/// 이 앱이 저장한 WAV의 길이
+Duration wavDuration(Uint8List wav) => Duration(
+  milliseconds: max(0, wav.length - _wavHeader) * 1000 ~/ (voiceSampleRate * 2),
+);
+
 /// 이 앱이 저장한 WAV의 소리 크기 0~1을 [bars]칸으로
 List<double> wavLevels(Uint8List wav, int bars) =>
     _levels(_wavSamples(wav), bars);

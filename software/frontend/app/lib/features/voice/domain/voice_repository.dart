@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'voice_models.dart';
 
+/// 목소리 파일(최대 640 KB)을 주고받는 시간. 느린 통신을 생각해 읽기보다 길게 둔다.
+const voiceTransferTimeout = Duration(seconds: 60);
+
 abstract interface class VoiceRepository {
   /// 최근에 저장한 것부터
   Future<List<VoiceMessage>> fetchMessages(String householdId);

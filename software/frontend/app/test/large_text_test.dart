@@ -29,6 +29,7 @@ void main() {
     Routes.voice,
     Routes.voiceRecord,
     Routes.settingsWifi,
+    Routes.settingsNotifications,
     Routes.settingsProfile,
   ];
 

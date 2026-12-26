@@ -30,8 +30,11 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
   /// 안부등 것이 아니라고 이미 알린 QR. 비추는 동안 안내를 되풀이하지 않는다.
   String? _rejected;
 
+  /// 다음 화면이나 푸시로 연 알림이 위에 있으면 카메라를 끈다
+  bool get _covered => _left || !(ModalRoute.of(context)?.isCurrent ?? true);
+
   void _onCode(String raw) {
-    if (_left) return;
+    if (_covered) return;
     final claim = DeviceClaim.fromQr(raw);
     if (claim == null) {
       if (raw != _rejected) {
@@ -66,12 +69,12 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
         spacing: AppSpace.s14,
         children: [
           Text('기기 바닥의 QR 코드를\n비춰 주세요', style: AppText.title24),
-          if (_left)
+          if (_covered)
             const QrViewfinder()
           else
             ref.watch(qrScannerProvider)(_onCode),
           HelpLine(
-            text: 'QR 아래에 기기 번호(anbu-005 등)와 등록 코드가 있어요',
+            text: 'QR 옆에 기기 번호(anbu-005 등)와 등록 코드가 있어요',
             icon: AppIcons.info,
             iconSize: AppIconSize.md,
             style: AppText.body13.muted,

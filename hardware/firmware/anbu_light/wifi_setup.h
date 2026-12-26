@@ -1,6 +1,7 @@
 // Wi-Fi 연결과 설정 모드 (H8, PRD D4·S6).
 //
 // 연결: 설정 페이지에서 저장한 집 Wi-Fi(기기 안 NVS)를 쓴다. 저장값이 없으면 secrets.h 값을 쓴다 (책상 시험용).
+//   넘겨주기 초기화(wifiForget) 뒤에는 secrets.h 값도 쓰지 않는다. 새 값을 저장할 때까지 설정 모드다.
 //
 // 설정 모드: 기기가 비밀번호 없는 임시 Wi-Fi "AnbuLight-<기기 ID>"를 띄우고 링을 보라색으로 켠다.
 //   휴대폰으로 그 Wi-Fi에 접속하면 설정 페이지가 뜬다 (안 뜨면 브라우저에서 http://192.168.4.1).
@@ -8,17 +9,27 @@
 //   붙으면 잠시 뒤 임시 Wi-Fi를 끄고 링이 초록으로 돌아간다. 휴대폰 화면은 그 전에 끊길 수 있다.
 //
 // 설정 모드로 들어가는 경우
-//   1. 쓸 Wi-Fi 값이 없다 (저장값도 secrets.h 값도 없음)
+//   1. 쓸 Wi-Fi 값이 없다 (저장값도 secrets.h 값도 없음, 또는 넘겨주기 초기화 직후)
 //   2. 켠 뒤 60초 동안 한 번도 붙지 못했다 (공유기 비밀번호가 바뀌었거나 다른 집으로 옮김)
 //   3. 시험 명령 w (TEST_MODE에서만)
 //   켜져 있는 동안 연결이 끊기는 것만으로는 들어가지 않는다. 공유기가 재시작할 때마다 임시 Wi-Fi가 열리지 않게 하려는 것이고,
 //   끊김은 서버의 연결 끊김 판정(S5)이 알린다. 바꾸려면 전원을 뺐다 꽂고 1분 기다린다.
-//   버튼으로 들어가는 방법은 두지 않았다. 정전 직후 비상 버튼을 누르고 있는 경우와 겹치면 비상이 묻힌다.
+//   버튼을 길게 눌러 들어가는 방법은 두지 않았다. 정전 직후 비상 버튼을 누르고 있는 경우와 겹치면 비상이 묻힌다.
+//   다른 집에 줄 때는 넘겨주기 초기화(켠 뒤 1분 안에 짧게 10번, anbu_light.ino)로 저장값을 지우면 1번으로 들어간다.
+//   길게 누르면 그대로 비상이고, 그 부팅에서는 넘겨주기를 더 받지 않는다.
 //
 // 설정 모드에서도 버튼·센서·알림 판정은 그대로 돈다. 기록은 붙은 뒤 보낸다.
 // 설정 모드에서는 휴대폰이 붙어 있지 않을 때만 1분마다 저장값으로 다시 붙어 본다 (정전 뒤 공유기가 늦게 켜진 경우).
 //
-// 비밀번호는 시리얼·페이지에 다시 보여 주지 않는다. 집 Wi-Fi 이름도 시리얼에 찍지 않는다 (집을 짐작할 수 있음).
+// 보호자 앱(A6)은 이 페이지 대신 아래 API를 쓴다 (fw 0.8.0). 앱이 임시 Wi-Fi에 직접 붙어(Android WifiNetworkSpecifier) 부른다.
+//   GET  /api/info      {"device_id","fw","state","reason"}
+//   GET  /api/networks  {"scanning":bool,"networks":[{"ssid","rssi","open"}]}  센 순서, 이름 겹침 없음, 20개까지. ?rescan=1이면 새로 찾는다
+//   POST /api/wifi      폼(ssid, pass) → 202 {"state":"trying"} / 400 {"error":"invalid_ssid"|"invalid_password"} / 409 {"error":"busy"}
+//   GET  /api/status    {"state":"idle"|"trying"|"ok"|"fail","reason":끊긴 이유(실패일 때만)}
+//   ok가 되면 WIFI_DONE_KEEP_MS 뒤 임시 Wi-Fi를 끈다. fail이면 설정 모드에 그대로 있어 다시 보낼 수 있다.
+//   페이지(/, /save, /status)는 앱이 안 될 때(Android 10 미만 등) 쓰는 예비 경로로 그대로 둔다.
+//
+// 비밀번호는 시리얼·페이지·API에 다시 보여 주지 않는다. 집 Wi-Fi 이름도 시리얼에 찍지 않는다 (집을 짐작할 수 있음).
 // 임시 Wi-Fi에 비밀번호가 없어 근처 사람이 다른 Wi-Fi를 넣을 수는 있다. 서버 전송은 인증서로 확인하므로 기록을 빼 가지는 못하고,
 // 연결이 끊기면 S5가 알린다.
 #pragma once
@@ -27,6 +38,7 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include "secrets.h"
+#include "version.h"
 
 enum WifiSetupReason : uint8_t { SETUP_NONE = 0, SETUP_NO_CREDS = 1, SETUP_MANUAL = 2, SETUP_FALLBACK = 3 };
 enum WifiEvent : uint8_t { WIFI_EV_NONE, WIFI_EV_SETUP_ON, WIFI_EV_SETUP_OFF, WIFI_EV_SAVED, WIFI_EV_TRY_FAILED };
@@ -53,7 +65,8 @@ static String trySsid, tryPass;
 static bool tryingNew = false;    // 페이지에서 받은 값으로 시도 중
 static bool tryingSaved = false;  // 저장값으로 다시 시도 중
 static uint32_t tryAt = 0;
-static int8_t tryResult = 0;      // 1 성공, -1 실패 (페이지 표시용)
+static int8_t tryResult = 0;      // 1 성공, -1 실패 (페이지·API 표시용)
+static uint8_t tryFailReason = 0; // 실패했을 때의 끊긴 이유 (API 표시용)
 static uint32_t retrySavedAt = 0;
 static uint32_t setupCloseAt = 0;
 
@@ -72,8 +85,9 @@ static void wifiLoadCreds() {
   wifiPrefs.begin("wifi", true);
   wifiSsid = wifiPrefs.getString("ssid", "");
   wifiPass = wifiPrefs.getString("pass", "");
+  bool forgot = wifiPrefs.isKey("forgot");  // 넘겨주기 초기화 뒤에는 secrets.h 값도 쓰지 않는다
   wifiPrefs.end();
-  if (wifiSsid.length() == 0 && !placeholder(WIFI_SSID)) {
+  if (wifiSsid.length() == 0 && !forgot && !placeholder(WIFI_SSID)) {
     wifiSsid = WIFI_SSID;
     wifiPass = WIFI_PASSWORD;
   }
@@ -84,10 +98,23 @@ static void wifiSaveCreds(const String &ssid, const String &pass) {
   wifiPrefs.begin("wifi", false);
   wifiPrefs.putString("ssid", ssid);
   wifiPrefs.putString("pass", pass);
+  wifiPrefs.remove("forgot");
   wifiPrefs.end();
   wifiSsid = ssid;
   wifiPass = pass;
   wifiHaveCreds = true;
+}
+
+// 넘겨주기 초기화 (anbu_light.ino): 저장한 집 Wi-Fi를 지우고, secrets.h 값으로도 붙지 않게 표시한다.
+// 다시 켜면 쓸 값이 없어 설정 모드로 들어간다. 새 값을 저장하면 표시도 지운다.
+void wifiForget() {
+  wifiPrefs.begin("wifi", false);
+  wifiPrefs.clear();
+  wifiPrefs.putBool("forgot", true);
+  wifiPrefs.end();
+  wifiSsid = "";
+  wifiPass = "";
+  wifiHaveCreds = false;
 }
 
 String wifiSetupName() { return String("AnbuLight-") + DEVICE_ID; }
@@ -174,19 +201,13 @@ static void handleRescan() {
   redirectTo("/");
 }
 
-static void handleSave() {
-  String ssid = setupWeb.arg("ssid");
-  ssid.trim();
-  if (ssid.length() == 0) ssid = setupWeb.arg("pick");
-  String pass = setupWeb.arg("pass");
-  String err;
-  if (ssid.length() == 0 || ssid.length() > 32) err = "와이파이를 고르거나 이름을 입력해 주세요.";
-  else if (pass.length() > 0 && (pass.length() < 8 || pass.length() > 63)) err = "비밀번호는 8~63자예요.";
-  if (err.length() > 0) {
-    sendPage("<p class=\"e\">" + err + "</p><p><a href=\"/\">다시 입력</a></p>");
-    return;
-  }
-  if (tryingNew) return redirectTo("/status");
+enum TryStart : uint8_t { TRY_STARTED, TRY_BAD_SSID, TRY_BAD_PASS, TRY_BUSY };
+
+// 받은 값으로 붙어 보기 시작한다. 페이지(/save)와 API(/api/wifi)가 같이 쓴다.
+static TryStart startTry(const String &ssid, const String &pass) {
+  if (ssid.length() == 0 || ssid.length() > 32) return TRY_BAD_SSID;
+  if (pass.length() > 0 && (pass.length() < 8 || pass.length() > 63)) return TRY_BAD_PASS;
+  if (tryingNew) return TRY_BUSY;
   WiFi.scanDelete();
   tryingSaved = false;
   wifiLastReason = 0;
@@ -195,11 +216,26 @@ static void handleSave() {
   tryPass = pass;
   tryingNew = true;
   tryResult = 0;
+  tryFailReason = 0;
   tryAt = millis();
   WiFi.disconnect();
   WiFi.setAutoReconnect(true);  // 시도하는 동안만 끊겨도 다시 붙어 본다
   WiFi.begin(trySsid.c_str(), tryPass.c_str());
   lowPower();
+  return TRY_STARTED;
+}
+
+static void handleSave() {
+  String ssid = setupWeb.arg("ssid");
+  ssid.trim();
+  if (ssid.length() == 0) ssid = setupWeb.arg("pick");
+  TryStart r = startTry(ssid, setupWeb.arg("pass"));
+  if (r == TRY_BAD_SSID || r == TRY_BAD_PASS) {
+    String err = r == TRY_BAD_SSID ? "와이파이를 고르거나 이름을 입력해 주세요." : "비밀번호는 8~63자예요.";
+    sendPage("<p class=\"e\">" + err + "</p><p><a href=\"/\">다시 입력</a></p>");
+    return;
+  }
+  if (r == TRY_BUSY) return redirectTo("/status");
   setupWeb.sendHeader("Location", "/status");
   setupWeb.send(303, "text/plain", "");
 }
@@ -219,6 +255,91 @@ static void handleStatus() {
   }
 }
 
+// ---- 앱용 API (JSON) ----
+static String jsonEscape(const String &s) {
+  String o;
+  o.reserve(s.length() + 8);
+  for (size_t i = 0; i < s.length(); i++) {
+    uint8_t c = (uint8_t)s[i];
+    if (c == '"' || c == '\\') {
+      o += '\\';
+      o += (char)c;
+    } else if (c < 0x20) {
+      char b[8];
+      snprintf(b, sizeof(b), "\\u%04x", c);
+      o += b;
+    } else {
+      o += (char)c;
+    }
+  }
+  return o;
+}
+
+static void sendJson(int code, const String &body) {
+  setupWeb.sendHeader("Cache-Control", "no-store");
+  setupWeb.send(code, "application/json; charset=utf-8", body);
+}
+
+static String tryStateJson() {
+  const char *st = tryingNew ? "trying" : tryResult == 1 ? "ok" : tryResult == -1 ? "fail" : "idle";
+  return String("\"state\":\"") + st + "\",\"reason\":" + String(tryResult == -1 ? tryFailReason : 0);
+}
+
+static void apiInfo() {
+  sendJson(200, String("{\"device_id\":\"") + jsonEscape(DEVICE_ID) + "\",\"fw\":\"" FW_VERSION "\"," + tryStateJson() + "}");
+}
+
+static void apiStatus() { sendJson(200, "{" + tryStateJson() + "}"); }
+
+static void apiNetworks() {
+  bool busy = tryingNew || tryingSaved;  // 붙어 보는 동안에는 찾지 않는다
+  if (!busy && setupWeb.hasArg("rescan")) {
+    WiFi.scanDelete();
+    WiFi.scanNetworks(true);
+  }
+  int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_FAILED && !busy) {
+    WiFi.scanNetworks(true);
+    n = WIFI_SCAN_RUNNING;
+  }
+  // 센 순서로 고르고 같은 이름은 가장 센 것 하나만 둔다
+  const int MAX_SCAN = 40;
+  int order[MAX_SCAN];
+  int count = 0;
+  for (int i = 0; i < n && count < MAX_SCAN; i++) {
+    if (WiFi.SSID(i).length() == 0) continue;  // 숨긴 와이파이
+    int j = count++;
+    while (j > 0 && WiFi.RSSI(order[j - 1]) < WiFi.RSSI(i)) {
+      order[j] = order[j - 1];
+      j--;
+    }
+    order[j] = i;
+  }
+  String b = "{\"scanning\":";
+  b += (n == WIFI_SCAN_RUNNING || tryingSaved) ? "true" : "false";
+  b += ",\"networks\":[";
+  int shown = 0;
+  for (int k = 0; k < count && shown < 20; k++) {
+    String s = WiFi.SSID(order[k]);
+    bool dup = false;
+    for (int m = 0; m < k && !dup; m++) dup = WiFi.SSID(order[m]) == s;
+    if (dup) continue;
+    if (shown++ > 0) b += ',';
+    b += "{\"ssid\":\"" + jsonEscape(s) + "\",\"rssi\":" + String(WiFi.RSSI(order[k])) +
+         ",\"open\":" + (WiFi.encryptionType(order[k]) == WIFI_AUTH_OPEN ? "true" : "false") + "}";
+  }
+  b += "]}";
+  sendJson(200, b);
+}
+
+static void apiWifi() {
+  TryStart r = startTry(setupWeb.arg("ssid"), setupWeb.arg("pass"));
+  if (r == TRY_BAD_SSID) return sendJson(400, "{\"error\":\"invalid_ssid\"}");
+  if (r == TRY_BAD_PASS) return sendJson(400, "{\"error\":\"invalid_password\"}");
+  if (r == TRY_BUSY) return sendJson(409, "{\"error\":\"busy\"}");
+  sendJson(202, "{\"state\":\"trying\"}");
+}
+
 // 휴대폰의 인터넷 확인 요청(generate_204, hotspot-detect 등)을 모두 설정 페이지로 돌려 자동으로 뜨게 한다.
 static void handleOther() { redirectTo("/"); }
 
@@ -228,6 +349,10 @@ static void setupHandlers() {
   setupWeb.on("/rescan", HTTP_GET, handleRescan);
   setupWeb.on("/save", HTTP_POST, handleSave);
   setupWeb.on("/status", HTTP_GET, handleStatus);
+  setupWeb.on("/api/info", HTTP_GET, apiInfo);
+  setupWeb.on("/api/networks", HTTP_GET, apiNetworks);
+  setupWeb.on("/api/wifi", HTTP_POST, apiWifi);
+  setupWeb.on("/api/status", HTTP_GET, apiStatus);
   setupWeb.onNotFound(handleOther);
   setupHandlersReady = true;
 }
@@ -319,6 +444,7 @@ WifiEvent wifiTick() {
         tryPass = "";
         tryingNew = false;
         tryResult = -1;
+        tryFailReason = wifiLastReason;
         WiFi.setAutoReconnect(false);
         WiFi.disconnect();
         retrySavedAt = now + WIFI_RETRY_SAVED_MS;

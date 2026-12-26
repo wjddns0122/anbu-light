@@ -3,6 +3,9 @@ import 'settings_models.dart';
 abstract interface class SettingsRepository {
   Future<MyProfile> fetchProfile();
 
+  /// 맡은 가구 모두: 가구 ID → 별칭
+  Future<Map<String, String>> fetchHouseholdAliases();
+
   /// 이 가구의 알림을 함께 받는 보호자 수 (나 포함)
   Future<int> countGuardians(String householdId);
 

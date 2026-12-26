@@ -316,7 +316,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
             title: widget.fromSettings ? '기기 전원을 뺐다 다시 꽂아요' : '기기를 콘센트에 꽂아요',
             detail: widget.fromSettings
                 ? '전에 쓰던 와이파이에 연결되지 않으면 1분쯤 뒤 보라색 불이 켜져요. 보라색이 아니면 이미 연결된 거예요'
-                : '보라색 불이 켜지면 준비됐어요. 1분쯤 걸릴 수 있어요',
+                : '1분쯤 안에 보라색 불이 켜져요. 켜지지 않으면 이미 연결된 거예요. "연결을 마쳤어요"를 눌러 주세요',
           ),
           SetupStepRow(
             number: 2,
@@ -346,7 +346,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           title: widget.fromSettings ? '기기 전원을 뺐다 다시 꽂아요' : '기기를 콘센트에 꽂아요',
           detail: widget.fromSettings
               ? '전에 쓰던 와이파이에 연결되지 않으면 1분쯤 뒤 보라색 불이 켜져요. 보라색이 아니면 이미 연결된 거예요'
-              : '보라색 불이 켜지면 준비됐어요. 1분쯤 걸릴 수 있어요',
+              : '1분쯤 안에 보라색 불이 켜져요. 켜지지 않으면 이미 연결된 거예요. "연결을 마쳤어요"를 눌러 주세요',
         ),
         SetupStepRow(
           number: 2,
@@ -446,7 +446,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           label: '와이파이 이름',
           field: AppTextField(
             controller: _ssid,
-            literal: true,
+            exact: true,
             onChanged: changed,
           ),
           help: ssidBytes > 32 ? '이름이 너무 길어요' : '대문자·소문자까지 똑같이 써 주세요',
@@ -462,7 +462,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           field: AppTextField(
             controller: _password,
             obscureText: !_showPassword,
-            literal: true,
+            exact: true,
             keyboardType: TextInputType.visiblePassword,
             onChanged: changed,
           ),

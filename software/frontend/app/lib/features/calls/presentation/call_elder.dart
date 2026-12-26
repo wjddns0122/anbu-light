@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,6 +31,8 @@ Future<void> callElder(
   required String householdId,
   required String alias,
 }) async {
+  // 번호를 넣는 동안 1분마다 다시 읽기로 버튼이 사라져도 전화는 걸리게 한다
+  final root = Navigator.of(context, rootNavigator: true).context;
   final store = ProviderScope.containerOf(
     context,
     listen: false,
@@ -39,14 +43,14 @@ Future<void> callElder(
   } catch (_) {
     // 읽지 못하면 다시 받는다
   }
-  if (!context.mounted) return;
+  if (!root.mounted) return;
   phone ??= await showElderPhoneSheet(
-    context,
+    root,
     householdId: householdId,
     alias: alias,
     thenCall: true,
   );
-  if (phone != null && context.mounted) await callNumber(context, phone);
+  if (phone != null && root.mounted) await callNumber(root, phone);
 }
 
 /// 어르신 전화번호를 넣거나 바꾸는 시트. 저장한 번호를 돌려준다
@@ -134,7 +138,12 @@ class _ElderPhoneSheetState extends ConsumerState<_ElderPhoneSheet> {
         AppSpace.s20,
         AppSpace.s20,
         AppSpace.s20,
-        AppSpace.s20 + MediaQuery.viewInsetsOf(context).bottom,
+        // 자판이나 휴대폰의 아래쪽 버튼 줄에 가리지 않게
+        AppSpace.s20 +
+            math.max(
+              MediaQuery.viewInsetsOf(context).bottom,
+              MediaQuery.viewPaddingOf(context).bottom,
+            ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

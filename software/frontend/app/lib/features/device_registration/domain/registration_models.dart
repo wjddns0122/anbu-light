@@ -25,6 +25,10 @@ class DeviceClaim {
     return m == null ? null : DeviceClaim(deviceId: m[1]!, code: m[2]!);
   }
 
+  /// 한 번에 여러 QR이 보이면 안부등 것을, 없으면 첫 번째 것을 고른다.
+  static String? pickQr(Iterable<String> codes) =>
+      codes.where((c) => fromQr(c) != null).firstOrNull ?? codes.firstOrNull;
+
   /// 라벨을 보고 넣은 값. 코드는 띄어 쓰거나 `-`로 끊거나 소문자로 넣어도 된다.
   /// 모양이 틀리면 null.
   static DeviceClaim? fromInput(String deviceId, String code) {
