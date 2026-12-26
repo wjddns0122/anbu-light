@@ -26,11 +26,15 @@ select * from records where device_id = 'anbu-001' order by received_at desc lim
 
 ## 기기 추가
 
-토큰은 길고 무작위인 문자열로 만들고, 표에는 SHA-256 해시만 넣는다.
+[B9 기기 등록 운영 절차](../../software/backend/docs/B9_기기_등록_운영.md) 3절대로 SQL Editor에서 한다. 서버가 토큰과 QR 등록 코드를 함께 만들고 해시만 저장한다. 결과의 토큰·등록 코드·QR 문자열은 그때 한 번만 보인다.
 
 ```sql
-insert into devices (device_id, token_hash) values ('anbu-002', '<토큰의 sha256 16진수>');
+select * from private.add_device('anbu-003');
 ```
+
+- `devices`에 직접 `insert`하지 않는다. 등록 코드가 없어 QR 등록이 되지 않는다.
+- B9 전에 넣은 기기(`anbu-001` 등)는 `select * from private.reissue_claim_code('anbu-001');`로 등록 코드를 만들어 라벨을 붙인다.
+- 토큰 바꾸기와 기기 막기는 [04_등록_보안_시험.md](../../docs/기기_통신/04_등록_보안_시험.md) 1절이다.
 
 ## Mac 수신기로 되돌리기
 
