@@ -8,6 +8,8 @@ import type {
   DeviceStatusRow,
   Guardian,
   HourlyActivityRow,
+  HouseholdSettingsInput,
+  HouseholdSettingsRow,
   HouseholdStatusRow,
   MemberRow,
   VisitResultInput,
@@ -17,6 +19,17 @@ import { createMockAuth, createMockData } from './mock/api.ts'
 import { createSupabaseAuth, createSupabaseData } from './supabase-api.ts'
 import { supabase } from './supabase.ts'
 import type { CloseReason } from './types.ts'
+
+/** 가구의 생활 시간. 서버에 아직 생활 시간 표가 없으면 ready가 false다 (B14 전의 서버). */
+export type HouseholdSettingsResult =
+  | { ready: false }
+  | {
+      ready: true
+      /** 행이 없는 가구는 기본값으로 채워 준다. */
+      settings: HouseholdSettingsRow
+      /** 바꾼 사람의 구성원 행. 아무도 바꾸지 않았거나 지금 같은 가구에 없으면 null. */
+      editor: MemberRow | null
+    }
 
 /** 읽기는 표·뷰 조회, 쓰기는 서버 함수(RPC)만 쓴다 (I3 1절 3번). 시각은 ISO 8601 문자열. */
 export type DataApi = {
@@ -36,6 +49,8 @@ export type DataApi = {
   offlineSpans(from: string): Promise<DeviceOfflineSpanRow[]>
   /** 방문 결과. */
   visitResults(): Promise<VisitResultRow[]>
+  /** 가구의 생활 시간 (주무시는 시간, 확인 시작, 외출·부재). */
+  householdSettings(householdId: string): Promise<HouseholdSettingsResult>
 
   /** 확인했다고 남긴다. */
   ackAlert(alertId: string): Promise<void>
@@ -45,6 +60,8 @@ export type DataApi = {
   closeAlert(alertId: string, reason: CloseReason): Promise<void>
   /** 방문 결과를 넣는다. 알림이 열려 있으면 그 사유로 닫힌다. */
   submitVisitResult(input: VisitResultInput): Promise<void>
+  /** 생활 시간을 바꾼다. 보호자 앱과 같은 서버 함수이고, 기기는 다음 전송 응답에서 받는다. */
+  updateHouseholdSettings(input: HouseholdSettingsInput): Promise<void>
 }
 
 export type AuthApi = {

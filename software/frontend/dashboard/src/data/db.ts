@@ -197,6 +197,37 @@ export type Guardian = {
   phone: string | null
 }
 
+/**
+ * 가구의 생활 시간 설정 (생활 시간 약속 B14). 기본값까지 채운 뷰 `household_settings_effective`,
+ * 없으면 표 `household_settings`에서 읽는다. 행이 없는 가구는 기본값이다 (`life-settings.ts`).
+ */
+export type HouseholdSettingsRow = {
+  household_id: string
+  /** 주무시기 시작 "22:00:00" (한국 시간, 10분 단위). */
+  night_from: string
+  /** 주무시기 끝 "07:00:00". 시작보다 이르면 자정을 넘긴다. */
+  night_to: string
+  /** 낮에 움직임이 없으면 몇 분 뒤 여쭤볼지 (240·360·480·720). */
+  idle_limit_min: number
+  /** 외출·부재 끝 시각. null이면 부재 없음 (지난 시각이어도 부재 없음). */
+  away_until: string | null
+  /** 마지막으로 바꾼 시각. 아무도 바꾸지 않았으면(기본값) null. */
+  updated_at: string | null
+  /** 바꾼 구성원. 그 사용자가 지워졌으면 null. */
+  updated_by: string | null
+}
+
+/** 생활 시간 저장 (`update_household_settings`). */
+export type HouseholdSettingsInput = {
+  householdId: string
+  /** "23:00" (한국 시간, 10분 단위). */
+  nightFrom: string
+  nightTo: string
+  idleLimitMin: number
+  /** 오프셋을 붙인 ISO 8601 문자열. null이면 부재 없음. */
+  awayUntil: string | null
+}
+
 /** 방문 결과 입력 (`submit_visit_result`, I3 6절). */
 export type VisitResultInput = {
   alertId: string

@@ -13,6 +13,8 @@ import { AlertKindBadge, AlertStateBadge } from '../components/AlertBadges.tsx'
 import { Card, CardHeader, LegendItem } from '../components/Card.tsx'
 import EmergencyNotice from '../components/EmergencyNotice.tsx'
 import Icon from '../components/Icon.tsx'
+import LifeSettingsCard, { type LifeSettingsState } from '../components/LifeSettingsCard.tsx'
+import LifeSettingsDialog from '../components/LifeSettingsDialog.tsx'
 import LoadGate from '../components/LoadGate.tsx'
 import NoteTags from '../components/NoteTags.tsx'
 import StatusBadge from '../components/StatusBadge.tsx'
@@ -67,6 +69,7 @@ import {
   isServerDelayed,
   type Note,
 } from '../data/household-view.ts'
+import { DEFAULT_IDLE_LIMIT_MIN } from '../data/life-settings.ts'
 import { useNow } from '../data/now.ts'
 import {
   useAlertMutations,
@@ -75,7 +78,9 @@ import {
   useDeviceStatuses,
   useGuardians,
   useHourlyActivity,
+  useHouseholdSettings,
   useHouseholdStatuses,
+  useUpdateHouseholdSettings,
   useVisitResults,
 } from '../data/queries.ts'
 import { TEMP_HIGH_C, TEMP_LOW_C, tempLevel } from '../data/thresholds.ts'
@@ -86,12 +91,6 @@ import './HouseholdDetailPage.css'
 
 /** 보호자 확인 기준 (PRD 5장 S2-1, 6장 B4: 30분 동안 확인이 없으면 기관 단계). */
 const GUARDIAN_ACK_LIMIT_MIN = 30
-
-/**
- * 움직임 없음 기준 (PRD 5장 S2: 낮에 8시간). 판정값은 서버가 주지 않아 화면 상수로 둔다
- * (I3 7절). 개인 기준값(A2)이 생기면 서버 값으로 바꾼다.
- */
-const NO_MOTION_LIMIT_HOURS = 8
 
 /** 이 화면이 보여 주는 시간 수 (지금 시간 포함). */
 const HOURS = 24
@@ -919,10 +918,14 @@ function HouseholdDetail({
   const visitResultsQuery = useVisitResults()
   const deviceStatuses = useDeviceStatuses().data ?? []
   const { ack, requestVisit, close, submitVisitResult } = useAlertMutations()
+  const settingsQuery = useHouseholdSettings(household.household_id)
+  const updateSettings = useUpdateHouseholdSettings()
 
   const [contactShown, setContactShown] = useState(false)
   const [dialogAlertId, setDialogAlertId] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsSaved, setSettingsSaved] = useState(false)
   const contactsId = useId()
 
   // ----- 알림 -----
@@ -982,12 +985,27 @@ function HouseholdDetail({
     setDialogAlertId(alertId)
   }
 
+  // ----- 생활 시간 (F15) -----
+  const settingsResult = settingsQuery.data
+  let lifeState: LifeSettingsState = { kind: 'loading' }
+  if (settingsResult === undefined) {
+    if (settingsQuery.isError) lifeState = { kind: 'error', message: describeError(settingsQuery.error) }
+  } else if (!settingsResult.ready) {
+    lifeState = { kind: 'not_ready' }
+  } else {
+    lifeState = { kind: 'ready', settings: settingsResult.settings, editor: settingsResult.editor }
+  }
+
   // ----- 기기 -----
   const offline = isDeviceOffline(household, now)
-  // 시험 모드 기기에는 실제 판정값(8시간) 글 대신 시험 모드임을 보인다 (I3 7절).
+  // 움직임 없음 기준은 가구의 확인 시작 값이다 (생활 시간, 기본 8시간).
+  const idleLimitMin = settingsResult?.ready
+    ? settingsResult.settings.idle_limit_min
+    : DEFAULT_IDLE_LIMIT_MIN
+  // 시험 모드 기기에는 실제 판정값 글 대신 시험 모드임을 보인다 (I3 7절).
   const testMode =
     deviceStatuses.find((device) => device.device_id === household.device_id)?.test_mode === true
-  const noMotionBasis = testMode ? '시험 모드 기준으로' : `${NO_MOTION_LIMIT_HOURS}시간 기준을 넘어`
+  const noMotionBasis = testMode ? '시험 모드 기준으로' : `${formatDuration(idleLimitMin)} 기준을 넘어`
 
   // ----- 온도·습도 -----
   const cells = hourCells(activity, assignments, HOURS, now)
@@ -1243,6 +1261,21 @@ function HouseholdDetail({
           </Card>
         </div>
 
+        <div className="detail-row">
+          <LifeSettingsCard
+            householdId={household.household_id}
+            state={lifeState}
+            now={now}
+            saved={settingsSaved}
+            onEdit={() => {
+              updateSettings.reset()
+              setSettingsSaved(false)
+              setSettingsOpen(true)
+            }}
+            onRetry={() => void settingsQuery.refetch()}
+          />
+        </div>
+
         {waitingClosed.length > 0 || recentVisits.length > 0 || visitResultsProblem ? (
           <div className="detail-row">
             <VisitSection
@@ -1270,6 +1303,26 @@ function HouseholdDetail({
               onSuccess: () => {
                 setDialogAlertId(null)
                 setSaved(true)
+              },
+            })
+          }}
+        />
+      ) : null}
+
+      {settingsOpen && settingsResult?.ready ? (
+        <LifeSettingsDialog
+          open
+          alias={household.alias}
+          settings={settingsResult.settings}
+          now={now}
+          saving={updateSettings.isPending}
+          error={updateSettings.isError ? describeError(updateSettings.error) : null}
+          onClose={() => setSettingsOpen(false)}
+          onSave={(input) => {
+            updateSettings.mutate(input, {
+              onSuccess: () => {
+                setSettingsOpen(false)
+                setSettingsSaved(true)
               },
             })
           }}
