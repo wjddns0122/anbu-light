@@ -41,6 +41,7 @@ static volatile bool familyReady = false;    // /voice.pcm을 재생할 수 있�
 static volatile bool familyInUse = false;    // 메인 루프가 재생 중이다
 static volatile uint16_t familyPeak = 0;     // 저장한 음성의 최대 크기 (재생할 때 크기를 맞춘다)
 static uint32_t familyBadVersion = 0;
+static volatile bool familyForgotten = false;  // 넘겨주기 초기화 중. 재시작할 때까지 새 음성을 저장하지 않는다
 static bool familyFsReady = false;
 static int familyLastHttp = 0;
 
@@ -163,6 +164,19 @@ static void familySave(uint32_t version, uint16_t peak) {
   p.end();
 }
 
+// 넘겨주기 초기화 (anbu_light.ino): 가족 음성 파일과 번호를 지운다. 재생 중이 아닐 때 부른다.
+void familyForget() {
+  familyForgotten = true;
+  familyReady = false;
+  Preferences p;
+  p.begin("voice", false);
+  p.clear();
+  p.end();
+  if (familyFsReady || LittleFS.begin(true)) LittleFS.remove(FAMILY_PATH);
+  familyVersion = 0;
+  familyPeak = 0;
+}
+
 // setup에서 부른다. 저장된 번호와 파일이 둘 다 있어야 가족 음성을 쓴다.
 void familyBegin() {
   familyFsReady = LittleFS.begin(true);  // 처음이면 포맷한다
@@ -215,6 +229,7 @@ static int familyDownload(const String &url, uint32_t checked, uint16_t &peak) {
 // 응답의 voice를 처리한다 (보내기 태스크에서). hasUrl=false면 url이 null이다.
 int familyApply(uint32_t version, bool hasUrl, const String &url) {
   if (!familyFsReady) return FAMILY_ERR_FS;
+  if (familyForgotten) return FAMILY_NONE;
   if (hasUrl && version == familyBadVersion) return FAMILY_NONE;
   // 먼저 저장하지 않고 한 번 받아 형식·길이·크기를 본다. 쓸 수 없는 음성(무음 녹음 등)이면 옛 음성을 그대로 둔다.
   // 옛 음성은 이 검사 동안에도 재생할 수 있다.
@@ -242,6 +257,10 @@ int familyApply(uint32_t version, bool hasUrl, const String &url) {
   if (r != FAMILY_UPDATED) {
     if (r == FAMILY_ERR_FORMAT || r == FAMILY_ERR_SHORT) familyBadVersion = version;
     return r;
+  }
+  if (familyForgotten) {  // 받는 사이 넘겨주기 초기화가 시작됐다
+    LittleFS.remove(FAMILY_PATH);
+    return FAMILY_NONE;
   }
   familySave(version, peak);
   familyPeak = peak;
