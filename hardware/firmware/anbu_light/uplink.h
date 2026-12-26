@@ -10,6 +10,7 @@
 #include <sys/time.h>
 #include "cloud.h"
 #include "family_voice.h"
+#include "life_settings.h"
 #include "secrets.h"
 #include "version.h"
 
@@ -189,6 +190,25 @@ static void readCommand(const String &o) {
   pushNote(NOTE_CLOSE, (uint32_t)seq, false);
 }
 
+// settings: 생활 시간 (H14, life_settings.h). 항목마다 범위를 보고, 틀린 항목은 지금 값을 둔다
+static void readLife(const String &body) {
+  int i = valueAt(body, "settings");
+  if (i < 0 || body[i] != '{') return;  // 없거나 null
+  int end = body.indexOf('}', i);
+  if (end < 0) return;
+  String o = body.substring(i, end + 1);
+  uint16_t from = lifeNightFrom, to = lifeNightTo, idle = lifeIdleMin;
+  uint32_t away = 0;  // null이면 집에 계심
+  int64_t a, b;
+  if (numberIn(o, "night_from_min", a) && numberIn(o, "night_to_min", b) && lifeValidNight(a, b)) {
+    from = (uint16_t)a;
+    to = (uint16_t)b;
+  }
+  if (numberIn(o, "idle_limit_min", a) && lifeValidIdle(a)) idle = (uint16_t)a;
+  if (numberIn(o, "away_until", a) && a > 1700000000LL && a < 4102444800LL) away = (uint32_t)a;
+  lifeApply(from, to, idle, away);
+}
+
 // voice: null이면 false. {version, url}이면 url이 null인지와 함께 돌려준다 (I2 5절)
 static bool readVoice(const String &body, uint32_t &version, bool &hasUrl, String &url) {
   int i = valueAt(body, "voice");
@@ -299,6 +319,7 @@ static int sendBatch() {
     readObjects(body, "alerts", readAlert);
     readObjects(body, "commands", readCommand);
     voiceGot = readVoice(body, voiceVersion, voiceHasUrl, voiceUrl);
+    readLife(body);
   }
 
   bool drop = code >= 400 && code < 500 && code != 401 && code != 403 && code != 404 && code != 408 && code != 429;

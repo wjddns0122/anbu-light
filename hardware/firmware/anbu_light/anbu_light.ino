@@ -1,6 +1,7 @@
 // 제로 조작 안부등 펌웨어. 배선은 hardware/배선.md를 따른다.
 //
 // 기본은 실제 모드(판정값 8시간·5분·30분, 시각으로 야간 22~07시). 시험할 때만 컴파일 옵션 -DANBU_TEST_MODE=1.
+// 생활 시간 (H14, life_settings.h): 주무시는 시간·확인 시작·외출·부재를 서버 응답으로 받아 위 8시간·야간 대신 쓴다.
 //
 // 알림 음성 (H3, 약속 I2 docs/기기_통신/02_응답.md 3절)
 //   비상·무응답 기록을 남기면 "보호자에게 알리는 중이에요. 잠시만 기다려 주세요" → 서버 응답의 notified가 true면 "알림을 보냈어요".
@@ -22,7 +23,7 @@
 //   하양(차오름)  넘겨주기 초기화 누르는 중 (4번째부터 센 만큼). 다 차면 하양 세 번 깜빡이고 다시 켜진다
 //   (연결 끊김 표시는 서버 연동 때 추가)
 //
-// 버튼: 짧게 = "괜찮아요", 3초 길게 = 비상. 비상은 기기에서 취소할 수 없다.
+// 버튼: 짧게 = "괜찮아요", 3초 길게 = 비상. 비상은 기기에서 취소할 수 없다. 외출·부재 중에도 비상은 그대로다.
 //   넘겨주기 초기화: 켠 뒤 1분 안에 짧게 10번 이어서 누르면 집 Wi-Fi·가족 음성을 지우고 다시 켠다 (아래 "넘겨주기 초기화").
 //
 // 시리얼 출력 (115200): event=<이름> ... uptime_s=..
@@ -34,6 +35,7 @@
 //   w Wi-Fi 설정 모드 열기 (저장된 값은 새 값이 연결될 때까지 그대로)
 //   v 가족 음성 재생 경로 시험: 내장 "확인됐어요" 음성을 가족 음성 파일로 써 둔다 (재부팅하면 안 씀). 그 뒤 i로 확인 질문
 //   f 넘겨주기 초기화 바로 실행 (저장한 집 Wi-Fi가 지워져 앱이나 설정 페이지로 다시 넣어야 한다)
+//   l 외출·부재 2분 흉내 (다시 누르면 끝냄. 다음 서버 응답이 오면 서버 값으로 돌아감)
 //   p <주소> 그 WAV(16 kHz 모노)를 음성 바로 보내기처럼 받으면서 튼다. 같은 Wi-Fi의 http 주소도 된다 (서버에 알리지 않음)
 #include <ESP_I2S.h>
 #include <Wire.h>
@@ -59,7 +61,7 @@ const int PIN_LRC = 25;
 const int PIN_DIN = 33;
 
 // 판정값은 설계 초안(software/설계.md)의 임시값이다. 인터뷰와 시범 운영으로 바꾼다.
-const uint32_t IDLE_LIMIT_MS = TEST_MODE ? 30000UL : 8UL * 3600 * 1000;
+const uint32_t IDLE_LIMIT_MS = 30000UL;  // 시험 모드. 실제 모드는 생활 시간의 확인 시작(life_settings.h, 기본 8시간)
 const uint32_t ASK_INTERVAL_MS = TEST_MODE ? 15000UL : 5UL * 60 * 1000;
 const int ASK_COUNT = 3;  // 마지막 질문 후 한 번 더 기다리고 무응답 처리
 const uint32_t TEMP_HOLD_MS = TEST_MODE ? 10000UL : 30UL * 60 * 1000;
@@ -421,6 +423,7 @@ void handoverReset() {
   if (audioOn) audioStop();
   familyForget();
   wifiForget();
+  lifeForget();
   for (int i = 0; i < 3; i++) {  // 하양 세 번 깜빡임
     ringFill(BRIGHT, BRIGHT, BRIGHT);
     delay(300);
@@ -492,9 +495,24 @@ void checkPir() {
   if (motionState == HIGH) lastActivityAt = millis();
 }
 
+uint32_t idleLimitMs() { return TEST_MODE ? IDLE_LIMIT_MS : (uint32_t)lifeIdleMin * 60000UL; }
+
 void checkIdle() {
+  static bool wasAway = false;
+  if (lifeAway()) {  // 외출·부재 중에는 확인하지 않는다 (생활 시간, H14)
+    if (!wasAway) {
+      wasAway = true;
+      logEvent("away", 1);
+    }
+    return;
+  }
+  if (wasAway) {  // 돌아오셨다. 비운 동안을 무동작으로 세지 않는다
+    wasAway = false;
+    lastActivityAt = millis();
+    logEvent("away", 0);
+  }
   if (!pirReady || night || state != NORMAL) return;
-  if (millis() - lastActivityAt >= IDLE_LIMIT_MS) startCheck();
+  if (millis() - lastActivityAt >= idleLimitMs()) startCheck();
 }
 
 // ---- 온습도 ----
@@ -595,7 +613,7 @@ void checkNight() {
   time_t now = time(nullptr);
   tm local;
   localtime_r(&now, &local);
-  bool isNight = local.tm_hour >= 22 || local.tm_hour < 7;
+  bool isNight = lifeIsNightAt(local.tm_hour * 60 + local.tm_min);  // 주무시는 시간 (생활 시간, 기본 22~7시)
   if (isNight != night) {
     night = isNight;
     lastActivityAt = millis();
@@ -678,10 +696,11 @@ void familyTestFill() {
 }
 
 void printStatus() {
-  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d voice=%lu/%d push=%d\n",
+  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d voice=%lu/%d push=%d life=%02u:%02u-%02u:%02u/%u away=%d\n",
                 state, tempState, night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000),
                 WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0, notifyState, TEST_MODE ? 1 : 0,
-                (unsigned long)familyVersion, familyReady ? 1 : 0, pushPlaying ? 2 : (pushAllowed ? 1 : 0));
+                (unsigned long)familyVersion, familyReady ? 1 : 0, pushPlaying ? 2 : (pushAllowed ? 1 : 0),
+                lifeNightFrom / 60, lifeNightFrom % 60, lifeNightTo / 60, lifeNightTo % 60, lifeIdleMin, lifeAway() ? 1 : 0);
 }
 
 void checkCommands() {
@@ -713,6 +732,13 @@ void checkCommands() {
     case 'w': wifiStartSetup(); break;
     case 'v': familyTestFill(); break;
     case 'f': handoverReset(); break;
+    case 'l':  // 외출·부재 2분 흉내 (생활 시간). 다시 누르면 끝낸다. 서버 응답이 오면 서버 값으로 돌아간다
+      if (clockReady()) {
+        uint32_t away = lifeAway() ? 0 : (uint32_t)time(nullptr) + 120;
+        lifeApply(lifeNightFrom, lifeNightTo, lifeIdleMin, away);
+        Serial.printf("cmd=away value=%d\n", away ? 1 : 0);
+      }
+      break;
     case 'p': {  // p <http 주소>: 그 WAV를 음성 바로 보내기처럼 받으면서 튼다 (서버에 알리지 않음)
       String u = Serial.readStringUntil('\n');
       u.trim();
@@ -739,6 +765,7 @@ void setup() {
   delay(200);
   wifiBegin();  // 저장된 집 Wi-Fi로 붙거나, 없으면 설정 모드 (wifi_setup.h)
   familyBegin();  // 저장된 가족 음성 (family_voice.h)
+  lifeBegin();  // 저장한 생활 시간 (life_settings.h)
   uplinkBegin(TEST_MODE);
   pushBegin();  // 음성 바로 보내기 롱 폴링 (voice_push.h)
   logEvent("boot", TEST_MODE ? 1 : 0);
