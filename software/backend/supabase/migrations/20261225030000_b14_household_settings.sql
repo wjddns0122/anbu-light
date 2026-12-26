@@ -207,7 +207,7 @@ begin
   from public.household_settings hs where hs.household_id = p_household_id;
   ended := case
     when old_away is null then old_ended
-    when old_away <= pg_catalog.now() then pg_catalog.greatest(old_ended, old_away)
+    when old_away <= pg_catalog.now() then greatest(old_ended, old_away)
     when away is null then pg_catalog.now()
     else old_ended
   end;
