@@ -261,7 +261,7 @@ static int sendBatch() {
   json.reserve(count * 150 + 200);
   char head[200];
   snprintf(head, sizeof(head),
-           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.7.0\",\"test_mode\":%s,\"dropped\":%lu,"
+           "{\"device_id\":\"%s\",\"boot_id\":%lu,\"fw\":\"0.7.1\",\"test_mode\":%s,\"dropped\":%lu,"
            "\"voice_version\":%lu,\"records\":[",
            DEVICE_ID, (unsigned long)bootId, uplinkTestMode ? "true" : "false", (unsigned long)dropped,
            (unsigned long)familyVersion);

@@ -6,7 +6,7 @@
 |---|---|
 | [배선.md](배선.md) | 연결표, 점검 결과, **11.29 발화 사고 기록과 재발 방지**, 남은 일 |
 | [test/README.md](test/README.md) | 부품 하나씩 점검하는 순서와 업로드 방법 |
-| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.7.0`). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h). 올리는 방법은 아래 "펌웨어 올리기" |
+| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.7.1`). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h). 올리는 방법은 아래 "펌웨어 올리기" |
 | [데이터_약속.md](데이터_약속.md) | 기기 → 서버 원본 기록 형식, Mac 수집 방법 |
 | [share_ai/](share_ai/README.md) | AI·백엔드 담당에게 넘긴 API 명세·샘플·시험 스크립트 |
 | [cloud/](cloud/README.md) | Supabase 시험 수신 (함수, 표) |
@@ -25,7 +25,7 @@
 | H4 | 서버의 알림 종료 명령으로 기기 상태 해제 | 12.17 | `fw 0.5.0` (12.24). 실기 확인은 가구 등록(F10) 뒤 |
 | H7 | 케이스 3D 출력 | 12.14 | 아래 요구사항 |
 | H8 | Wi-Fi 설정 페이지 (기기 임시 Wi-Fi) | 12.23 | 1·2호기 실기 통과 (12.24, 배선.md). 남은 시험 4·6·7·8 |
-| H9 | 가족 음성 내려받기·재생 | 12.29 | `fw 0.6.0` (12.24). 재생 경로·`voice_version` 전송 실기 통과. 실제 내려받기는 가구 등록(F10)·녹음(F9) 뒤 확인 |
+| H9 | 가족 음성 내려받기·재생 | 12.29 | `fw 0.6.0` (12.24). 재생 경로·`voice_version` 전송 실기 통과. `fw 0.7.1`: 저장하기 전에 한 번 받아 검사해, 쓸 수 없는 음성(무음 녹음 등)이면 옛 음성을 그대로 둔다. 실제 내려받기는 가구 등록(F10)·녹음(F9) 뒤 확인 |
 
 12.24~29에 통합 테스트 2(설치 → 음성 → 알림 전체)와 케이스에 넣은 상태의 안전 점검을 마치고 12.30에 2대로 시범 운영을 시작한다 (PRD 10장).
 
