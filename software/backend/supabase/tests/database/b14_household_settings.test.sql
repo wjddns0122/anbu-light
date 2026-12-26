@@ -7,7 +7,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다. 개수는 이 시험의 가구·기기(b14-)로 좁혀 센다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(67);
+select plan(84);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 SA / 가구 B: 보호자 B, 담당자 SB / 가구 없음: 사용자 N
@@ -484,11 +484,51 @@ select is(
   '부재 중에도 끊긴 구간(device_offline_spans)은 기록한다'
 );
 
--- 부재가 끝났다 (저장은 3시간 전, 끝은 1분 전). 다음 계산부터 다시 알린다.
+-- 부재가 끝난 지 1분 (저장은 3시간 전). 끊긴 시간은 부재가 끝난 때부터 센다 (2026-12-27 팀장 결정).
 update public.household_settings
 set updated_at = now() - interval '3 hours', away_until = now() - interval '1 minute'
 where household_id in ('10000000-0000-0000-0000-0000000014dd', '10000000-0000-0000-0000-0000000014ff');
-select lives_ok($$ select private.refresh_device_status() $$, '부재가 끝난 뒤 기기 상태 계산');
+select lives_ok($$ select private.refresh_device_status() $$, '부재가 끝난 지 1분: 기기 상태 계산');
+select results_eq(
+  $$
+    select a.device_id, a.stage
+    from public.alerts a
+    where a.kind = 'offline' and a.device_id like 'b14-off-%'
+    order by a.device_id
+  $$,
+  $$ values ('b14-off-e'::text, 'guardian'::text), ('b14-off-f', 'guardian') $$,
+  '부재가 끝난 지 1분: 2시간 끊긴 D에도 아직 알리지 않고, 7시간 끊긴 F도 기관 단계로 올리지 않는다'
+);
+select is_empty(
+  $$
+    select x.id from public.alert_actions x
+    join public.alerts a on a.id = x.alert_id
+    where a.device_id = 'b14-off-f' and x.type = 'notified_agency'
+  $$,
+  '부재가 끝난 지 1분: F에 notified_agency가 없다'
+);
+
+-- 부재가 끝난 지 61분: D에 보호자 단계 알림. F는 부재 끝부터 6시간이 안 됐다.
+update public.household_settings
+set away_until = now() - interval '61 minutes'
+where household_id in ('10000000-0000-0000-0000-0000000014dd', '10000000-0000-0000-0000-0000000014ff');
+select lives_ok($$ select private.refresh_device_status() $$, '부재가 끝난 지 61분: 기기 상태 계산');
+select results_eq(
+  $$
+    select a.device_id, a.stage
+    from public.alerts a
+    where a.kind = 'offline' and a.device_id like 'b14-off-%'
+    order by a.device_id
+  $$,
+  $$ values ('b14-off-d'::text, 'guardian'::text), ('b14-off-e', 'guardian'), ('b14-off-f', 'guardian') $$,
+  '부재가 끝난 지 1시간이 넘으면 아직 끊겨 있는 D에 보호자 단계 알림을 만든다. F는 아직 보호자 단계다'
+);
+
+-- F: 부재가 끝난 지 6시간 1분. 기관 단계로 올린다.
+update public.household_settings
+set updated_at = now() - interval '8 hours', away_until = now() - interval '6 hours 1 minute'
+where household_id = '10000000-0000-0000-0000-0000000014ff';
+select lives_ok($$ select private.refresh_device_status() $$, '부재가 끝난 지 6시간 1분: 기기 상태 계산');
 select results_eq(
   $$
     select a.device_id, a.stage
@@ -497,7 +537,7 @@ select results_eq(
     order by a.device_id
   $$,
   $$ values ('b14-off-d'::text, 'guardian'::text), ('b14-off-e', 'guardian'), ('b14-off-f', 'agency') $$,
-  '부재가 끝나면 아직 끊겨 있는 가구 D에 보호자 단계 알림을 만들고, F의 알림(7시간)은 기관 단계로 올린다'
+  '부재가 끝나고 6시간이 지나면 F의 알림을 기관 단계로 올린다'
 );
 select is(
   (select count(*)::int from public.alert_actions x
@@ -505,6 +545,73 @@ select is(
    where a.device_id = 'b14-off-f' and x.type = 'notified_agency' and x.actor = 'system'),
   1,
   '부재가 끝난 가구 F: 기관 단계로 올리며 시스템 notified_agency를 남긴다'
+);
+
+-- 가구 G: 2시간 끊김, 부재 중. 보호자 A가 앱에서 부재를 일찍 끝낸다.
+insert into public.households (id, alias) values ('10000000-0000-0000-0000-0000000014ab', '시험 가구 G');
+insert into public.household_members (member_id, household_id) values
+  ('00000000-0000-0000-0000-0000000014a1', '10000000-0000-0000-0000-0000000014ab');
+insert into public.devices (device_id, token_hash, household_id) values
+  ('b14-off-g', 'test-hash', '10000000-0000-0000-0000-0000000014ab');
+update public.device_assignments set valid_from = now() - interval '30 days' where device_id = 'b14-off-g';
+insert into public.records (device_id, boot_id, seq, type, name, value, test_mode, fw, received_at, data) values
+  ('b14-off-g', 1, 1, 'motion', null, 0, false, '0.7.0', now() - interval '2 hours', '{"seq": 1, "type": "motion"}');
+insert into public.household_settings (household_id, away_until) values
+  ('10000000-0000-0000-0000-0000000014ab', now() + interval '1 day');
+select lives_ok($$ select private.refresh_device_status() $$, '가구 G 부재 중: 기기 상태 계산');
+select is_empty(
+  $$ select a.id from public.alerts a where a.device_id = 'b14-off-g' $$,
+  '가구 G 부재 중: 알림이 없다'
+);
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000014a1", "role": "authenticated"}';
+select lives_ok(
+  $$ select public.update_household_settings('10000000-0000-0000-0000-0000000014ab', '22:00', '07:00', 480, null) $$,
+  '보호자가 부재를 일찍 끝낸다 ("집에 오셨어요")'
+);
+reset role;
+select results_eq(
+  $$ select hs.away_until, hs.away_ended_at from public.household_settings hs
+     where hs.household_id = '10000000-0000-0000-0000-0000000014ab' $$,
+  $$ values (null::timestamptz, now()) $$,
+  '일찍 끝내면 away_until을 비우고 끝낸 때를 away_ended_at에 남긴다'
+);
+select lives_ok($$ select private.refresh_device_status() $$, '부재를 일찍 끝낸 직후: 기기 상태 계산');
+select is_empty(
+  $$ select a.id from public.alerts a where a.device_id = 'b14-off-g' $$,
+  '부재를 일찍 끝낸 직후에는 2시간 끊겨 있어도 알리지 않는다 (끝낸 때부터 센다)'
+);
+
+-- 끝 시각이 지나 저절로 끝난 부재(30분 전) 뒤에 다른 값을 바꿔도 끝난 시각을 잃지 않는다.
+update public.household_settings
+set updated_at = now() - interval '3 hours', away_until = now() - interval '30 minutes', away_ended_at = null
+where household_id = '10000000-0000-0000-0000-0000000014ab';
+set local role authenticated;
+set local request.jwt.claims to '{"sub": "00000000-0000-0000-0000-0000000014a1", "role": "authenticated"}';
+select lives_ok(
+  $$ select public.update_household_settings('10000000-0000-0000-0000-0000000014ab', '23:00', '07:00', 480, null) $$,
+  '부재가 저절로 끝난 뒤 주무시는 시간을 바꾼다'
+);
+reset role;
+select is(
+  (select hs.away_ended_at from public.household_settings hs where hs.household_id = '10000000-0000-0000-0000-0000000014ab'),
+  now() - interval '30 minutes',
+  '저절로 끝난 부재의 끝 시각을 away_ended_at에 옮겨 둔다'
+);
+select lives_ok($$ select private.refresh_device_status() $$, '부재가 끝난 지 30분: 기기 상태 계산');
+select is_empty(
+  $$ select a.id from public.alerts a where a.device_id = 'b14-off-g' $$,
+  '부재가 끝난 지 30분: 아직 알리지 않는다'
+);
+update public.household_settings
+set away_ended_at = now() - interval '61 minutes'
+where household_id = '10000000-0000-0000-0000-0000000014ab';
+select lives_ok($$ select private.refresh_device_status() $$, '부재가 끝난 지 61분 (G): 기기 상태 계산');
+select results_eq(
+  $$ select a.stage from public.alerts a where a.device_id = 'b14-off-g' and a.kind = 'offline' $$,
+  $$ values ('guardian'::text) $$,
+  '부재가 끝난 지 1시간이 넘으면 G에 보호자 단계 알림을 만든다'
 );
 
 select * from finish();

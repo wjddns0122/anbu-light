@@ -7,7 +7,7 @@
 -- 2. 기본값을 채운 실제 값: private.household_settings_of, 뷰 household_settings_effective
 -- 3. update_household_settings: 그 가구의 보호자·담당자가 바꾼다 (앱 RPC)
 -- 4. ingest_response: I2 응답에 settings를 늘 넣는다 (기기 응답 약속 변경, 팀장 승인)
--- 5. refresh_device_status: 부재 중에는 연결 끊김(B5) 알림을 만들지도 올리지도 않는다
+-- 5. refresh_device_status: 부재 중에는 연결 끊김(B5) 알림을 만들지도 올리지도 않고, 부재가 끝나면 끝난 시각부터 다시 센다
 
 
 -- 1. 표
@@ -22,6 +22,9 @@ create table public.household_settings (
   night_to time not null default '07:00',
   idle_limit_min smallint not null default 480 check (idle_limit_min in (240, 360, 480, 720)),
   away_until timestamptz,
+  -- 마지막 부재가 실제로 끝난 시각 (끝 시각이 지남 또는 앱에서 일찍 끝냄). 연결 끊김은 이때부터 다시 센다 (5절, 2026-12-27 팀장 결정).
+  -- update_household_settings만 쓴다. 앱·기기에는 주지 않는다.
+  away_ended_at timestamptz,
   updated_at timestamptz not null default now(),
   updated_by uuid references public.members (id) on delete set null,
   -- 10분 단위 (초·마이크로초 없음). time은 24:00도 받으므로 막는다.
@@ -151,6 +154,9 @@ as $$
 declare
   caller uuid := (select auth.uid());
   away timestamptz := pg_catalog.date_trunc('second', p_away_until);
+  old_away timestamptz;
+  old_ended timestamptz;
+  ended timestamptz;
   before_values jsonb;
   after_values jsonb;
   result jsonb;
@@ -193,16 +199,30 @@ begin
     'night_from', p_night_from, 'night_to', p_night_to, 'idle_limit_min', p_idle_limit_min, 'away_until', away
   );
 
+  -- 부재가 끝난 시각을 남긴다. 저장하면 away_until을 덮으므로 그 전에 정한다.
+  --   이미 끝난 부재(끝 시각이 지남): 그 끝 시각
+  --   진행 중인 부재를 없앰(null 또는 지난 시각): 지금 (앱의 "집에 오셨어요")
+  --   진행 중인 부재의 끝만 바꿈: 아직 부재 중이므로 그대로
+  select hs.away_until, hs.away_ended_at into old_away, old_ended
+  from public.household_settings hs where hs.household_id = p_household_id;
+  ended := case
+    when old_away is null then old_ended
+    when old_away <= pg_catalog.now() then pg_catalog.greatest(old_ended, old_away)
+    when away is null then pg_catalog.now()
+    else old_ended
+  end;
+
   if before_values is distinct from after_values then
     insert into public.household_settings (
-      household_id, night_from, night_to, idle_limit_min, away_until, updated_at, updated_by
+      household_id, night_from, night_to, idle_limit_min, away_until, away_ended_at, updated_at, updated_by
     )
-    values (p_household_id, p_night_from, p_night_to, p_idle_limit_min, away, pg_catalog.now(), caller)
+    values (p_household_id, p_night_from, p_night_to, p_idle_limit_min, away, ended, pg_catalog.now(), caller)
     on conflict (household_id) do update set
       night_from = excluded.night_from,
       night_to = excluded.night_to,
       idle_limit_min = excluded.idle_limit_min,
       away_until = excluded.away_until,
+      away_ended_at = excluded.away_ended_at,
       updated_at = excluded.updated_at,
       updated_by = excluded.updated_by;
 
@@ -404,10 +424,11 @@ as $$
 $$;
 
 
--- 5. refresh_device_status. 20261217050100_b5_device_status.sql의 정의에서 5·6번(offline 알림 만들기와 기관 단계 올리기)에
---    "가구가 외출·부재 중이 아니다"만 더했다. 나머지(기기 상태, 끊긴 구간, 다시 연결)는 그대로다.
+-- 5. refresh_device_status. 20261217050100_b5_device_status.sql의 정의에서 5·6번(offline 알림 만들기와 기관 단계 올리기)의
+--    끊긴 시간을 "마지막 수신·배정 시작·부재 끝 중 가장 늦은 때"부터 센다. 나머지(기기 상태, 끊긴 구간, 다시 연결)는 그대로다.
+--    부재 중이면 away_until이 지금보다 뒤라 1시간·6시간이 차지 않으므로 알림을 만들지도 올리지도 않는다.
+--    부재가 끝나면(away_until이 지남, 또는 일찍 끝내 away_ended_at이 남음) 끝난 시각부터 1시간·6시간을 센다 (2026-12-27 팀장 결정).
 --    부재 중에도 device_status와 device_offline_spans는 그대로 계산하므로 가구 상태(household_status)는 offline으로 보인다.
---    부재 판단은 이 함수가 도는 때(1분마다)의 away_until > now()다.
 create or replace function private.refresh_device_status()
 returns void
 language plpgsql
@@ -616,39 +637,34 @@ begin
   select c.id, 'system', 'closed', pg_catalog.clock_timestamp()
   from closed c;
 
-  -- 5. 끊긴 지 1시간: 보호자 단계 offline 알림. 가구가 외출·부재 중(away_until이 지금보다 뒤)이면 만들지 않는다 (B14).
-  --    알림을 만들지 않으므로 보호자 푸시(B6 트리거)도 가지 않는다. 부재가 끝난 뒤에도 끊겨 있으면 그때 만든다.
+  -- 5. 끊긴 지 1시간: 보호자 단계 offline 알림. 가구가 외출·부재 중이면 만들지 않는다 (B14).
+  --    greatest는 null을 건너뛴다. 설정 행이 없거나 부재를 쓴 적이 없으면 지금까지와 같다.
+  --    알림을 만들지 않으므로 보호자 푸시(B6 트리거)도 가지 않는다. 부재가 끝나고 1시간 뒤에도 끊겨 있으면 그때 만든다.
   insert into public.alerts (household_id, kind, stage, test_mode, device_id, occurred_at, last_motion_at, check_started_at)
   select s.household_id, 'offline', 'guardian', s.test_mode, s.device_id, s.last_seen_at, s.last_motion_at, s.check_started_at
   from public.device_status s
   join public.device_assignments a on a.device_id = s.device_id and a.valid_to is null
+  left join public.household_settings hs on hs.household_id = s.household_id
   where s.household_id is not null
     and s.last_seen_at is not null
-    and greatest(s.last_seen_at, a.valid_from) < pg_catalog.now() - interval '1 hour'
-    and not exists (
-      select 1 from public.household_settings hs
-      where hs.household_id = s.household_id and hs.away_until > pg_catalog.now()
-    )
+    and greatest(s.last_seen_at, a.valid_from, hs.away_until, hs.away_ended_at) < pg_catalog.now() - interval '1 hour'
   on conflict (device_id, household_id, occurred_at) where kind = 'offline' do nothing;
 
   -- 6. 끊긴 지 6시간: 기관 단계로 올린다. 30분 올림(B4)은 offline 알림에 쓰지 않는다.
-  --    외출·부재 중인 가구는 올리지 않는다 (B14). 부재 전에 만든 보호자 단계 알림도 부재가 끝날 때까지 그대로 둔다.
+  --    외출·부재 중인 가구는 올리지 않는다 (B14). 부재 전에 만든 보호자 단계 알림도 부재가 끝나고 6시간이 될 때까지 그대로 둔다.
   with escalated as (
     update public.alerts al
     set stage = 'agency'
     from public.device_status s
     join public.device_assignments a on a.device_id = s.device_id and a.valid_to is null
+    left join public.household_settings hs on hs.household_id = s.household_id
     where al.kind = 'offline'
       and al.stage = 'guardian'
       and al.state <> 'closed'
       and al.device_id = s.device_id
       and al.household_id = s.household_id
       and al.occurred_at = s.last_seen_at
-      and greatest(s.last_seen_at, a.valid_from) < pg_catalog.now() - interval '6 hours'
-      and not exists (
-        select 1 from public.household_settings hs
-        where hs.household_id = s.household_id and hs.away_until > pg_catalog.now()
-      )
+      and greatest(s.last_seen_at, a.valid_from, hs.away_until, hs.away_ended_at) < pg_catalog.now() - interval '6 hours'
     returning al.id
   )
   insert into public.alert_actions (alert_id, actor, type, created_at)
