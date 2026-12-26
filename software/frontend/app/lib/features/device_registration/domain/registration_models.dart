@@ -8,22 +8,21 @@ class DeviceClaim {
   final String code;
 
   static final _id = RegExp(r'^[A-Za-z0-9_-]{1,32}$');
-  static final _code = RegExp(r'^[A-Z0-9]{16}$');
+
+  /// 등록 코드 16자. 라벨 프로그램과 같은 글자만 받는다 (0·1은 코드에 없다,
+  /// B9 `new_claim_code`).
+  static final _code = RegExp(r'^[A-Z2-9]{16}$');
+
+  /// 라벨 프로그램(`hardware/tools/qr_label.py`)이 받는 모양 그대로다.
+  /// 그 밖의 모양(소문자 코드, % 표기, 다른 값이 붙은 주소)은 우리 라벨이 아니다.
+  static final _qr = RegExp(
+    r'^anbu-light://device/([A-Za-z0-9_-]{1,32})\?c=([A-Z2-9]{16})$',
+  );
 
   /// `anbu-light://device/<기기 ID>?c=<등록 코드>`. 다른 QR이면 null.
   static DeviceClaim? fromQr(String raw) {
-    final uri = Uri.tryParse(raw.trim());
-    if (uri == null || uri.scheme != 'anbu-light' || uri.host != 'device') {
-      return null;
-    }
-    try {
-      if (uri.pathSegments.length != 1) return null;
-      return fromInput(uri.pathSegments.single, uri.queryParameters['c'] ?? '');
-    } on FormatException {
-      return null; // 깨진 % 표기
-    } on ArgumentError {
-      return null;
-    }
+    final m = _qr.firstMatch(raw);
+    return m == null ? null : DeviceClaim(deviceId: m[1]!, code: m[2]!);
   }
 
   /// 한 번에 여러 QR이 보이면 안부등 것을, 없으면 첫 번째 것을 고른다.

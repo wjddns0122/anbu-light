@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/supabase_config.dart';
+import 'features/activity/data/supabase_activity_repository.dart';
+import 'features/activity/presentation/activity_providers.dart';
 import 'features/alerts/data/supabase_alert_repository.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
@@ -56,10 +58,14 @@ Future<void> main() async {
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),
           ),
-        // 홈(F3)·알림(F4)·기기 등록(F10)·음성(F9)·설정은 서버와 연결했다. 활동(F8)은 아직 가짜 데이터다.
+        // 홈(F3)·알림(F4)·활동(F8)·기기 등록(F10)·음성(F9)·설정은 서버와 연결했다.
         if (SupabaseConfig.isSet)
           homeRepositoryProvider.overrideWithValue(
             SupabaseHomeRepository(Supabase.instance.client),
+          ),
+        if (SupabaseConfig.isSet)
+          activityRepositoryProvider.overrideWithValue(
+            SupabaseActivityRepository(Supabase.instance.client),
           ),
         if (SupabaseConfig.isSet)
           alertRepositoryProvider.overrideWithValue(

@@ -181,6 +181,23 @@ void main() {
       expect(wavLevels(r.toWav(), 4), everyElement(greaterThan(0.4)));
       expect(wavLevels(Uint8List(10), 3), [0, 0, 0]);
     });
+
+    test('기기가 재는 것처럼 저장할 WAV에서 가장 큰 소리를 잰다', () {
+      expect(wavPeak((VoiceRecording(16000)..add(_pcm(2))).toWav()), 8000);
+      expect(
+        wavPeak((VoiceRecording(16000)..add(_pcm(2, level: -99))).toWav()),
+        99,
+      );
+      expect(
+        wavPeak((VoiceRecording(16000)..add(_pcm(2, level: -32768))).toWav()),
+        32768,
+      );
+      // 44.1 kHz는 줄이면서 평균하므로 저장한 WAV로 잰다
+      final resampled = VoiceRecording(44100)
+        ..add(_pcm(2, rate: 44100, level: 300));
+      expect(wavPeak(resampled.toWav()), 300);
+      expect(wavPeak(Uint8List(10)), 0);
+    });
   });
 
   test('기기가 받지 않을 만큼 작은 소리를 가르고, 파일 길이를 안다', () {
@@ -426,27 +443,63 @@ void main() {
       expect(find.text('녹음 중'), findsOneWidget);
     });
 
-    testWidgets('너무 짧으면 버리고, 너무 조용하면 알린다', (tester) async {
-      await open(tester);
-      await record(tester, 0.5);
-      await press(tester, '녹음 멈추기');
-      expect(find.textContaining('너무 짧아요'), findsOneWidget);
-      expect(find.text('이 목소리로 저장'), findsNothing);
-
+    Future<void> recordStop(
+      WidgetTester tester,
+      double seconds, {
+      int level = 8000,
+    }) async {
       await press(tester, '녹음 시작하기');
-      mic.input.add(_pcm(2, level: 300));
+      mic.input.add(_pcm(seconds, level: level));
       await tester.pumpAndSettle();
       await press(tester, '녹음 멈추기');
-      expect(find.textContaining('거의 들리지 않아요'), findsOneWidget);
+    }
 
-      // 기기가 받지 않을 소리는 저장하지 않는다
+    testWidgets('너무 짧거나 기기가 받지 않을 만큼 작으면 버리고, 조금 작으면 알린다', (tester) async {
+      await open(tester);
+      await recordStop(tester, 0.5);
+      expect(find.text('너무 짧아요. 조금 더 길게 녹음해 주세요.'), findsOneWidget);
+      expect(find.text('이 목소리로 저장'), findsNothing);
+
+      // 펌웨어는 가장 큰 소리가 100보다 작으면 받지 않는다
+      await recordStop(tester, 2, level: voiceMinPeak - 1);
+      expect(find.textContaining('소리가 너무 작아요'), findsOneWidget);
+      expect(find.text('이 목소리로 저장'), findsNothing);
+      expect(find.bySemanticsLabel('녹음 시작하기'), findsOneWidget);
+
+      await recordStop(tester, 2, level: voiceMinPeak);
+      expect(find.textContaining('거의 들리지 않아요'), findsOneWidget);
+      await tap(tester, find.text('이 목소리로 저장'));
+      expect(repo.saved, hasLength(1));
+    });
+
+    testWidgets('다시 녹음한 것이 짧거나 작으면 앞서 녹음한 목소리를 그대로 둔다', (tester) async {
+      await open(tester);
+      await recordStop(tester, 3);
+      expect(find.text('0:03'), findsOneWidget);
+
+      await tap(tester, find.text('다시 녹음하기'));
+      mic.input.add(_pcm(0.5));
+      await tester.pumpAndSettle();
+      await press(tester, '녹음 멈추기');
+      expect(
+        find.text('너무 짧아요. 조금 더 길게 녹음해 주세요. 앞서 녹음한 목소리는 그대로 있어요.'),
+        findsOneWidget,
+      );
+      expect(find.text('0:03'), findsOneWidget);
+
       await tap(tester, find.text('다시 녹음하기'));
       mic.input.add(_pcm(2, level: 10));
       await tester.pumpAndSettle();
       await press(tester, '녹음 멈추기');
-      expect(find.textContaining('소리가 녹음되지 않았어요'), findsOneWidget);
+      expect(find.textContaining('앞서 녹음한 목소리는 그대로 있어요'), findsOneWidget);
+      expect(find.text('0:03'), findsOneWidget);
+
+      await tap(tester, find.text('들어 보기'));
+      expect(wavPeak(speaker.played.single), 8000);
+      await tap(tester, find.text('그만 듣기'));
       await tap(tester, find.text('이 목소리로 저장'));
-      expect(repo.saved, isEmpty);
+      final (_, _, size, duration) = repo.saved.single;
+      expect((size, duration), (44 + 96000, const Duration(seconds: 3)));
     });
 
     testWidgets('녹음 중에 다른 앱으로 가면 거기까지 녹음한다', (tester) async {
@@ -708,7 +761,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           await press(tester, '녹음 시작하기');
-          mic.input.add(_pcm(2, level: 10));
+          // 저장은 되지만 "거의 들리지 않아요" 안내가 나오는 크기
+          mic.input.add(_pcm(2, level: voiceMinPeak));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           await press(tester, '녹음 멈추기');

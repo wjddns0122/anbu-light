@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/app_router.dart';
 import 'core/router/routes.dart';
 import 'core/theme/app_theme.dart';
+import 'features/activity/presentation/activity_providers.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/home/presentation/home_providers.dart';
@@ -14,7 +15,7 @@ import 'features/push/presentation/push_providers.dart';
 import 'features/settings/presentation/settings_providers.dart';
 import 'features/voice/presentation/voice_providers.dart';
 
-/// 홈·알림을 서버에서 다시 읽는 간격 (I3 1절 5번)
+/// 홈·알림·활동을 서버에서 다시 읽는 간격 (I3 1절 5번)
 const refreshEvery = Duration(minutes: 1);
 
 class AnbuGuardianApp extends ConsumerStatefulWidget {
@@ -62,6 +63,8 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     ref.invalidate(alertListProvider);
     ref.invalidate(alertDetailProvider);
     ref.invalidate(closedAlertProvider);
+    ref.invalidate(todayActivityProvider);
+    ref.invalidate(weekActivityProvider);
     // 탭에 남아 있는 화면이 한 번 읽지 못한 채로 멈추지 않게 한다
     ref.invalidate(registeredHouseholdProvider);
     ref.invalidate(familyVoiceProvider);

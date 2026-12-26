@@ -140,9 +140,28 @@ void main() {
         'anbu-light://device/%E0%A4%A?c=ABCDEFGHJKLMNPQR',
         'anbu-light://device/%FF?c=ABCDEFGHJKLMNPQR',
         'anbu-light://other/anbu-009?c=ABCDEFGHJKLMNPQR',
+        // 라벨 프로그램(qr_label.py)이 만들지 않는 모양
+        'anbu-light://device/anbu-009?c=abcdefghjklmnpqr',
+        'anbu-light://device/anbu-009?c=ABCD-EFGH-JKLM-NPQR',
+        'anbu-light://device/anbu-009?c=ABCDEFGHJKLMNP01',
+        'anbu-light://device/anbu-009?c=ABCDEFGHJKLMNPQRS',
+        'anbu-light://device/anbu-009?c=ABCDEFGHJKLMNPQR&x=1',
+        'anbu-light://device/anbu-009?x=1&c=ABCDEFGHJKLMNPQR',
+        'anbu-light://device/anbu%2D009?c=ABCDEFGHJKLMNPQR',
+        'ANBU-LIGHT://device/anbu-009?c=ABCDEFGHJKLMNPQR',
+        ' $_qr',
+        '$_qr\n',
+        'anbu-light://device/${'a' * 33}?c=ABCDEFGHJKLMNPQR',
       ]) {
         expect(DeviceClaim.fromQr(raw), isNull, reason: raw);
       }
+      // 기기 ID는 32자까지
+      expect(
+        DeviceClaim.fromQr(
+          'anbu-light://device/${'a' * 32}?c=ABCDEFGHJKLMNPQR',
+        )?.deviceId,
+        'a' * 32,
+      );
     });
 
     test('여러 QR이 함께 보이면 안부등 것을 고른다', () {
@@ -155,6 +174,8 @@ void main() {
       final c = DeviceClaim.fromInput(' anbu-009 ', 'abcd-efgh jklm-npqr')!;
       expect((c.deviceId, c.code), ('anbu-009', 'ABCDEFGHJKLMNPQR'));
       expect(DeviceClaim.fromInput('기기', 'ABCDEFGHJKLMNPQR'), isNull);
+      // 0·1은 등록 코드에 없다
+      expect(DeviceClaim.fromInput('anbu-009', 'ABCDEFGHJKLMNP01'), isNull);
     });
   });
 
@@ -325,6 +346,9 @@ void main() {
         true,
         true,
       ]);
+      // 등록 코드는 글자 키보드로 받고 가리지 않는다
+      expect(fields.elementAt(1).keyboardType, TextInputType.visiblePassword);
+      expect(fields.elementAt(1).obscureText, isFalse);
     });
 
     for (final scale in [1.0, 2.0]) {

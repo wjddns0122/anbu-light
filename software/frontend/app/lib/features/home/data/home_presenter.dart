@@ -12,10 +12,13 @@ const quietThreshold = Duration(hours: 8);
 
 /// 기기의 밤 시간 (KST 22~7시). 이때는 움직임이 없어도 본인 확인을 시작하지 않는다
 /// (펌웨어 `night`, I3 7절). 아침 7시가 되면 기기는 시간을 처음부터 다시 센다.
-bool isNight(DateTime now) {
-  final hour = kst(now).hour;
-  return hour >= 22 || hour < 7;
-}
+const nightFrom = 22;
+const nightTo = 7;
+
+bool isNight(DateTime now) => isNightHour(kst(now).hour);
+
+/// KST [hour]시가 밤 시간인지
+bool isNightHour(int hour) => hour >= nightFrom || hour < nightTo;
 
 /// 본인 확인에서 여쭤보는 횟수 (5분 간격 3번)
 const askLimit = 3;
@@ -102,7 +105,7 @@ DateTime kstDayStart(DateTime now) {
 }
 
 /// [start]부터 [n]시간의 시간별 감지 횟수. 기록이 없는 시간은 null (I3 7절).
-List<double?> _bars(List<HourRow> hours, DateTime start, int n) {
+List<double?> hourlyBars(List<HourRow> hours, DateTime start, int n) {
   final byHour = {
     for (final h in hours.where((h) => h.covered))
       h.hour.toUtc(): h.motion.toDouble(),
@@ -111,7 +114,7 @@ List<double?> _bars(List<HourRow> hours, DateTime start, int n) {
 }
 
 /// 그래프 설명. 비어 보이는 까닭(시험 모드·기록 없음)을 알린다 (A1 설계 5.3절).
-String _barsNote(
+String barsNote(
   List<HourRow> hours,
   DateTime start,
   List<double?> bars, {
@@ -146,7 +149,8 @@ List<String> _axis(DateTime start, int n) {
   ];
 }
 
-DateTime _hourOf(DateTime now) {
+/// [now]가 든 시간의 정시. 한국은 UTC와 정시가 같다.
+DateTime hourOf(DateTime now) {
   final u = now.toUtc();
   return DateTime.utc(u.year, u.month, u.day, u.hour);
 }
@@ -179,12 +183,12 @@ NormalHome _normal(
   final tooLate =
       from != null &&
       !from.add(quietThreshold).isBefore(start.add(const Duration(hours: 22)));
-  final n = _hourOf(now).difference(start).inHours + 1;
+  final n = hourOf(now).difference(start).inHours + 1;
   final today = [
     for (final x in hours)
       if (!x.hour.isBefore(start)) x,
   ]..sort((a, b) => a.hour.compareTo(b.hour));
-  final motion = _bars(today, start, n);
+  final motion = hourlyBars(today, start, n);
   final byHour = {for (final x in today) x.hour.toUtc(): x};
 
   HourRow? peak;
@@ -241,7 +245,7 @@ NormalHome _normal(
     ),
     todayMotion: motion,
     todayAxis: _axis(start, n),
-    motionNote: _barsNote(
+    motionNote: barsNote(
       today,
       start,
       motion,
@@ -300,9 +304,9 @@ CheckingHome _checking(
         AskAttempt(title: '${i + 1}번째', result: '기다리는 중'),
   ];
 
-  final end = _hourOf(now);
+  final end = hourOf(now);
   final start = end.subtract(const Duration(hours: checkingHours - 1));
-  final motion = _bars(hours, start, checkingHours);
+  final motion = hourlyBars(hours, start, checkingHours);
   var quietFrom = checkingHours;
   if (lastMotion != null) {
     final i = lastMotion.toUtc().difference(start).inHours + 1;
@@ -328,7 +332,7 @@ CheckingHome _checking(
     motion: motion,
     quietFrom: quietFrom,
     axis: _axis(start, checkingHours),
-    motionNote: _barsNote(
+    motionNote: barsNote(
       hours,
       start,
       motion,

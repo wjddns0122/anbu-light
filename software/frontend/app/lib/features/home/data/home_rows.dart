@@ -99,6 +99,10 @@ class HourRow {
     this.testN = 0,
     this.tempAvg,
     this.humAvg,
+    this.tempMin,
+    this.tempMax,
+    this.humMin,
+    this.humMax,
   });
 
   factory HourRow.fromJson(Map<String, dynamic> j) => HourRow(
@@ -106,8 +110,12 @@ class HourRow {
     motion: (j['motion'] as num?)?.toInt() ?? 0,
     coveredMin: (j['covered_min'] as num?)?.toInt() ?? 0,
     testN: (j['test_n'] as num?)?.toInt() ?? 0,
-    tempAvg: _avg(j['temp']),
-    humAvg: _avg(j['hum']),
+    tempAvg: _at(j['temp'], 1),
+    humAvg: _at(j['hum'], 1),
+    tempMin: _at(j['temp'], 0),
+    tempMax: _at(j['temp'], 2),
+    humMin: _at(j['hum'], 0),
+    humMax: _at(j['hum'], 2),
   );
 
   static const columns = 'hour, motion, covered_min, test_n, temp, hum';
@@ -124,13 +132,20 @@ class HourRow {
   final double? tempAvg;
   final double? humAvg;
 
+  /// 그 시간의 최저·최고. 기준(15℃ 등)과 견주는 글은 평균이 아니라 이것으로 만든다
+  /// (A1 설계 5.3절 "온습도 그래프").
+  final double? tempMin;
+  final double? tempMax;
+  final double? humMin;
+  final double? humMax;
+
   bool get covered => coveredMin > 0;
 }
 
-/// [최소, 평균, 최대]의 평균
-double? _avg(Object? v) {
-  if (v is! List || v.length < 2) return null;
-  return (v[1] as num?)?.toDouble();
+/// [최소, 평균, 최대]의 [i]번째 값
+double? _at(Object? v, int i) {
+  if (v is! List || v.length <= i) return null;
+  return (v[i] as num?)?.toDouble();
 }
 
 DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String);
