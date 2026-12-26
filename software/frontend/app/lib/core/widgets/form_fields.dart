@@ -18,6 +18,7 @@ class AppTextField extends StatelessWidget {
     this.maxLength,
     this.exact = false,
     this.onChanged,
+    this.obscureText = false,
   });
 
   final TextEditingController? controller;
@@ -29,10 +30,13 @@ class AppTextField extends StatelessWidget {
   /// 이보다 길게 쓰지 못한다
   final int? maxLength;
 
-  /// 라벨을 보고 그대로 넣는 값(기기 번호, 등록 코드). 키보드가 고치거나 추천 단어로
+  /// 라벨을 보고 그대로 넣는 값(기기 번호, 등록 코드, 와이파이 비밀번호). 키보드가 고치거나 추천 단어로
   /// 기억하지 않게 한다.
   final bool exact;
   final ValueChanged<String>? onChanged;
+
+  /// 글자를 가린다 (비밀번호)
+  final bool obscureText;
 
   OutlineInputBorder _border(Color color, double width) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -48,6 +52,7 @@ class AppTextField extends StatelessWidget {
         autofocus: autofocus,
         keyboardType: keyboardType,
         onChanged: onChanged,
+        obscureText: obscureText,
         autocorrect: !exact,
         enableSuggestions: !exact,
         enableIMEPersonalizedLearning: !exact,

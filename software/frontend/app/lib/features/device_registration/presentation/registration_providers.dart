@@ -5,7 +5,9 @@ import '../../../core/server_read.dart';
 import '../../alerts/presentation/alert_providers.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../home/presentation/home_providers.dart';
+import '../data/mock_device_wifi_client.dart';
 import '../data/mock_registration_repository.dart';
+import '../domain/device_wifi_client.dart';
 import '../domain/registration_models.dart';
 import '../domain/registration_repository.dart';
 import 'widgets/qr_viewfinder.dart';
@@ -25,6 +27,11 @@ final qrScannerProvider = Provider<QrScannerBuilder>(
         onTap: () => onCode(MockRegistrationRepository.qr),
         child: const QrViewfinder(),
       ),
+);
+
+/// 폰에서는 `main.dart`가 `MainActivity.kt`로 바꾼다. 시험과 Chrome은 가짜 기기를 쓴다.
+final deviceWifiClientProvider = Provider<DeviceWifiClient>(
+  (ref) => MockDeviceWifiClient(),
 );
 
 /// QR에서 읽은 기기. 직접 입력이면 null이다.
