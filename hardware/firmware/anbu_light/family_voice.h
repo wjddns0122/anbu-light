@@ -7,7 +7,8 @@
 //   url이 null이면 내려받은 음성을 지우고 내장 음성으로 돌아간다.
 // - 저장 공간(huge_app의 spiffs 896 KB)에 두 개를 둘 수 없다. 그래서 두 번 받는다.
 //   1) 저장하지 않고 받아 형식·길이·크기만 본다. 쓸 수 없으면(형식 틀림, 0.5초 미만, 무음) 옛 음성을 그대로 두고
-//      그 번호는 재부팅 전까지 다시 받지 않는다. 받다가 실패하면 옛 음성을 두고 다음 응답에서 다시 받는다.
+//      그 번호는 재부팅 전까지 다시 받지 않는다. 받다가 실패하면 옛 음성을 두고 기다렸다가 다시 받는다
+//      (1분, 2분, 4분 … 30분까지 늘림. 실패 기록 voice_error가 바로 다음 묶음을 불러 몇 초마다 다시 받던 것을 막는다).
 //   2) 통과하면 옛 음성을 지우고 다시 받아 저장한다. 그 사이에는 내장 음성을 쓴다.
 //      이때 실패하면(1보다 샘플이 적으면 끊긴 것으로 본다) 번호를 0으로 두어 다음 응답에서 다시 받는다.
 // 내려받기는 보내기 태스크(코어 0)에서 하고, 재생은 메인 루프가 한다. familyInUse로 재생 중인 파일을 지우지 않게 한다.
@@ -44,6 +45,17 @@ static uint32_t familyBadVersion = 0;
 static volatile bool familyForgotten = false;  // 넘겨주기 초기화 중. 재시작할 때까지 새 음성을 저장하지 않는다
 static bool familyFsReady = false;
 static int familyLastHttp = 0;
+// 실패 진단 (시리얼). 주소는 찍지 않고, 서버와 같은 호스트인지·TLS 오류·받기 전 가장 큰 빈 메모리만 남긴다.
+static int familyLastTls = 0;
+static bool familyLastSameHost = false;
+static uint32_t familyLastMaxAlloc = 0;
+static uint32_t familyLastHeap = 0;
+// 실패한 뒤 다시 받기까지 기다림 (기기 쪽에서만 씀)
+static const uint32_t FAMILY_RETRY_MIN_MS = 60UL * 1000;
+static const uint32_t FAMILY_RETRY_MAX_MS = 30UL * 60 * 1000;
+static uint32_t familyRetryGap = 0;  // 0이면 기다리지 않는다
+static uint32_t familyRetryFrom = 0;
+static uint32_t familyRetryVersion = 0;
 
 // ---- WAV 해석 (기기와 Mac 시험이 같이 쓴다) ----
 typedef size_t (*WavRead)(void *ctx, uint8_t *buf, size_t n);  // 최대 n바이트를 읽는다. 끝이면 0
@@ -197,12 +209,27 @@ void familyBegin() {
 static bool familyDiscard(void *, const int16_t *, size_t) { return true; }
 
 // url의 WAV를 받아 샘플을 wr에 넘긴다.
+// 주소의 "https://호스트/"가 CLOUD_URL과 같은지 (진단용)
+static bool familySameHost(const String &url) {
+  const char *c = CLOUD_URL;
+  const char *s = strstr(c, "://");
+  if (!s) return false;
+  const char *e = strchr(s + 3, '/');
+  size_t n = e ? (size_t)(e - c + 1) : strlen(c);
+  return url.length() >= n && strncmp(url.c_str(), c, n) == 0;
+}
+
 static int familyFetch(const String &url, WavWrite wr, void *wctx, uint32_t &samples, uint16_t &peak) {
   int result = FAMILY_ERR_HTTP;
   samples = 0;
   peak = 0;
+  familyLastSameHost = familySameHost(url);
+  familyLastMaxAlloc = ESP.getMaxAllocHeap();
+  familyLastHeap = ESP.getFreeHeap();
+  familyLastTls = 0;
   NetworkClientSecure secure;  // http보다 오래 살아야 하므로 먼저 만든다
   HTTPClient http;
+  http.setReuse(false);  // end()에서 TLS를 바로 닫는다. 기본값(재사용)이면 연결이 남아 다음 TLS를 열 메모리가 모자란다
   secure.setCACert(CLOUD_CA);
   secure.setHandshakeTimeout(10);
   http.setConnectTimeout(8000);
@@ -211,9 +238,30 @@ static int familyFetch(const String &url, WavWrite wr, void *wctx, uint32_t &sam
   if (http.begin(secure, url)) {
     familyLastHttp = http.GET();
     if (familyLastHttp == 200) result = wavCopy(familyStreamRead, http.getStreamPtr(), wr, wctx, samples, peak);
+    if (familyLastHttp < 0) {
+      char why[2];
+      familyLastTls = secure.lastError(why, sizeof why);
+    }
     http.end();
+  } else {
+    familyLastHttp = -100;  // 주소를 읽지 못함
   }
   return result;
+}
+
+// 받기에 실패했다. 다음 시도까지 기다림을 늘린다 (형식이 틀린 음성은 familyBadVersion이 따로 막는다).
+static int familyFailed(int r) {
+  familyRetryGap = familyRetryGap == 0 ? FAMILY_RETRY_MIN_MS
+                   : (familyRetryGap >= FAMILY_RETRY_MAX_MS / 2 ? FAMILY_RETRY_MAX_MS : familyRetryGap * 2);
+  familyRetryFrom = millis();
+  return r;
+}
+
+// 다음 시도까지 몇 초 남았는지 (진단용, 0이면 바로)
+static uint32_t familyRetryInS() {
+  if (familyRetryGap == 0) return 0;
+  uint32_t gone = millis() - familyRetryFrom;
+  return gone >= familyRetryGap ? 0 : (familyRetryGap - gone) / 1000;
 }
 
 // 받아서 /voice.pcm에 쓴다. 검사 때보다 샘플이 적으면 받다가 끊긴 것으로 본다.
@@ -230,9 +278,14 @@ static int familyDownload(const String &url, uint32_t checked, uint16_t &peak) {
 
 // 응답의 voice를 처리한다 (보내기 태스크에서). hasUrl=false면 url이 null이다.
 int familyApply(uint32_t version, bool hasUrl, const String &url) {
-  if (!familyFsReady) return FAMILY_ERR_FS;
   if (familyForgotten) return FAMILY_NONE;
   if (hasUrl && version == familyBadVersion) return FAMILY_NONE;
+  if (version != familyRetryVersion) {  // 새 번호는 바로 받는다
+    familyRetryVersion = version;
+    familyRetryGap = 0;
+  }
+  if (familyRetryGap != 0 && millis() - familyRetryFrom < familyRetryGap) return FAMILY_NONE;
+  if (!familyFsReady) return familyFailed(FAMILY_ERR_FS);
   // 먼저 저장하지 않고 한 번 받아 형식·길이·크기를 본다. 쓸 수 없는 음성(무음 녹음 등)이면 옛 음성을 그대로 둔다.
   // 옛 음성은 이 검사 동안에도 재생할 수 있다.
   uint32_t checked = 0;
@@ -240,15 +293,18 @@ int familyApply(uint32_t version, bool hasUrl, const String &url) {
     uint16_t checkPeak;
     int c = familyFetch(url, familyDiscard, nullptr, checked, checkPeak);
     if (c != FAMILY_UPDATED) {
-      if (c == FAMILY_ERR_FORMAT || c == FAMILY_ERR_SHORT) familyBadVersion = version;
-      return c;  // 내려받기 실패면 옛 음성과 번호를 두고 다음 응답에서 다시 받는다
+      if (c == FAMILY_ERR_FORMAT || c == FAMILY_ERR_SHORT) {
+        familyBadVersion = version;
+        return c;
+      }
+      return familyFailed(c);  // 내려받기 실패면 옛 음성과 번호를 두고 기다렸다가 다시 받는다
     }
   }
   familyReady = false;  // 새로 재생을 시작하지 않게 막고, 재생 중이면 끝날 때까지 기다린다
   for (int i = 0; i < 300 && familyInUse; i++) vTaskDelay(pdMS_TO_TICKS(100));
   if (familyInUse) {
     familyReady = familyVersion != 0;
-    return FAMILY_ERR_BUSY;  // 다음 응답에서 다시
+    return familyFailed(FAMILY_ERR_BUSY);  // 기다렸다가 다시
   }
   LittleFS.remove(FAMILY_PATH);
   familyVersion = 0;
@@ -257,8 +313,11 @@ int familyApply(uint32_t version, bool hasUrl, const String &url) {
   uint16_t peak = 0;
   int r = familyDownload(url, checked, peak);
   if (r != FAMILY_UPDATED) {
-    if (r == FAMILY_ERR_FORMAT || r == FAMILY_ERR_SHORT) familyBadVersion = version;
-    return r;
+    if (r == FAMILY_ERR_FORMAT || r == FAMILY_ERR_SHORT) {
+      familyBadVersion = version;
+      return r;
+    }
+    return familyFailed(r);
   }
   if (familyForgotten) {  // 받는 사이 넘겨주기 초기화가 시작됐다
     LittleFS.remove(FAMILY_PATH);
@@ -268,6 +327,7 @@ int familyApply(uint32_t version, bool hasUrl, const String &url) {
   familyPeak = peak;
   familyVersion = version;
   familyReady = true;
+  familyRetryGap = 0;
   return FAMILY_UPDATED;
 }
 #endif
