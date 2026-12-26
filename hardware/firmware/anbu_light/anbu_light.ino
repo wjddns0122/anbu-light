@@ -37,6 +37,7 @@
 //   f 넘겨주기 초기화 바로 실행 (저장한 집 Wi-Fi가 지워져 앱이나 설정 페이지로 다시 넣어야 한다)
 //   l 외출·부재 2분 흉내 (다시 누르면 끝냄. 다음 서버 응답이 오면 서버 값으로 돌아감)
 //   p <주소> 그 WAV(16 kHz 모노)를 음성 바로 보내기처럼 받으면서 튼다. 같은 Wi-Fi의 http 주소도 된다 (서버에 알리지 않음)
+//   q <주소> 음성 바로 보내기 롱 폴링 주소를 바꾼다 (같은 Wi-Fi의 http 주소로 롱 폴링·물러나기 시험. 재부팅하면 원래대로)
 #include <ESP_I2S.h>
 #include <Wire.h>
 #include "uplink.h"
@@ -342,7 +343,9 @@ void checkServer() {
       }
     } else if (n.kind == NOTE_VOICE) {
       // 1 새 음성, 2 내장 음성으로 돌아감, 음수는 실패 (family_voice.h FamilyResult). 주소는 찍지 않는다
-      Serial.printf("voice result=%d version=%lu http=%d\n", n.code, (unsigned long)n.seq, familyLastHttp);
+      Serial.printf("voice result=%d version=%lu http=%d tls=%d same_host=%d heap=%lu max_alloc=%lu retry_in_s=%lu\n", n.code,
+                    (unsigned long)n.seq, familyLastHttp, familyLastTls, familyLastSameHost ? 1 : 0,
+                    (unsigned long)familyLastHeap, (unsigned long)familyLastMaxAlloc, (unsigned long)familyRetryInS());
       if (n.code == FAMILY_UPDATED) logEvent("voice_updated", 1);
       else if (n.code == FAMILY_CLEARED) logEvent("voice_updated", 0);
       else logEvent("voice_error", -n.code);
@@ -696,11 +699,12 @@ void familyTestFill() {
 }
 
 void printStatus() {
-  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d voice=%lu/%d push=%d life=%02u:%02u-%02u:%02u/%u away=%d\n",
+  Serial.printf("status state=%d temp_state=%d night=%d pir_ready=%d idle_s=%lu wifi=%d setup=%d notify=%d test=%d voice=%lu/%d push=%d life=%02u:%02u-%02u:%02u/%u away=%d heap=%lu max_alloc=%lu\n",
                 state, tempState, night ? 1 : 0, pirReady ? 1 : 0, (unsigned long)((millis() - lastActivityAt) / 1000),
                 WiFi.status() == WL_CONNECTED ? 1 : 0, wifiSetupActive() ? 1 : 0, notifyState, TEST_MODE ? 1 : 0,
                 (unsigned long)familyVersion, familyReady ? 1 : 0, pushPlaying ? 2 : (pushAllowed ? 1 : 0),
-                lifeNightFrom / 60, lifeNightFrom % 60, lifeNightTo / 60, lifeNightTo % 60, lifeIdleMin, lifeAway() ? 1 : 0);
+                lifeNightFrom / 60, lifeNightFrom % 60, lifeNightTo / 60, lifeNightTo % 60, lifeIdleMin, lifeAway() ? 1 : 0,
+                (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMaxAllocHeap());
 }
 
 void checkCommands() {
@@ -746,6 +750,15 @@ void checkCommands() {
         u.toCharArray(pushTestBuf, sizeof(pushTestBuf));
         pushTestReq = true;
         Serial.println("cmd=push_test");
+      }
+      break;
+    }
+    case 'q': {  // q <http 주소>: 음성 바로 보내기 폴링 주소를 바꾼다 (Mac에서 롱 폴링·물러나기 시험)
+      String u = Serial.readStringUntil('\n');
+      u.trim();
+      if (u.length() > 0) {
+        pushUrl = u;
+        Serial.println("cmd=push_url");
       }
       break;
     }

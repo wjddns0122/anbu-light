@@ -6,7 +6,7 @@
 |---|---|
 | [배선.md](배선.md) | 연결표, 점검 결과, **11.29 발화 사고 기록과 재발 방지**, 남은 일 |
 | [test/README.md](test/README.md) | 부품 하나씩 점검하는 순서와 업로드 방법 |
-| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.11.0`, 버전은 [version.h](firmware/anbu_light/version.h)). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h), 음성 바로 보내기는 [voice_push.h](firmware/anbu_light/voice_push.h), 생활 시간은 [life_settings.h](firmware/anbu_light/life_settings.h). 올리는 방법은 아래 "펌웨어 올리기" |
+| [firmware/anbu_light/](firmware/anbu_light/anbu_light.ino) | 합친 펌웨어 (`fw 0.11.1`, 버전은 [version.h](firmware/anbu_light/version.h)). 맨 위 주석에 LED·버튼·시리얼 명령·알림 음성 규칙. Wi-Fi 설정은 [wifi_setup.h](firmware/anbu_light/wifi_setup.h), 가족 음성은 [family_voice.h](firmware/anbu_light/family_voice.h), 음성 바로 보내기는 [voice_push.h](firmware/anbu_light/voice_push.h), 생활 시간은 [life_settings.h](firmware/anbu_light/life_settings.h). 올리는 방법은 아래 "펌웨어 올리기" |
 | [데이터_약속.md](데이터_약속.md) | 기기 → 서버 원본 기록 형식, Mac 수집 방법 |
 | [share_ai/](share_ai/README.md) | AI·백엔드 담당에게 넘긴 API 명세·샘플·시험 스크립트 |
 | [cloud/](cloud/README.md) | Supabase 시험 수신 (함수, 표) |
@@ -25,12 +25,14 @@
 | H4 | 서버의 알림 종료 명령으로 기기 상태 해제 | 12.17 | `fw 0.5.0` (12.24). 실기 확인은 가구 등록(F10) 뒤 |
 | H7 | 케이스 3D 출력 | 12.14 | 아래 요구사항 |
 | H8 | Wi-Fi 설정 페이지 (기기 임시 Wi-Fi) | 12.23 | 1·2호기 실기 통과 (12.24, 배선.md). 남은 시험 4·6·7·8. `fw 0.8.0`: 보호자 앱이 직접 설정하는 API (아래) |
-| H9 | 가족 음성 내려받기·재생 | 12.29 | `fw 0.6.0` (12.24). 재생 경로·`voice_version` 전송 실기 통과. `fw 0.7.1`: 저장하기 전에 한 번 받아 검사해, 쓸 수 없는 음성(무음 녹음 등)이면 옛 음성을 그대로 둔다. 실제 내려받기는 가구 등록(F10)·녹음(F9) 뒤 확인 |
+| H9 | 가족 음성 내려받기·재생 | 12.29 | `fw 0.6.0` (12.24). 재생 경로·`voice_version` 전송 실기 통과. `fw 0.7.1`: 저장하기 전에 한 번 받아 검사해, 쓸 수 없는 음성(무음 녹음 등)이면 옛 음성을 그대로 둔다. `fw 0.11.1` (12.27): 1호기에서 실제 서버의 가족 음성 내려받기 통과. 그 전에는 보내기의 TLS가 열린 채로 둘째 TLS를 열다 메모리 부족(-141)으로 실패했고, 실패 기록이 다음 묶음을 불러 3~4초마다 다시 받았다 → TLS를 바로 닫고, 실패하면 1·2·4…30분 기다린다 |
 | H12 | 기기 넘겨주기 초기화 (다른 집에 줄 때) | 12.29 | `fw 0.9.0` (12.24). 켠 뒤 1분 안에 버튼을 짧게 10번. 아래 "기기 넘겨주기" |
-| H13 | 음성 바로 받기·재생 (PRD D19, 앱 F12·서버 B13): 보호자가 보낸 음성을 받자마자 재생 | 12.29 | `fw 0.10.0` (12.24). 롱 폴링 + 받으면서 재생(0.3초 모이면 시작). 1호기에서 Mac http 음성으로 재생 경로 통과(시험 명령 `p`). 서버(be/voice-push) 배포 뒤 앱→기기 실기 확인 |
+| H13 | 음성 바로 받기·재생 (PRD D19, 앱 F12·서버 B13): 보호자가 보낸 음성을 받자마자 재생 | 12.29 | `fw 0.10.0` (12.24). 롱 폴링 + 받으면서 재생(0.3초 모이면 시작). 1호기에서 Mac http 음성으로 재생 경로 통과(시험 명령 `p`). `fw 0.11.1` (12.27): TLS는 하나에 약 58 KB라 둘을 동시에 못 연다 → 보내기와 망 잠금을 나눠 쓰고, 롱 폴링은 보내기가 원하면 바로 끊는다(1호기에서 Mac 롱 폴링으로 물러나기 50~150 ms 확인, 시험 명령 `q`). 서버(be/voice-push) 배포 뒤 앱→기기 실기 확인 |
 | H14 | 생활 시간 (PRD D23, 앱 F14·대시보드 F15·서버 B14): 주무시는 시간·확인 시작·외출·부재를 서버 응답으로 받아 적용 | 12.29 | `fw 0.11.0` (12.25). NVS에 저장, 실제 모드만 적용 (시험 모드는 30초·명령 n). 1호기에서 외출 흉내(`l`) 동안 확인 안 함, 끝나면 무동작 시간 0부터 확인. 서버(be/life-settings) 배포 뒤 앱→기기 확인 |
 
 12.24~29에 통합 테스트 2(설치 → 음성 → 알림 전체)와 케이스에 넣은 상태의 안전 점검을 마치고 12.30에 2대로 시범 운영을 시작한다 (PRD 10장).
+
+알려진 문제 (12.27): 서버로 보낼 때 가끔(시험 모드 3분에 1~3번) TLS 인증서 검증이 실패한다 (`uplink fail tls=-9984`). 그때 메모리(가장 큰 빈 덩어리 59~61 KB)와 신호(-40~-51 dBm)는 충분했고, Mac에서 본 서버 인증서 체인(GTS WE6 → GTS Root R4)은 늘 같았다. 10초 뒤 다시 보내 성공하므로 기록은 잃지 않는다 (알림 기록은 그만큼 늦어질 수 있음). 원인은 아직 모른다.
 
 ## 펌웨어 올리기
 
