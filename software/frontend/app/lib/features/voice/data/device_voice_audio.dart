@@ -88,7 +88,11 @@ class DeviceVoicePlayer implements VoicePlayer {
             .play(BytesSource(wav, mimeType: 'audio/wav'))
             .then((_) => playing.future),
         playing.future,
-      ]);
+        // 통화 중이거나 다른 앱에 소리를 빼앗기면 끝났다는 신호가 오지 않는다
+      ]).timeout(
+        wavDuration(wav) + const Duration(seconds: 5),
+        onTimeout: () => _player.stop(),
+      );
     } finally {
       await sub.cancel();
     }
