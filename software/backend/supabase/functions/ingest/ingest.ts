@@ -34,7 +34,20 @@ export type Command = { type: "alert_closed"; boot_id: number; seq: number };
 // voice: 기기가 보낸 voice_version이 가구의 지금 음성 번호와 다를 때의 지금 음성 번호와 voice 버킷 안 경로 (I2 5절).
 // 가구에 음성이 없으면 { version: 0, path: null }이다 (내장 음성으로 돌아가라는 뜻). 같으면 null
 export type VoiceRef = { version: number; path: string | null };
-export type DeviceResponse = { alerts: AlertItem[]; commands: Command[]; voice: VoiceRef | null };
+// settings: 기기의 지금 가구의 생활 시간 설정 (B14, I2 9절). 늘 온다. 가구나 설정이 없으면 DB가 기본값을 채운다.
+// night_*_min은 한국 시간 0시부터의 분, away_until은 부재 끝의 유닉스 초(정수)이고 부재가 아니면 null이다.
+export type DeviceSettings = {
+  night_from_min: number;
+  night_to_min: number;
+  idle_limit_min: number;
+  away_until: number | null;
+};
+export type DeviceResponse = {
+  alerts: AlertItem[];
+  commands: Command[];
+  voice: VoiceRef | null;
+  settings: DeviceSettings;
+};
 
 export type IngestDeps = {
   // 기기의 토큰 해시. 없는 기기면 null
@@ -85,6 +98,18 @@ async function voiceLink(voice: VoiceRef, deps: IngestDeps) {
     return null;
   }
 }
+
+// 기기에 주는 settings. DB가 준 값을 약속(I2 9절)의 순서로 다시 담는다. 값은 바꾸지 않는다.
+// DB 함수가 settings를 주지 않으면(마이그레이션 전의 DB) null로 준다. 500을 주면 기기가 같은 묶음을 계속 다시 보내기 때문이다.
+const settingsBody = (s: DeviceSettings | null | undefined) =>
+  s
+    ? {
+      night_from_min: s.night_from_min,
+      night_to_min: s.night_to_min,
+      idle_limit_min: s.idle_limit_min,
+      away_until: s.away_until,
+    }
+    : null;
 
 export async function handle(req: Request, deps: IngestDeps): Promise<Response> {
   if (req.method !== "POST") return reply(404, { error: "not found" });
@@ -153,6 +178,7 @@ export async function handle(req: Request, deps: IngestDeps): Promise<Response> 
       alerts: res.alerts,
       commands: res.commands,
       voice: res.voice ? await voiceLink(res.voice, deps) : null,
+      settings: settingsBody(res.settings),
     });
   } catch (e) {
     console.error("ingest failed", (e as Error).message);

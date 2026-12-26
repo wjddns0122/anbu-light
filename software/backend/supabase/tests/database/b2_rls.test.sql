@@ -80,7 +80,8 @@ insert into b2_tables values
   ('public.member_phones'), ('public.device_status'), ('public.device_offline_spans'),
   ('public.household_status'), ('public.visit_results'), ('public.visit_result_pushes'),
   ('public.weather_warnings'), ('public.weather_fetch_status'), ('public.household_warning_regions'),
-  ('public.voice_pushes');
+  ('public.voice_pushes'), ('public.household_settings'), ('public.household_settings_changes'),
+  ('public.household_settings_effective');
 
 -- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
 create temp table b2_rpc (fn regprocedure primary key);
@@ -92,7 +93,8 @@ insert into b2_rpc values
   ('public.submit_visit_result(uuid, text, timestamptz, text, text, boolean)'),
   ('public.add_voice_message(uuid, text, integer)'),
   ('public.register_device(text, text, text)'),
-  ('public.send_voice_push(uuid, text, integer, timestamptz)');
+  ('public.send_voice_push(uuid, text, integer, timestamptz)'),
+  ('public.update_household_settings(uuid, time, time, integer, timestamptz)');
 
 -- 서버(service_role)만 부르는 public 함수(I2 응답 등). anon·authenticated에는 열지 않는다.
 create temp table b2_service_rpc (fn regprocedure primary key);
