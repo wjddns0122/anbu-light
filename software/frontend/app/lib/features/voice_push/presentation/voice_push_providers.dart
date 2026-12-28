@@ -6,8 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/server_read.dart';
 import '../../device_registration/presentation/registration_providers.dart';
 import '../../home/presentation/home_providers.dart';
-import '../../voice/presentation/voice_providers.dart'
-    show voiceTransferTimeout;
+import '../../voice/domain/voice_repository.dart' show voiceTransferTimeout;
 import '../data/mock_voice_push_repository.dart';
 import '../domain/voice_push_models.dart';
 import '../domain/voice_push_repository.dart';

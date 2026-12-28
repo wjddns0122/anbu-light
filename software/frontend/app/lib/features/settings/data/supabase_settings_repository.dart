@@ -32,6 +32,17 @@ class SupabaseSettingsRepository implements SettingsRepository {
   }
 
   @override
+  Future<Map<String, String>> fetchHouseholdAliases() async {
+    final rows = await _client
+        .from('household_status')
+        .select('household_id, alias')
+        .order('alias', ascending: true);
+    return {
+      for (final r in rows) r['household_id'] as String: r['alias'] as String,
+    };
+  }
+
+  @override
   Future<int> countGuardians(String householdId) async {
     final rows = await _client
         .from('household_members')

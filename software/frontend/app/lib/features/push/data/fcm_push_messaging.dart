@@ -85,6 +85,13 @@ class FcmPushMessaging implements PushMessaging {
           AndroidFlutterLocalNotificationsPlugin
         >();
     if (!(await android?.areNotificationsEnabled() ?? false)) return false;
+    // 앱 알림은 켜져 있어도 "어르신 알림"만 꺼 두면 아무것도 뜨지 않는다
+    final channels = await android?.getNotificationChannels() ?? const [];
+    if (channels.any(
+      (c) => c.id == alertChannel.id && c.importance == Importance.none,
+    )) {
+      return false;
+    }
     await _local.show(
       id: 0,
       title: '시험 알림',

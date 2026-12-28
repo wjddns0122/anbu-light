@@ -26,6 +26,7 @@ abstract final class Routes {
   static const voiceRecord = '/settings/voice/record';
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
+  static const settingsNotifications = '/settings/notifications';
 
   /// 음성 바로 보내기 (F11): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
   static const voicePush = '/voice-push';

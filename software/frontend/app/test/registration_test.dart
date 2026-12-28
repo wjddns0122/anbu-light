@@ -16,6 +16,7 @@ import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
 import 'package:anbu_guardian/features/home/domain/home_repository.dart';
 import 'package:anbu_guardian/features/home/domain/home_state.dart';
 import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
+import 'package:anbu_guardian/features/device_registration/presentation/widgets/qr_viewfinder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -161,6 +162,12 @@ void main() {
         )?.deviceId,
         'a' * 32,
       );
+    });
+
+    test('여러 QR이 함께 보이면 안부등 것을 고른다', () {
+      expect(DeviceClaim.pickQr(['https://example.com', _qr]), _qr);
+      expect(DeviceClaim.pickQr(['a', 'b']), 'a');
+      expect(DeviceClaim.pickQr([]), isNull);
     });
 
     test('라벨을 보고 끊어 쓰거나 소문자로 써도 된다', () {
@@ -318,19 +325,76 @@ void main() {
       expect(repo.calls, ['register anbu-009 ABCDEFGHJKLMNPQR 하계동 E']);
     });
 
-    testWidgets('등록 코드 칸은 키보드가 배우거나 고치지 않는다', (tester) async {
+    testWidgets('기기 번호와 등록 코드는 키보드가 고치거나 기억하지 않는다', (tester) async {
       await pumpApp(
+        tester,
+        _container(_FakeRepo()),
+        signedIn: true,
+        location: Routes.registerInfo,
+      );
+      final fields = tester.widgetList<TextField>(find.byType(TextField));
+      expect(fields.map((f) => f.autocorrect), [false, false, true, true]);
+      expect(fields.map((f) => f.enableSuggestions), [
+        false,
+        false,
+        true,
+        true,
+      ]);
+      expect(fields.map((f) => f.enableIMEPersonalizedLearning), [
+        false,
+        false,
+        true,
+        true,
+      ]);
+      // 등록 코드는 글자 키보드로 받고 가리지 않는다
+      expect(fields.elementAt(1).keyboardType, TextInputType.visiblePassword);
+      expect(fields.elementAt(1).obscureText, isFalse);
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('카메라 칸의 플래시 안내가 잘리지 않는다 (글자 $scale배)', (tester) async {
+        await pumpApp(
+          tester,
+          ProviderContainer(),
+          signedIn: true,
+          location: Routes.registerQr,
+          textScale: scale,
+        );
+        tester.view.physicalSize = const Size(320, 568);
+        await tester.pumpAndSettle();
+        final box = tester.getRect(find.byType(QrViewfinder));
+        final text = tester.getRect(find.textContaining('플래시'));
+        expect(text.left, greaterThan(box.left));
+        expect(text.right, lessThan(box.right));
+        expect(text.top, greaterThan(box.top));
+      });
+    }
+
+    testWidgets('카메라를 열지 못하면 오류 글 위에 맞춤 칸과 플래시 안내를 두지 않는다', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: QrViewfinder(camera: Text('카메라 권한이 꺼져 있어요'), guide: false),
+        ),
+      );
+      expect(find.text('카메라 권한이 꺼져 있어요'), findsOneWidget);
+      expect(find.textContaining('플래시'), findsNothing);
+    });
+
+    testWidgets('푸시로 연 알림이 위에 있는 동안 카메라를 끄고, 돌아오면 다시 켠다', (tester) async {
+      final router = await pumpApp(
         tester,
         _container(_FakeRepo()),
         signedIn: true,
         location: Routes.registerQr,
       );
-      await tap(tester, find.text('번호 직접 입력'));
-      final code = tester.widget<TextField>(_field(1));
-      expect(code.enableSuggestions, isFalse);
-      expect(code.autocorrect, isFalse);
-      expect(code.keyboardType, TextInputType.visiblePassword);
-      expect(code.obscureText, isFalse);
+      final camera = find.text('비추기', skipOffstage: false);
+      expect(camera, findsOneWidget);
+      unawaited(router.push(Routes.alertDetail('a-101')));
+      await tester.pumpAndSettle();
+      expect(camera, findsNothing);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(camera, findsOneWidget);
     });
 
     testWidgets('다른 QR이면 알리고 그대로 있는다', (tester) async {
