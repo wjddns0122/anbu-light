@@ -88,8 +88,10 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
     };
     return AppPage(
       // 진행 중인 알림만 119 띠를 둔다 (F7). 비상(B6)은 큰 119 버튼이 먼저 있다.
+      // 아직 읽지 못했으면 비상일 수 있으므로 띠를 보인다 (인터넷이 끊겨도 전화는 될 수 있다).
       emergencyBanner: switch (detail.value) {
-        EmergencyAlert() || null => false,
+        null => true,
+        EmergencyAlert() => false,
         final a => a.state != AlertState.closed,
       },
       header: BackTitleBar(

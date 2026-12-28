@@ -48,6 +48,12 @@ void main() {
     expect(_scaleAt(tester, find.byType(LoginEmailScreen)), 1.3);
   });
 
+  testWidgets('휴대폰 글자가 이미 가장 크면 더 커지지 않는다고 알린다', (tester) async {
+    await pumpApp(tester, _container(MemoryTextSizeStore()), textScale: 2);
+    expect(find.textContaining('더 커지지 않아요'), findsOneWidget);
+    expect(find.textContaining('모든 글자가 바뀌어요'), findsNothing);
+  });
+
   testWidgets('로그인해 있는 폰이면 고른 뒤 홈으로 간다', (tester) async {
     final store = MemoryTextSizeStore();
     final container = _container(store);

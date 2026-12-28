@@ -79,19 +79,35 @@ class SupabaseHomeRepository implements HomeRepository {
 
     if (h.status == 'emergency' || h.status == 'alert') {
       final id = h.openAlertId;
-      final alert = id == null
+      final row = id == null
           ? null
           : await _client
                 .from('alerts')
                 .select(_alertColumns)
                 .eq('id', id)
                 .maybeSingle();
-      return presentHome(
-        h,
-        now: now,
-        testMode: testMode,
-        alert: alert == null ? null : AlertRow.fromJson(alert),
-      );
+      var alert = row == null ? null : AlertRow.fromJson(row);
+      // 대표 알림은 가장 먼저 온 비상이다. 그것을 확인한 뒤 버튼을 또 누르셨으면
+      // 아무도 확인하지 않은 새 비상을 보인다 (이미 "확인함"으로 보이지 않게).
+      if (h.status == 'emergency' &&
+          h.openAlertCount > 1 &&
+          alert != null &&
+          alert.state != 'open') {
+        var unseen = _client
+            .from('alerts')
+            .select(_alertColumns)
+            .eq('household_id', h.householdId)
+            .eq('kind', 'emergency')
+            .eq('state', 'open');
+        // 시험 알림이 실제 비상을 가리지 않게 한다
+        if (!alert.testMode) unseen = unseen.eq('test_mode', false);
+        final rows = await unseen
+            .order('test_mode', ascending: true)
+            .order('created_at', ascending: false)
+            .limit(1);
+        if (rows.isNotEmpty) alert = AlertRow.fromJson(rows.first);
+      }
+      return presentHome(h, now: now, testMode: testMode, alert: alert);
     }
 
     final installedAt = await readInstalledAt(_client, h.householdId);

@@ -220,24 +220,28 @@ class TextAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textStyle = style ?? AppText.body14.semibold.muted;
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: AppSize.buttonSm),
-        child: Row(
-          mainAxisSize: center ? MainAxisSize.max : MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: AppSpace.s4,
-          children: [
-            Flexible(child: Text(label, style: textStyle)),
-            if (trailingIcon != null)
-              AppIcon(
-                trailingIcon!,
-                size: AppIconSize.sm,
-                color: textStyle.color ?? AppColors.foreground,
-              ),
-          ],
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSize.minTap),
+          child: Row(
+            mainAxisSize: center ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: AppSpace.s4,
+            children: [
+              Flexible(child: Text(label, style: textStyle)),
+              if (trailingIcon != null)
+                AppIcon(
+                  trailingIcon!,
+                  size: AppIconSize.sm,
+                  color: textStyle.color ?? AppColors.foreground,
+                ),
+            ],
+          ),
         ),
       ),
     );

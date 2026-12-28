@@ -28,6 +28,13 @@ class _Closed extends MockAlertRepository {
       (await super.fetchDetail(alertId)).withState(AlertState.closed);
 }
 
+/// 인터넷이 끊겨 알림을 읽지 못함
+class _Unreachable extends MockAlertRepository {
+  @override
+  Future<AlertDetail> fetchDetail(String alertId) async =>
+      throw Exception('offline');
+}
+
 /// [household]를 고른 뒤 [path]를 연다 (로그인하면 고른 가구가 지워지므로 그 뒤에 고른다)
 Future<void> _open(
   WidgetTester tester,
@@ -135,6 +142,46 @@ void main() {
     }
   });
 
+  testWidgets('작은 폰에서 글자를 2배로 키워도 비상의 119 버튼이 첫 화면에 있다', (tester) async {
+    for (final (path, household) in [
+      (Routes.alertDetail(MockAlertRepository.emergencyId), null),
+      (Routes.home, MockHomeRepository.emergencyId),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      final container = ProviderContainer();
+      final router = await pumpApp(
+        tester,
+        container,
+        signedIn: true,
+        textScale: 2,
+      );
+      tester.view.physicalSize = const Size(360, 640);
+      if (household != null) {
+        container.read(selectedHouseholdProvider.notifier).select(household);
+      }
+      router.go(path);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('119에 전화하기')).bottom,
+        lessThan(tester.getRect(find.byType(AppBottomNav)).top),
+        reason: path,
+      );
+    }
+  });
+
+  testWidgets('알림을 불러오지 못해도 119 띠는 있다', (tester) async {
+    await pumpApp(
+      tester,
+      ProviderContainer(
+        overrides: [alertRepositoryProvider.overrideWithValue(_Unreachable())],
+      ),
+      signedIn: true,
+      location: Routes.alertDetail(MockAlertRepository.emergencyId),
+    );
+    expect(find.text('119에 전화하기'), findsNothing);
+    expect(find.byType(EmergencyBanner), findsOneWidget);
+  });
+
   testWidgets('닫힌 알림의 상세에는 119 띠가 없다', (tester) async {
     final container = ProviderContainer(
       overrides: [alertRepositoryProvider.overrideWithValue(_Closed())],
@@ -146,6 +193,15 @@ void main() {
       location: Routes.alertDetail(MockAlertRepository.noResponseId),
     );
     expect(find.text('이미 닫힌 알림이에요'), findsOneWidget);
+    expect(find.byType(EmergencyBanner), findsNothing);
+    // 닫힌 비상에는 큰 119 버튼도 없다
+    await goTo(
+      tester,
+      container,
+      Routes.alertDetail(MockAlertRepository.emergencyId),
+    );
+    expect(find.text('비상 버튼을 눌렀어요'), findsOneWidget);
+    expect(find.text('119에 전화하기'), findsNothing);
     expect(find.byType(EmergencyBanner), findsNothing);
   });
 
