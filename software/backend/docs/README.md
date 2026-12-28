@@ -249,6 +249,7 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 - [x] B5: 끊긴 지 10분부터 끊긴 구간을 `device_offline_spans`에 기록한다 (2026.12.17 결정, I3 10절 24번). 대시보드 D7 연결 띠가 읽는다
 - [x] B5: 끊긴 지 1시간이면 보호자 단계, 6시간이면 기관 단계 `offline` 알림 (PRD D5). 확인 도중 끊겨도 이 규칙만 따른다 (I3 5절). `occurred_at`은 끊기기 전 마지막 수신이고, 확인 중에 끊겼으면 그 확인의 시작 시각을 `check_started_at`에 남긴다 (확인 중 끊김, 2026.12.17 결정)
 - [x] B5: 다시 연결되면 `reconnected` 기록을 남기고, 보호자 단계의 `open` 알림만 사유 `device_issue`로 닫고 시스템 `closed`를 남긴다. 기관 단계까지 간 알림과 사람이 처리 중인 알림은 사람이 닫는다 (2026.12.17 결정)
+- [x] B5: 외출·부재 중(`household_settings.away_until`이 지금보다 뒤)인 가구는 1시간 `offline` 알림을 만들지 않고 6시간 단계 올림도 하지 않는다. 끊긴 구간과 상태 표시는 그대로다 (B14, 2026-12-25)
 
 B5와 A1의 예약 작업이 실패하면 화면은 "서버 갱신 지연"만 보인다 (`household_status.status_at`, I3 3절). B4와 B10의 실패는 화면에 보이지 않는다. 원인은 운영자가 `cron.job_run_details`에서 보고 ([A1 설계](../../ai/docs/A1_시간대별_집계_설계.md) 8.2절), 특보 조회의 실패는 `weather_fetch_status`에서 본다 ([B10 문서](B10_특보.md) 5절). 작업은 따로 돌아서 하나가 실패해도 다른 작업은 멈추지 않는다.
 
@@ -329,6 +330,18 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] Edge Function `voice-push`: 기기 토큰 인증(ingest와 같다), `GET` 롱 폴링(1초 간격, `wait` 1~25초, 200 또는 204), `POST` 재생 결과(`played`·`heard`·`failed`). DB 함수 `claim_voice_push`·`ack_voice_push`(service_role 전용, `b2_service_rpc`)
 - [x] 시험: `tests/database/voice_push.test.sql`, `functions/tests/voice-push-test.ts`
 - [ ] 후속: I3 6절 표에 `send_voice_push` 더하기 (프론트 합의), 7일 지난 파일 정리, 실제 기기·앱으로 지연 확인
+
+### B14 생활 시간 설정 (2026-12-25, 팀장 승인)
+
+가구마다 주무시는 시간, 확인 시작 시간, 외출·부재를 정한다. 보호자 앱(F14)과 대시보드(F15)에서 바꾸고 기기(H14)는 I2 응답의 `settings`로 받는다. 설계·함수·응답은 [B14 생활 시간 설정](B14_생활_시간_설정.md)에 있다. 기기 응답 약속(I2)에 칸이 하나 는다 (팀장 승인, [I2 응답 제안](I2_응답_제안.md) 9절).
+
+- [x] 표 `household_settings`(가구당 한 행, 없으면 기본값 22:00~07:00·480분·부재 없음)와 제약(10분 단위, 밤 3~14시간, 240·360·480·720, 부재 30일 안), 바뀐 기록 `household_settings_changes`, 읽기 정책 (그 가구의 보호자·담당자)
+- [x] 기본값을 채운 실제 값: `private.household_settings_of`와 뷰 `household_settings_effective` (지난 부재는 `null`)
+- [x] `update_household_settings(p_household_id, p_night_from, p_night_to, p_idle_limit_min, p_away_until)`: 그 가구의 보호자와 배정된 담당자(`not_member`), 값 검사(`invalid_input`), 바뀌었을 때만 저장하고 기록, 저장 뒤 실제 값을 jsonb로 돌려준다
+- [x] I2 응답: `ingest_response`가 모든 응답에 `settings`(`night_from_min`·`night_to_min`·`idle_limit_min`·`away_until`)를 넣고 수신 함수가 전한다
+- [x] B5: 부재 중 연결 끊김 알림 멈춤 (위 B4·B5 절)
+- [x] 시험: `tests/database/b14_household_settings.test.sql`, `i2_response.test.sql`(응답 전체에 기본 settings), `functions/tests/ingest-test.ts`
+- [ ] 후속: `openapi.yaml`의 `IngestResponse`에 `settings` (하드웨어 문서), I3 6절 표에 함수·뷰 더하기 (프론트 합의), 앱·대시보드·펌웨어 적용 확인
 
 ### P1·P2
 

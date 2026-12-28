@@ -1,15 +1,30 @@
 // 수신 함수(ingest) 단위 시험. DB와 Storage는 흉내 낸다 (네트워크, 비밀값 없이 돈다).
-// 응답 내용(alert_id, notified, 명령, 음성 버전)을 정하는 규칙은 DB 함수 public.ingest_response가 맡고
+// 응답 내용(alert_id, notified, 명령, 음성 버전, 생활 시간 설정)을 정하는 규칙은 DB 함수 public.ingest_response가 맡고
 // tests/database/i2_response.test.sql에서 시험한다. 여기서는 수신 함수가 그 결과를 I2 모양으로 전하는지 본다.
 // 실행 (저장소 루트): deno test software/backend/supabase/functions/tests/ingest-test.ts
 import { assertEquals } from "jsr:@std/assert@1";
-import { type DeviceResponse, handle, type IngestDeps, type RecordRow, sha256, type VoiceRef } from "../ingest/ingest.ts";
+import {
+  type DeviceResponse,
+  type DeviceSettings,
+  handle,
+  type IngestDeps,
+  type RecordRow,
+  sha256,
+  type VoiceRef,
+} from "../ingest/ingest.ts";
 
 const TOKEN = "local-test-token";
 const ALERT_A = "20000000-0000-0000-0000-0000000012a1";
 const ALERT_B = "20000000-0000-0000-0000-0000000012b1";
 const VOICE_PATH = "10000000-0000-0000-0000-0000000012aa/30000000-0000-4000-8000-000000000001.wav";
 const signed = (path: string) => `https://example.supabase.co/storage/v1/object/sign/voice/${path}?token=test`;
+// 생활 시간 설정이 없는 가구의 기본값 (B14, I2 9절): 22:00~07:00, 480분, 부재 없음
+const DEFAULT_SETTINGS: DeviceSettings = {
+  night_from_min: 1320,
+  night_to_min: 420,
+  idle_limit_min: 480,
+  away_until: null,
+};
 
 type Call =
   | ["loadTokenHash", string]
@@ -18,8 +33,12 @@ type Call =
   | ["loadResponse", string, number, number[], number | null]
   | ["signVoiceUrl", string];
 
-// DB 함수가 주는 응답. voice를 적지 않으면 null이다.
-type FakeResponse = Omit<DeviceResponse, "voice"> & { voice?: VoiceRef | null };
+// DB 함수가 주는 응답. voice를 적지 않으면 null, settings를 적지 않으면 기본값이다.
+// settings에 null을 주면 settings가 없는 응답(마이그레이션 전의 DB)을 흉내 낸다.
+type FakeResponse = Omit<DeviceResponse, "voice" | "settings"> & {
+  voice?: VoiceRef | null;
+  settings?: DeviceSettings | null;
+};
 
 // 기록 열쇠를 기억해 다시 온 기록은 넣지 않는다 (records의 on conflict do nothing과 같다).
 function fakeDeps(
@@ -54,7 +73,12 @@ function fakeDeps(
       calls.push(["loadResponse", deviceId, bootId, seqs, voiceVersion]);
       if (opts.responseError) return Promise.reject(new Error("ingest_response: PGRST202"));
       const r = opts.response ?? { alerts: [], commands: [] };
-      return Promise.resolve({ ...r, voice: r.voice ?? null });
+      const settings = r.settings === undefined ? DEFAULT_SETTINGS : r.settings;
+      if (settings === null) {
+        const { alerts, commands } = r;
+        return Promise.resolve({ alerts, commands, voice: r.voice ?? null } as unknown as DeviceResponse);
+      }
+      return Promise.resolve({ ...r, voice: r.voice ?? null, settings });
     },
     signVoiceUrl(path) {
       calls.push(["signVoiceUrl", path]);
@@ -84,7 +108,7 @@ const MOTION_9 = { seq: 9, type: "motion", value: 1, uptime_ms: 1000 };
 const EMERGENCY_10 = { seq: 10, type: "event", name: "emergency", value: 0, uptime_ms: 2000 };
 const EMERGENCY_12 = { seq: 12, type: "event", name: "emergency", value: 0, uptime_ms: 3000 };
 
-Deno.test("기록을 넣은 뒤 응답을 계산하고 alerts·commands·voice를 기존 필드와 함께 200으로 준다", async () => {
+Deno.test("기록을 넣은 뒤 응답을 계산하고 alerts·commands·voice·settings를 기존 필드와 함께 200으로 준다", async () => {
   const response: FakeResponse = { alerts: [{ seq: 10, alert_id: ALERT_A, notified: true }], commands: [] };
   const { deps, calls } = fakeDeps({ response });
   const res = await handle(post(batch([MOTION_9, EMERGENCY_10, { seq: "x" }])), deps);
@@ -96,6 +120,7 @@ Deno.test("기록을 넣은 뒤 응답을 계산하고 alerts·commands·voice�
     alerts: [{ seq: 10, alert_id: ALERT_A, notified: true }],
     commands: [],
     voice: null,
+    settings: DEFAULT_SETTINGS,
   });
   // 응답은 기록을 넣은 뒤에 계산하고, 형식이 맞는 기록의 seq만 넘긴다.
   assertEquals(calls, [
@@ -139,6 +164,7 @@ Deno.test("닫힌 알림의 alert_closed 명령은 빈 묶음에도 전한다", 
     alerts: [],
     commands: [{ type: "alert_closed", boot_id: 7, seq: 12 }],
     voice: null,
+    settings: DEFAULT_SETTINGS,
   });
   // 기록이 없으면 넣지 않고 응답만 계산한다.
   assertEquals(calls.map((c) => c[0]), ["loadTokenHash", "loadResponse"]);
@@ -264,6 +290,7 @@ Deno.test("서명 주소를 만들지 못하면 voice만 null이고 기록·알�
     alerts: [{ seq: 10, alert_id: ALERT_A, notified: true }],
     commands: [],
     voice: null,
+    settings: DEFAULT_SETTINGS,
   });
 });
 
@@ -275,4 +302,44 @@ Deno.test("묶음의 dropped를 새로 넣는 기록마다 저장하고, 0 이�
     assertEquals(res.status, 200);
     assertEquals(rows.map((r) => r.dropped), [stored, stored]);
   }
+});
+
+// 생활 시간 설정 (B14, I2 9절). 값(기본값, 자정 넘김, 부재)은 DB 함수가 정하고, 수신 함수는 그대로 전한다.
+Deno.test("settings는 DB가 준 값을 그대로 전한다 (자정을 넘는 밤, 부재 끝 유닉스 초)", async () => {
+  const settings: DeviceSettings = {
+    night_from_min: 1410,
+    night_to_min: 370,
+    idle_limit_min: 720,
+    away_until: 1767225600,
+  };
+  const { deps } = fakeDeps({ response: { alerts: [], commands: [], settings } });
+  const res = await handle(post(batch([MOTION_9])), deps);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.settings, settings);
+  // 키 순서도 약속과 같다 (night_from_min, night_to_min, idle_limit_min, away_until)
+  assertEquals(Object.keys(body.settings), ["night_from_min", "night_to_min", "idle_limit_min", "away_until"]);
+  assertEquals(Object.keys(body), ["saved", "duplicated", "rejected", "alerts", "commands", "voice", "settings"]);
+});
+
+Deno.test("settings는 빈 묶음, 음성 주소 실패, voice_version과 상관없이 늘 온다", async () => {
+  const cases: [FakeResponse, unknown, boolean][] = [
+    [{ alerts: [], commands: [] }, undefined, false],
+    [{ alerts: [], commands: [], voice: { version: 2, path: VOICE_PATH } }, 1, true],
+    [{ alerts: [], commands: [], voice: { version: 0, path: null } }, 3, false],
+  ];
+  for (const [response, voice_version, signError] of cases) {
+    const { deps } = fakeDeps({ response, signError });
+    const res = await handle(post({ ...batch([]), voice_version }), deps);
+    assertEquals(res.status, 200);
+    assertEquals((await res.json()).settings, DEFAULT_SETTINGS);
+  }
+});
+
+Deno.test("DB 함수가 settings를 주지 않으면 (마이그레이션 전) settings는 null이고 200이다", async () => {
+  const { deps } = fakeDeps({ response: { alerts: [], commands: [], settings: null } });
+  const res = await handle(post(batch([MOTION_9])), deps);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals([body.saved, body.settings], [1, null]);
 });

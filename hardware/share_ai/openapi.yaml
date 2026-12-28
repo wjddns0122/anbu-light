@@ -1,12 +1,13 @@
 openapi: 3.0.3
 info:
   title: 안부등 기기 수신 API
-  version: "0.4.0"
+  version: "0.5.0"
   description: >
     ESP32 기기가 원본 기록을 보내는 API. 설명은 README.md.
     성공은 정확히 200. 중복 제거 열쇠는 (device_id, boot_id, seq).
     0.4.0 (2026-12-24): 음성 바로 보내기(B13)의 /voice-push를 더했다 (Supabase 수신만, 참고 수신기에는 없다).
     /ingest는 바뀌지 않았다.
+    0.5.0 (2026-12-25): /ingest 200 응답에 생활 시간 settings를 더했다 (B14·H14, PRD D23). 요청은 그대로다.
 servers:
   - url: http://127.0.0.1:8787
     description: 로컬 참고 수신기
@@ -147,6 +148,22 @@ components:
           properties:
             version: { type: integer }
             url: { type: string, description: 만료 있는 내려받기 주소 }
+        settings:
+          type: object
+          nullable: true
+          required: [night_from_min, night_to_min, idle_limit_min, away_until]
+          description: >
+            생활 시간 (B14, 기기 H14). 기기의 지금 가구 값을 늘 넣는다. 가구나 설정이 없으면 기본값(1320, 420, 480, null).
+            마이그레이션 전 DB 등 서버가 값을 못 만들면 null — 기기는 키가 없거나 null이면 저장해 둔 값을 쓴다.
+            설명은 software/backend/docs/B14_생활_시간_설정.md.
+          properties:
+            night_from_min: { type: integer, minimum: 0, maximum: 1430, description: 주무시는 시간 시작. 한국 시간 0시부터 분, 10분 단위 }
+            night_to_min: { type: integer, minimum: 0, maximum: 1430, description: 주무시는 시간 끝. 시작보다 작으면 자정을 넘는다. 길이 3~14시간 }
+            idle_limit_min: { type: integer, enum: [240, 360, 480, 720], description: 낮에 움직임이 이만큼(분) 없으면 확인 질문 }
+            away_until:
+              type: integer
+              nullable: true
+              description: 외출·부재 끝 (유닉스 초). 부재가 없거나 끝났으면 null. 이 전까지 기기는 무동작 확인을 쉰다
     AlertResult:
       type: object
       required: [seq, alert_id, notified]
