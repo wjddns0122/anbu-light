@@ -23,7 +23,7 @@ const RPC_MESSAGES: Record<string, string> = {
 export const SETTINGS_RPC_MESSAGES: Record<string, string> = {
   not_member: '이 가구를 맡은 담당자만 생활 시간을 바꿀 수 있어요. 배정이 바뀌었는지 확인해 주세요.',
   invalid_input:
-    '생활 시간 값을 확인해 주세요. 주무시는 시간은 3~14시간(10분 단위), 확인 시작은 4·6·8·12시간, 외출·부재는 30일 안이어야 해요.',
+    '생활 시간 값을 확인해 주세요. 주무시는 시간은 3~14시간(10분 단위), 확인 시작은 4·6·8·12시간이고 둘을 더해 24시간보다 짧아야 하며, 외출·부재는 30일 안이어야 해요.',
 }
 
 type ServerError = { code?: string; message?: string; status?: number; name?: string }

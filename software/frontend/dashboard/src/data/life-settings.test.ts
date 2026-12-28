@@ -9,6 +9,8 @@ import {
   draftFrom,
   formatAwayUntil,
   formatClock,
+  idleDayProblem,
+  idleFitsDay,
   idleProblem,
   isAway,
   nightLengthMin,
@@ -75,6 +77,26 @@ describe('값 검사 (서버 함수와 같은 규칙)', () => {
   it('확인 시작은 4·6·8·12시간만 받는다', () => {
     for (const value of [240, 360, 480, 720]) expect(idleProblem(value)).toBeNull()
     expect(idleProblem(300)).not.toBeNull()
+  })
+
+  it('주무시는 시간 + 확인 시작이 24시간 이상이면 확인이 시작되지 않아 막는다', () => {
+    expect(idleFitsDay(19 * 60 + 10, 7 * 60, 720)).toBe(true) // 11시간 50분 + 12시간
+    expect(idleFitsDay(19 * 60, 7 * 60, 720)).toBe(false) // 12시간 + 12시간
+    expect(idleFitsDay(18 * 60, 8 * 60, 480)).toBe(true) // 14시간 + 8시간
+    expect(idleDayProblem(19 * 60 + 10, 7 * 60, 720)).toBeNull()
+    expect(idleDayProblem(19 * 60, 7 * 60, 720)).toBe(
+      '주무시는 시간이 12시간이라 확인 시작 12시간이면 깨어 계신 동안 여쭤보지 못해요. 더 짧게 골라 주세요.',
+    )
+    expect(idleDayProblem(18 * 60, 8 * 60, 720)).toContain('14시간이라')
+    // 주무시는 시간이나 확인 시작 자체가 틀리면 그 칸의 까닭만 보인다
+    expect(idleDayProblem(6 * 60, 21 * 60, 720)).toBeNull()
+    expect(idleDayProblem(19 * 60, 7 * 60, 900)).toBeNull()
+    const result = checkSettings(
+      HOUSEHOLD,
+      { nightFromMin: 19 * 60, nightToMin: 7 * 60, idleLimitMin: 720, awayUntil: null },
+      NOW,
+    )
+    expect(result).toEqual({ problems: { idle: idleDayProblem(19 * 60, 7 * 60, 720) } })
   })
 
   it('외출·부재 끝은 지금 뒤, 30일 안이어야 한다', () => {

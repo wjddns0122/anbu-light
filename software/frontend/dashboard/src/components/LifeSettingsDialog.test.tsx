@@ -104,6 +104,22 @@ describe('생활 시간 바꾸기', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
+  it('주무시는 시간 12시간 이상에 확인 12시간이면 저장하지 않고, 줄이면 저장한다', () => {
+    const { onSave } = renderDialog()
+    // 18:00 ~ 06:30 (12시간 30분)
+    fireEvent.change(screen.getByRole('combobox', { name: '주무시기 시작 시' }), {
+      target: { value: '18' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '12시간' }))
+    save()
+    expect(screen.getByRole('alert').textContent).toContain('깨어 계신 동안 여쭤보지 못해요')
+    expect(onSave).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '8시간' }))
+    save()
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ nightFrom: '18:00', idleLimitMin: 480 }))
+  })
+
   it('빠른 선택 "3일"과 확인 시작 6시간을 서버 함수 값으로 보낸다', () => {
     const { onSave } = renderDialog()
     fireEvent.click(screen.getByRole('button', { name: '6시간' }))

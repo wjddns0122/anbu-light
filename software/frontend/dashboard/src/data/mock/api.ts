@@ -7,6 +7,7 @@ import {
   awayProblem,
   defaultSettings,
   formatClock,
+  idleDayProblem,
   idleProblem,
   nightProblem,
   parseClock,
@@ -225,6 +226,7 @@ export function createMockData(): DataApi {
         to !== null &&
         nightProblem(from, to) === null &&
         idleProblem(input.idleLimitMin) === null &&
+        idleDayProblem(from, to, input.idleLimitMin) === null &&
         (awayUntil === null || (!Number.isNaN(awayUntil.getTime()) && awayProblem(awayUntil, now) === null))
       if (!valid || from === null || to === null) {
         throw new AppError(SETTINGS_RPC_MESSAGES.invalid_input)

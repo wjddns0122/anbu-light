@@ -103,6 +103,22 @@ export function idleProblem(idleLimitMin: number): string | null {
     : '확인 시작은 4·6·8·12시간 가운데 골라 주세요.'
 }
 
+/**
+ * 확인 시작이 깨어 계신 시간(24시간 - 주무시는 시간) 안에 오는지 (서버 check와 같다).
+ * 기기는 일어나시는 때부터 무동작을 다시 세고 밤에는 여쭤보지 않으므로,
+ * 둘을 더해 24시간 이상이면 무응답 확인이 시작되지 않는다 (밤 12시간 이상 + 확인 12시간).
+ */
+export function idleFitsDay(fromMin: number, toMin: number, idleLimitMin: number): boolean {
+  return nightLengthMin(fromMin, toMin) + idleLimitMin < DAY_MIN
+}
+
+/** 확인 시작이 깨어 계신 시간 안에 오지 않으면 그 까닭. 주무시는 시간이나 확인 시작 자체가 틀리면 null (그 칸의 까닭만 보인다). */
+export function idleDayProblem(fromMin: number, toMin: number, idleLimitMin: number): string | null {
+  if (nightProblem(fromMin, toMin) !== null || idleProblem(idleLimitMin) !== null) return null
+  if (idleFitsDay(fromMin, toMin, idleLimitMin)) return null
+  return `주무시는 시간이 ${formatDuration(nightLengthMin(fromMin, toMin))}이라 확인 시작 ${formatDuration(idleLimitMin)}이면 깨어 계신 동안 여쭤보지 못해요. 더 짧게 골라 주세요.`
+}
+
 /** 외출·부재 끝 시각이 틀렸으면 그 까닭. null(부재 없음)은 늘 맞다. */
 export function awayProblem(awayUntil: Date | null, now: Date): string | null {
   if (awayUntil === null) return null
@@ -132,7 +148,9 @@ export function checkSettings(householdId: string, draft: SettingsDraft, now: Da
   const problems: SettingsProblems = {}
   const night = nightProblem(draft.nightFromMin, draft.nightToMin)
   if (night) problems.night = night
-  const idle = idleProblem(draft.idleLimitMin)
+  const idle =
+    idleProblem(draft.idleLimitMin) ??
+    idleDayProblem(draft.nightFromMin, draft.nightToMin, draft.idleLimitMin)
   if (idle) problems.idle = idle
   const away = awayProblem(draft.awayUntil, now)
   if (away) problems.away = away

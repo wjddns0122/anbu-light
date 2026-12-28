@@ -34,6 +34,15 @@ describe('예시 자료의 생활 시간', () => {
         awayUntil: null,
       }),
     ).rejects.toThrow(SETTINGS_RPC_MESSAGES.invalid_input)
+    await expect(
+      data.updateHouseholdSettings({
+        householdId: HOUSEHOLD_D,
+        nightFrom: '19:00',
+        nightTo: '07:00',
+        idleLimitMin: 720,
+        awayUntil: null,
+      }),
+    ).rejects.toThrow(SETTINGS_RPC_MESSAGES.invalid_input)
   })
 
   it('지난 부재 끝 시각은 부재 없음으로 저장하고, 바꾼 사람은 로그인한 담당자다', async () => {
