@@ -217,7 +217,8 @@ $$;
 
 -- 4. 다시 보내기 (1분 예약 작업)
 -- - 대상: 아무도 확인하지 않은(open), 만든 지 1시간이 안 된, 보낼 토큰이 남은 알림. 토큰이 없으면 부르지 않고 기다린다.
--- - 간격: 첫 호출 뒤 1분, 그다음 2·4·8분, 그 뒤로는 15분. 만든 지 약 1·3·7·15·30·45분에 부른다 (1분 단위로 돌아 조금 늦을 수 있다).
+-- - 간격: 첫 호출 뒤 1분, 그다음 2·4·8분, 그 뒤로는 10분. 만든 지 약 1·3·7·15·25·35·45·55분에 부른다 (1분 단위로 돌아 1분까지 늦을 수 있다).
+--   최대 간격이 15분이면 45분 다음 차례가 1시간을 넘겨 마지막 15분을 비운다.
 -- - next_attempt_at은 created_at보다 앞설 수 없으므로 최근 1시간만 색인으로 훑는다.
 -- - Vault 값이 없으면 횟수를 세지 않고 끝낸다. 요청을 못 넣은 알림은 횟수를 세고 다음 간격에 다시 한다.
 create function private.retry_alert_pushes()
@@ -252,7 +253,7 @@ begin
     update public.alert_pushes p
     set retries = job.retries + 1,
         next_attempt_at = pg_catalog.date_trunc('minute', pg_catalog.now())
-          + least(interval '1 minute' * pg_catalog.power(2, job.retries + 1), interval '15 minutes')
+          + least(interval '1 minute' * pg_catalog.power(2, job.retries + 1), interval '10 minutes')
     where p.alert_id = job.alert_id;
   end loop;
 end;

@@ -5,7 +5,7 @@
 -- 요청은 커밋되지 않으므로 실제로 나가지 않는다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(48);
 
 -- 준비: 가구 A(보호자 A1·A2, 담당자), 가구 B(보호자 B, 토큰 없음)
 insert into auth.users (id, email) values
@@ -122,8 +122,35 @@ begin
 end $$;
 select results_eq(
   $$ select extract(epoch from gap)::int / 60 from b6r_gaps order by n $$,
-  $$ values (2), (4), (8), (15), (15), (15) $$,
-  '간격은 2·4·8분으로 늘고 15분을 넘지 않는다'
+  $$ values (2), (4), (8), (10), (10), (10) $$,
+  '간격은 2·4·8분으로 늘고 10분을 넘지 않는다'
+);
+
+-- 한 시간 내내 실패한 알림. 예약 작업이 분마다 돌므로 첫 차례는 만든 지 1~2분 사이다. 그 양 끝에서 시작해,
+-- 차례마다 created_at을 앞으로 당겨 그만둘 때까지 부른 때(만든 지 몇 분)를 모은다.
+select pg_temp.new_alert('20000000-0000-0000-0000-000000001621');
+select pg_temp.new_alert('20000000-0000-0000-0000-000000001622');
+create temp table b6r_calls (first_minute int, minute int);
+do $$
+declare
+  target uuid;
+  age interval;
+begin
+  for start_minute in 1..2 loop
+    target := ('20000000-0000-0000-0000-00000000162' || start_minute)::uuid;
+    age := start_minute * interval '1 minute';
+    loop
+      update public.alerts set created_at = now() - age where id = target;
+      exit when pg_temp.tick(target) = 0;
+      insert into b6r_calls values (start_minute, extract(epoch from age)::int / 60);
+      select age + (p.next_attempt_at - date_trunc('minute', now())) into age from public.alert_pushes p where p.alert_id = target;
+    end loop;
+  end loop;
+end $$;
+select results_eq(
+  $$ select first_minute, count(*)::int, max(minute) > 50 and max(minute) < 60 from b6r_calls group by first_minute order by first_minute $$,
+  $$ values (1, 8, true), (2, 8, true) $$,
+  '한 시간 동안 8번 부르고, 마지막은 만든 지 50분 뒤 1시간 전이다'
 );
 
 update public.alerts set created_at = now() - interval '59 minutes' where id = '20000000-0000-0000-0000-000000001601';
