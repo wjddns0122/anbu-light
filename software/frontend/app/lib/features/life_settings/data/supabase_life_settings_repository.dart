@@ -67,7 +67,9 @@ class SupabaseLifeSettingsRepository implements LifeSettingsRepository {
         // 함수가 서버에 없다
         _ when e.code == 'PGRST202' => _notReady,
         'not_member' => '이 가구의 보호자나 담당자만 바꿀 수 있어요.',
-        'invalid_input' => '값을 다시 확인해 주세요. 주무시는 시간은 3~14시간, 외출·부재는 30일 안이에요.',
+        'invalid_input' =>
+          '값을 다시 확인해 주세요. 주무시는 시간은 3~14시간, '
+              '주무시는 시간과 확인 시작을 더해 24시간보다 짧게, 외출·부재는 30일 안이에요.',
         _ => '저장하지 못했어요. 잠시 뒤 다시 해 주세요.',
       });
     }

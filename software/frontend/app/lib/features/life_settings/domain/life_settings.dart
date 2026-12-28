@@ -51,6 +51,12 @@ DateTime kstDayAt(DateTime t, {int days = 0, required int minute}) {
 /// [from]부터 [to]까지의 길이(분). 자정을 넘으면 다음 날까지 센다. 같으면 0.
 int nightLengthOf(int from, int to) => (to - from) % _dayMin;
 
+/// 확인 시작이 깨어 계신 시간(24시간 - 밤) 안에 오는지 (서버 check와 같다).
+/// 기기는 일어나시는 때부터 무동작을 다시 세고 밤에는 여쭤보지 않으므로,
+/// 밤 + 확인 시작이 24시간 이상이면 무응답 확인이 시작되지 않는다.
+bool idleFitsDay(int from, int to, int idleLimitMin) =>
+    nightLengthOf(from, to) + idleLimitMin < _dayMin;
+
 /// [from]~[to]에서 [minute]분이 밤인지 (끝은 들지 않는다)
 bool isNightMinuteOf(int from, int to, int minute) {
   final m = minute % _dayMin;

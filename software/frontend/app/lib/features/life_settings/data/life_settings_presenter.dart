@@ -63,6 +63,18 @@ String? nightError(int from, int to) {
   return null;
 }
 
+/// 확인 시작이 깨어 계신 시간 안에 오지 않으면 그 까닭, 맞으면 null.
+/// 주무시는 시간 자체가 틀리면 [nightError]만 보이도록 null.
+String? idleError(int from, int to, int idleLimitMin) {
+  if (nightError(from, to) != null || idleFitsDay(from, to, idleLimitMin)) {
+    return null;
+  }
+  final night = Duration(minutes: nightLengthOf(from, to));
+  return '주무시는 시간이 ${span(night)}이라 확인 시작 '
+      '${span(Duration(minutes: idleLimitMin))}이면 깨어 계신 동안 여쭤보지 못해요. '
+      '더 짧게 골라 주세요.';
+}
+
 /// 외출 끝 시각이 맞지 않으면 그 까닭, 맞으면 null
 String? awayError(DateTime until, DateTime now) {
   if (!until.isAfter(now)) return '외출이 끝나는 때가 이미 지났어요. 다시 골라 주세요.';

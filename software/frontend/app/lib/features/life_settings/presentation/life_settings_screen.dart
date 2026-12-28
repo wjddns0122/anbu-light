@@ -131,6 +131,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     final until = _away ? _until : null;
     final problem =
         nightError(_from, _to) ??
+        idleError(_from, _to, _idle) ??
         (until == null ? null : awayError(until, now));
     if (problem != null) {
       showAppMessage(context, problem);
@@ -165,6 +166,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   @override
   Widget build(BuildContext context) {
     final nightProblem = nightError(_from, _to);
+    final idleProblem = idleError(_from, _to, _idle);
     final until = _until;
     final awayProblem = _away && until != null
         ? awayError(until, DateTime.now())
@@ -234,6 +236,10 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
           ],
         ),
         const SizedBox(height: AppSpace.s8),
+        if (idleProblem != null) ...[
+          Text(idleProblem, style: red),
+          const SizedBox(height: AppSpace.s6),
+        ],
         const HelpLine(
           text: '낮에 움직임이 이만큼 없으면 가족 목소리로 여쭤봐요. 짧을수록 빨리 알지만 잘못 울림이 늘어요.',
           icon: AppIcons.info,

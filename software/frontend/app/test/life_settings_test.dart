@@ -140,6 +140,23 @@ void main() {
       expect(nightError(hm(9), hm(23, 10)), contains('14시간 10분'));
     });
 
+    test('밤 + 확인 시작이 24시간 이상이면 확인이 시작되지 않아 막는다', () {
+      expect(idleFitsDay(hm(19, 10), hm(7), 720), isTrue); // 11시간 50분 + 12시간
+      expect(idleFitsDay(hm(19), hm(7), 720), isFalse); // 12시간 + 12시간
+      expect(idleFitsDay(hm(18), hm(8), 480), isTrue); // 14시간 + 8시간
+      expect(idleError(hm(19, 10), hm(7), 720), isNull);
+      expect(
+        idleError(hm(19), hm(7), 720),
+        '주무시는 시간이 12시간이라 확인 시작 12시간이면 깨어 계신 동안 여쭤보지 못해요. 더 짧게 골라 주세요.',
+      );
+      expect(idleError(hm(18), hm(8), 720), contains('14시간이라'));
+      // 주무시는 시간 자체가 틀리면 그 까닭만 보인다
+      expect(idleError(hm(18), hm(8, 10), 720), isNull);
+      for (final idle in idleLimitChoices.where((c) => c < 720)) {
+        expect(idleError(hm(18), hm(8), idle), isNull);
+      }
+    });
+
     test('시각은 10분 단위다', () {
       expect(nightError(hm(22, 5), hm(7)), '시각은 10분 단위로 골라 주세요.');
       expect(nightError(hm(22), hm(6, 59)), '시각은 10분 단위로 골라 주세요.');
@@ -357,7 +374,7 @@ void main() {
       for (final (body, text) in [
         ({'code': 'PGRST202', 'message': 'not found'}, '준비 중'),
         ({'code': 'P0001', 'message': 'not_member'}, '보호자나 담당자만'),
-        ({'code': 'P0001', 'message': 'invalid_input'}, '3~14시간'),
+        ({'code': 'P0001', 'message': 'invalid_input'}, '24시간보다 짧게'),
         ({'code': 'P0001', 'message': 'boom'}, '저장하지 못했어요'),
       ]) {
         error = body;
@@ -580,6 +597,34 @@ void main() {
       await tap(tester, find.text('저장'));
       expect(repo.saves, isEmpty);
       expect(find.text(message), findsNWidgets(2)); // 화면 + 위쪽 안내
+    });
+
+    testWidgets('주무시는 시간 12시간에 확인 12시간이면 저장하지 않고 까닭을 보인다', (tester) async {
+      await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      // 주무시는 시간 19:00 (19:00~07:00, 12시간)
+      await tap(tester, find.text('22:00'));
+      await _turn(tester, 'hour-wheel', 19);
+      await tap(tester, find.text('이 시각으로 정하기'));
+      const message =
+          '주무시는 시간이 12시간이라 확인 시작 12시간이면 깨어 계신 동안 여쭤보지 못해요. 더 짧게 골라 주세요.';
+      expect(find.text(message), findsNothing);
+      await tap(tester, find.text('12시간'));
+      expect(find.text(message), findsOneWidget);
+      await tap(tester, find.text('저장'));
+      expect(repo.saves, isEmpty);
+      expect(find.text(message), findsNWidgets(2)); // 화면 + 위쪽 안내
+
+      // 8시간으로 줄이면 까닭이 사라지고 저장된다
+      await closeMessage(tester);
+      await tap(tester, find.text('8시간'));
+      expect(find.text(message), findsNothing);
+      await tap(tester, find.text('저장'));
+      expect(repo.saves.single.$2.idleLimitMin, 480);
     });
 
     testWidgets('외출을 끄고 저장하면 부재 없음으로 저장한다', (tester) async {
