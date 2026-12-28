@@ -70,8 +70,12 @@ abstract final class AppSize {
   /// 와이파이 줄 아이콘 칸
   static const double iconBox = 26;
 
-  /// A1 로고
+  /// A1 로고 상자와 그 안의 로고, A0 아이콘 상자
   static const double logo = 52;
+  static const double logoSymbol = 36;
+
+  /// A0 글자 견본 칸
+  static const double textSample = 40;
 
   /// A2 코드 칸·숫자 키패드
   static const double codeCell = 56;

@@ -44,15 +44,15 @@ class ScrollBody extends StatelessWidget {
   }
 }
 
-/// 위쪽 고정 영역 + 스크롤 본문 + 아래 고정 "위급하면 119"로 된 기본 화면 틀.
-/// 119 띠는 스크롤해도 가려지지 않게 본문 밖에 둔다 (F7 상시 표시).
+/// 위쪽 고정 영역 + 스크롤 본문으로 된 기본 화면 틀.
+/// 알림이 진행 중인 화면은 아래에 "위급하면 119"를 고정한다 ([emergencyBanner]).
 class AppPage extends StatelessWidget {
   const AppPage({
     super.key,
     required this.body,
     this.header,
     this.backgroundColor = AppColors.background,
-    this.emergencyBanner = true,
+    this.emergencyBanner = false,
     this.bannerSide = AppSpace.s16,
   });
 
@@ -60,7 +60,7 @@ class AppPage extends StatelessWidget {
   final Widget body;
   final Color backgroundColor;
 
-  /// 개발용 화면만 끈다.
+  /// 위급할 때만 켠다 (F7): 진행 중인 알림의 상세. 홈은 [EmergencyFooter]를 직접 쓴다.
   final bool emergencyBanner;
 
   /// 119 띠 좌우 여백. 본문 좌우 여백과 맞춘다.
@@ -77,21 +77,50 @@ class AppPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ?header,
-            Expanded(child: body),
-            // 키보드가 올라와 있을 때는 입력칸 자리를 위해 잠시 숨긴다.
-            if (emergencyBanner && MediaQuery.viewInsetsOf(context).bottom == 0)
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  bannerSide,
-                  AppSpace.s8,
-                  bannerSide,
-                  AppSpace.s12,
-                ),
-                child: const EmergencyBanner(),
+            Expanded(
+              child: EmergencyFooter(
+                show: emergencyBanner,
+                side: bannerSide,
+                child: body,
               ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 본문 아래에 "위급하면 119"를 고정한다 (F7). 위급할 때만 보인다:
+/// 진행 중인 알림의 상세(B5·온도·끊김)와 알림 상태의 홈. 비상(B6·B9)은 큰 119 버튼을 쓴다.
+/// 스크롤해도 가려지지 않게 본문 밖에 둔다.
+class EmergencyFooter extends StatelessWidget {
+  const EmergencyFooter({
+    super.key,
+    required this.child,
+    this.show = true,
+    this.side = AppSpace.s16,
+  });
+
+  final Widget child;
+  final bool show;
+
+  /// 좌우 여백. 본문 좌우 여백과 맞춘다.
+  final double side;
+
+  @override
+  Widget build(BuildContext context) {
+    // 키보드가 올라와 있을 때는 입력칸 자리를 위해 잠시 숨긴다.
+    if (!show || MediaQuery.viewInsetsOf(context).bottom > 0) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: child),
+        Padding(
+          padding: EdgeInsets.fromLTRB(side, AppSpace.s8, side, AppSpace.s12),
+          child: const EmergencyBanner(),
+        ),
+      ],
     );
   }
 }

@@ -13,6 +13,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/charts/ring_chart.dart';
 import '../../../core/widgets/layout.dart';
+import '../../onboarding/presentation/onboarding_providers.dart';
 import 'registration_providers.dart';
 
 /// A8 등록 완료. 기기의 첫 소식이 올 때까지 10초마다 다시 본다.
@@ -49,6 +50,7 @@ class _RegistrationDoneScreenState
 
   @override
   Widget build(BuildContext context) {
+    final notificationsOn = ref.watch(notificationStatusProvider).value?.on;
     return AppPage(
       bannerSide: AppSpace.s20,
       body: AsyncBody(
@@ -87,7 +89,7 @@ class _RegistrationDoneScreenState
                 spacing: AppSpace.s4,
                 children: [
                   Text(
-                    connected ? '${home!.alias} 준비를 마쳤어요' : '기기 소식을 기다리고 있어요',
+                    connected ? '${home!.alias} 등록을 마쳤어요' : '기기 소식을 기다리고 있어요',
                     style: AppText.title24,
                     textAlign: TextAlign.center,
                   ),
@@ -112,6 +114,13 @@ class _RegistrationDoneScreenState
                     value: connected ? '받음' : '기다리는 중',
                     done: connected,
                   ),
+                  if (notificationsOn != null)
+                    _CompletionRow(
+                      label: '알림 받기',
+                      value: notificationsOn ? '켜짐' : '꺼짐',
+                      done: notificationsOn,
+                      notDoneIcon: AppIcons.triangleAlert,
+                    ),
                 ],
               ),
               const _WatchFlowCard(),
@@ -130,11 +139,15 @@ class _CompletionRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.done,
+    this.notDoneIcon = AppIcons.hourglass,
   });
 
   final String label;
   final String value;
   final bool done;
+
+  /// 아직이면 보일 아이콘 (기다리는 중 / 꺼짐)
+  final AppIcons notDoneIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +163,7 @@ class _CompletionRow extends StatelessWidget {
             size: AppSize.circle22,
             color: done ? AppColors.green100 : AppColors.amber100,
             child: AppIcon(
-              done ? AppIcons.check : AppIcons.hourglass,
+              done ? AppIcons.check : notDoneIcon,
               size: AppIconSize.xxs,
               color: done ? AppColors.green700 : AppColors.amber800,
             ),

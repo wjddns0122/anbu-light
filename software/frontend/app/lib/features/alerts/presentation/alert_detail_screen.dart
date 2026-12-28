@@ -87,6 +87,11 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
       null => null,
     };
     return AppPage(
+      // 진행 중인 알림만 119 띠를 둔다 (F7). 비상(B6)은 큰 119 버튼이 먼저 있다.
+      emergencyBanner: switch (detail.value) {
+        EmergencyAlert() || null => false,
+        final a => a.state != AlertState.closed,
+      },
       header: BackTitleBar(
         title: '알림',
         trailing: status == null ? null : StatusBadge(status),

@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/routes.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
+import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/auth_repository.dart';
@@ -73,20 +73,7 @@ class _LoginEmailScreenState extends ConsumerState<LoginEmailScreen> {
             child: GestureDetector(
               // 개발용: 로고를 길게 누르면 화면 목록
               onLongPress: kDebugMode ? () => context.push(Routes.dev) : null,
-              child: Container(
-                width: AppSize.logo,
-                height: AppSize.logo,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(AppSpace.s14),
-                ),
-                alignment: Alignment.center,
-                child: const AppIcon(
-                  AppIcons.bell,
-                  size: AppIconSize.hero,
-                  color: AppColors.primaryForeground,
-                ),
-              ),
+              child: const AppLogo(),
             ),
           ),
           const SizedBox(height: AppSpace.s20),

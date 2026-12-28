@@ -205,6 +205,7 @@ class AlertHome extends HomeState {
     required this.time,
     required this.description,
     required this.progressText,
+    this.acknowledged = false,
   });
 
   /// 비상 버튼이면 true (`emergency`), 무응답·온도면 false (`alert`)
@@ -216,6 +217,9 @@ class AlertHome extends HomeState {
 
   /// "보호자2가 09:41에 확인 · 처리 중"
   final String progressText;
+
+  /// 누군가 이미 확인했는지 (알림 상태가 `open`이 아님). B9 "확인했어요"를 끈다.
+  final bool acknowledged;
 
   @override
   HouseholdStatus get status =>

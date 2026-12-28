@@ -7,6 +7,8 @@ import 'package:anbu_guardian/features/alerts/data/mock_alert_repository.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_providers.dart';
+import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
+import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -93,6 +95,31 @@ void main() {
     expect(repo.closed, isEmpty);
     expect(locationOf(router), Routes.alertDetail(_a102));
     expect(find.text('확인함'), findsOneWidget);
+  });
+
+  testWidgets('B9 홈 · 비상에서 바로 119·어르신께 전화·확인했어요를 누른다', (tester) async {
+    await pumpApp(tester, container, signedIn: true);
+    container
+        .read(selectedHouseholdProvider.notifier)
+        .select(MockHomeRepository.emergencyId);
+    await goTo(tester, container, Routes.home);
+    expect(find.text('119에 전화하기'), findsOneWidget);
+    expect(find.text('어르신께 전화'), findsOneWidget);
+    await tap(tester, find.text('확인했어요'));
+    expect(repo.calls, ['acknowledge ${MockAlertRepository.emergencyId}']);
+    expect(repo.closed, isEmpty);
+  });
+
+  testWidgets('홈 · 알림은 이미 확인한 알림이면 확인 버튼 없이 상세로 보낸다', (tester) async {
+    final router = await pumpApp(tester, container, signedIn: true);
+    container
+        .read(selectedHouseholdProvider.notifier)
+        .select(MockHomeRepository.alertId);
+    await goTo(tester, container, Routes.home);
+    expect(find.text('119에 전화하기'), findsNothing);
+    expect(find.text('확인했어요'), findsNothing);
+    await tap(tester, find.text('알림 열고 처리하기'));
+    expect(locationOf(router), Routes.alertDetail(_a102));
   });
 
   testWidgets('방문 요청은 알림을 닫지 않는다', (tester) async {
