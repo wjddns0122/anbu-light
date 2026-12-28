@@ -2,8 +2,10 @@
 /// 시각은 한국 시간으로 보인다 (`alert_presenter.dart`와 같은 방식).
 library;
 
-import '../../alerts/data/alert_presenter.dart' show hm, hms, md, when;
+import '../../alerts/data/alert_presenter.dart' show hms, md, when;
 import '../../alerts/domain/alert_models.dart';
+import '../../life_settings/data/life_settings_presenter.dart' show spokenTime;
+import '../../life_settings/domain/life_settings.dart' show kstMinuteOf;
 import '../domain/voice_push_models.dart';
 
 class VoicePushView {
@@ -40,12 +42,14 @@ VoicePushView presentVoicePush(
   bool stale = false,
 }) {
   final status = p.statusAt(now);
-  final morning = morningDay(p.playAfter, now);
+  // 가구의 일어나시는 시각 (F14, 기본 "아침 7시")
+  final wake = spokenTime(kstMinuteOf(p.playAfter));
+  final morning = '${morningDay(p.playAfter, now)} $wake';
   final (title, subtitle) = switch (status) {
     VoicePushStatus.sending => ('음성을 보내고 있어요', '$alias 기기가 받으면 바로 틀어요'),
     VoicePushStatus.scheduled => (
-      '아침 7시에 틀어 드려요',
-      '$alias 기기에서 $morning 아침 7시에 재생돼요',
+      '$wake에 틀어 드려요',
+      '$alias 기기에서 $morning에 재생돼요',
     ),
     VoicePushStatus.delivered => (
       '기기가 받았어요',
@@ -99,8 +103,8 @@ VoicePushView presentVoicePush(
         VoicePushStatus.scheduled => [
           TimelineEntry(
             time: '지금',
-            label: '아침 7시를 기다리는 중',
-            detail: '$morning 아침 7시(${hm(p.playAfter)})에 기기로 보내요',
+            label: '$wake${wake.endsWith('분') ? '을' : '를'} 기다리는 중',
+            detail: '$morning에 기기로 보내요',
             tone: TimelineTone.closed,
           ),
         ],

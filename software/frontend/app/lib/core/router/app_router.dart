@@ -18,6 +18,7 @@ import '../../features/device_registration/presentation/registration_done_screen
 import '../../features/device_registration/presentation/voice_record_screen.dart';
 import '../../features/device_registration/presentation/wifi_setup_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/life_settings/presentation/life_settings_screen.dart';
 import '../../features/onboarding/presentation/notification_permission_screen.dart';
 import '../../features/settings/presentation/my_profile_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -81,7 +82,7 @@ void pushAlertDetail(GoRouter router, String alertId) {
 }
 
 /// 음성을 받을 가구. 홈에서 누른 가구를 녹음·전달 상태 화면까지 그대로 넘긴다.
-RegisteredHousehold? _pushHome(GoRouterState state) => switch (state.extra) {
+RegisteredHousehold? _household(GoRouterState state) => switch (state.extra) {
   final RegisteredHousehold h => h,
   _ => null,
 };
@@ -104,13 +105,13 @@ final _routes = <RouteBase>[
   // 음성 바로 보내기 (F12, 하단 탭 없음)
   GoRoute(
     path: Routes.voicePush,
-    builder: (_, state) => VoicePushRecordScreen(home: _pushHome(state)),
+    builder: (_, state) => VoicePushRecordScreen(home: _household(state)),
   ),
   GoRoute(
     path: '${Routes.voicePush}/sent/:id',
     builder: (_, state) => VoicePushStatusScreen(
       pushId: state.pathParameters['id']!,
-      home: _pushHome(state),
+      home: _household(state),
     ),
   ),
 
@@ -174,6 +175,14 @@ final _routes = <RouteBase>[
               GoRoute(
                 path: 'text-size',
                 builder: (_, _) => const TextSizeScreen(fromSettings: true),
+              ),
+              GoRoute(
+                path: 'life',
+                // 다른 가구로 열면 고치던 화면을 이어 쓰지 않는다
+                builder: (_, state) => LifeSettingsScreen(
+                  key: ValueKey(_household(state)?.householdId),
+                  home: _household(state),
+                ),
               ),
               GoRoute(
                 path: 'notifications',

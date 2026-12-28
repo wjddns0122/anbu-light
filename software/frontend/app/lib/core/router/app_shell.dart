@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../theme/app_colors.dart';
@@ -6,11 +9,24 @@ import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/app_icon.dart';
 
+/// 하단 탭을 눌러 떠나기 전에 물을 것이 있는 화면이 [ask]를 넣어 둔다.
+/// 탭으로 떠나는 것은 PopScope를 거치지 않는다.
+class TabLeaveGuard {
+  /// [from] 탭에서 [to] 탭을 눌렀을 때 떠나도 되면 true. 둘이 같으면 그 탭의 첫 화면으로 가서
+  /// 위의 화면이 닫히고, 다르면 화면이 뒤에 남는다.
+  Future<bool> Function({required int from, required int to})? ask;
+}
+
+final tabLeaveGuardProvider = Provider<TabLeaveGuard>((_) => TabLeaveGuard());
+
 /// 하단 탭(홈·알림·활동·설정)이 있는 화면 틀. Figma "앱/하단 탭".
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
+
+  /// 설정 탭의 순서 (홈·알림·활동·설정)
+  static const settingsTab = 3;
 
   /// 다음에 누르면 첫 화면부터 열 탭. 탭은 마지막 화면을 기억하므로,
   /// 다 끝난 화면(B8 처리 완료 등)에서 떠날 때 여기에 넣는다.
@@ -23,17 +39,24 @@ class AppShell extends StatelessWidget {
     shell.goBranch(target);
   }
 
+  Future<void> _go(TabLeaveGuard guard, int i) async {
+    final from = navigationShell.currentIndex;
+    if (guard.ask case final ask?) {
+      if (!await ask(from: from, to: i)) return;
+    }
+    navigationShell.goBranch(
+      i,
+      initialLocation: i == from || _resetOnReturn.remove(i),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: AppBottomNav(
         currentIndex: navigationShell.currentIndex,
-        onTap: (i) => navigationShell.goBranch(
-          i,
-          initialLocation:
-              i == navigationShell.currentIndex || _resetOnReturn.remove(i),
-        ),
+        onTap: (i) => unawaited(_go(ref.read(tabLeaveGuardProvider), i)),
       ),
     );
   }

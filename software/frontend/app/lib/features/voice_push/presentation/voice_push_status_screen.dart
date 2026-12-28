@@ -138,7 +138,7 @@ class _VoicePushStatusScreenState extends ConsumerState<VoicePushStatusScreen> {
                       : '2분이 지나 자동으로 확인하지 않아요.',
                   icon: AppIcons.info,
                 ),
-              // 아침 대기는 다시 읽지 않으므로, 켜 둔 채 7시가 지나면 누르게 한다
+              // 아침 대기는 다시 읽지 않으므로, 켜 둔 채 그 시각이 지나면 누르게 한다
               if (stopped || scheduled)
                 TextAction(label: '다시 확인하기', onPressed: _restart),
               const Spacer(),

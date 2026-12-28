@@ -10,6 +10,8 @@ import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
 import 'package:anbu_guardian/features/device_registration/presentation/registration_providers.dart';
+import 'package:anbu_guardian/features/life_settings/domain/life_settings.dart';
+import 'package:anbu_guardian/features/life_settings/presentation/life_settings_providers.dart';
 import 'package:anbu_guardian/features/voice/domain/voice_audio.dart';
 import 'package:anbu_guardian/features/voice/domain/voice_recording.dart';
 import 'package:anbu_guardian/features/voice/presentation/voice_providers.dart';
@@ -564,7 +566,7 @@ void main() {
       final q = sent.single.url.queryParameters;
       expect(sent.single.url.path, '/rest/v1/voice_pushes');
       expect(q['id'], 'eq.p1');
-      expect(q['limit'], '1');
+      expect(q['limit'], '1'); // maybeSingle이 아닌 목록으로 읽어야 표가 없을 때 PGRST205를 안다
       expect(q['select'], contains('member:members(display_name)'));
       expect(p.duration, const Duration(seconds: 12));
       expect(p.deliveredAt, DateTime.utc(2026, 12, 24, 1, 5, 3));
@@ -572,6 +574,23 @@ void main() {
       expect(
         p.statusAt(DateTime.utc(2026, 12, 24, 1, 6)),
         VoicePushStatus.delivered,
+      );
+    });
+
+    test('표가 서버에 아직 없으면(PGRST205) 준비 중이라고 한다', () async {
+      respond = (r) => json(r, {
+        'code': 'PGRST205',
+        'message': "Could not find the table 'public.voice_pushes'",
+      }, 404);
+      await expectLater(
+        repo().fetch('p1'),
+        throwsA(
+          isA<VoicePushException>().having(
+            (e) => e.message,
+            'message',
+            contains('준비 중'),
+          ),
+        ),
       );
     });
 
@@ -603,6 +622,7 @@ void main() {
       String location = Routes.voicePush,
       RegisteredHousehold? home = _home,
       double textScale = 1,
+      LifeSettings? life,
     }) => pumpApp(
       tester,
       container = ProviderContainer(
@@ -612,6 +632,8 @@ void main() {
           voicePushRepositoryProvider.overrideWithValue(repo),
           voicePushClockProvider.overrideWithValue(() => now),
           registeredHouseholdProvider.overrideWith((ref) async => home),
+          if (life != null)
+            lifeSettingsProvider('h1').overrideWith((ref) async => life),
         ],
       ),
       signedIn: true,
@@ -726,7 +748,7 @@ void main() {
       await tap(tester, find.text('그만 듣기'));
 
       await tap(tester, find.text('보내기'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsNothing);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
       final s = repo.sent.single;
       expect(s.householdId, 'h1');
       expect(
@@ -776,7 +798,7 @@ void main() {
       await open(tester);
       await recordStop(tester, 2);
       await tap(tester, find.text('보내기'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsOneWidget);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsOneWidget);
       expect(find.text('내일 아침 7시에 기기에서 재생돼요'), findsOneWidget);
       await tap(tester, find.text('아침 7시에 틀기로 보내기'));
       expect(repo.sent.single.playAfter, _kst(25, 7));
@@ -786,6 +808,155 @@ void main() {
       final reads = repo.fetches;
       await tick(tester, 3);
       expect(repo.fetches, reads);
+    });
+
+    const late = LifeSettings(nightFrom: 23 * 60, nightTo: 6 * 60 + 30);
+
+    testWidgets('가구가 아직 안 주무시는 시간(22:30, 주무시는 시간 23:00~)이면 묻지 않고 바로 튼다', (
+      tester,
+    ) async {
+      now = _kst(24, 22, 30); // 기본(22~7시)으로는 밤이다
+      await open(tester, life: late);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
+      expect(repo.sent.single.playAfter, isNull);
+      await close(tester);
+    });
+
+    testWidgets('가구의 주무시는 시간이면 묻고, 일어나시는 시각(06:30)에 튼다', (tester) async {
+      now = _kst(24, 23, 30);
+      await open(tester, life: late);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      expect(find.text('내일 아침 6시 30분에 기기에서 재생돼요'), findsOneWidget);
+      await tap(tester, find.text('아침 6시 30분에 틀기로 보내기'));
+      expect(repo.sent.single.playAfter, _kst(25, 6, 30));
+      expect(find.text('아침 6시 30분에 틀어 드려요'), findsOneWidget);
+      expect(find.text('아침 6시 30분을 기다리는 중'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('밤인지는 홈에 보이는 집이 아니라 받을 집의 생활 시간으로 정한다', (tester) async {
+      now = _kst(24, 22, 30);
+      final asked = <String>[];
+      container = ProviderContainer(
+        overrides: [
+          voiceRecorderProvider.overrideWithValue(() => mic),
+          voicePlayerProvider.overrideWithValue(() => speaker),
+          voicePushRepositoryProvider.overrideWithValue(repo),
+          voicePushClockProvider.overrideWithValue(() => now),
+          registeredHouseholdProvider.overrideWith((ref) async => _home),
+          lifeSettingsProvider.overrideWith((ref, id) async {
+            asked.add(id);
+            return id == 'h3' ? late : LifeSettings.defaults;
+          }),
+        ],
+      );
+      final router = await pumpApp(tester, container, signedIn: true);
+      asked.clear();
+      const tapped = RegisteredHousehold(householdId: 'h3', alias: '상계동 G');
+      unawaited(router.push(Routes.voicePush, extra: tapped));
+      await tester.pumpAndSettle();
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      expect(asked, contains('h3'));
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
+      expect(repo.sent.single.householdId, 'h3');
+      await close(tester);
+    });
+
+    /// 생활 시간 읽기를 [read]로 바꿔 녹음까지 한다
+    Future<void> recordWith(
+      WidgetTester tester,
+      Future<LifeSettings> Function() read,
+    ) async {
+      await pumpApp(
+        tester,
+        container = ProviderContainer(
+          retry: (_, _) => null,
+          overrides: [
+            voiceRecorderProvider.overrideWithValue(() => mic),
+            voicePlayerProvider.overrideWithValue(() => speaker),
+            voicePushRepositoryProvider.overrideWithValue(repo),
+            voicePushClockProvider.overrideWithValue(() => now),
+            registeredHouseholdProvider.overrideWith((ref) async => _home),
+            lifeSettingsProvider('h1').overrideWith((ref) => read()),
+          ],
+        ),
+        signedIn: true,
+        location: Routes.voicePush,
+      );
+      await recordStop(tester, 2);
+    }
+
+    testWidgets('미리 읽은 생활 시간이 실패했으면 보낼 때 다시 읽는다', (tester) async {
+      now = _kst(24, 22, 30);
+      var fail = true;
+      await recordWith(
+        tester,
+        () async => fail ? throw Exception('offline') : late,
+      );
+      fail = false;
+      await tap(tester, find.text('보내기'));
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
+      expect(repo.sent, hasLength(1));
+      await close(tester);
+    });
+
+    testWidgets('생활 시간을 3초 안에 읽지 못하면 기본 22~7시로 묻는다', (tester) async {
+      now = _kst(24, 22, 30);
+      await recordWith(tester, () => Completer<LifeSettings>().future);
+      await tap(tester, find.text('보내기'));
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsOneWidget);
+      expect(repo.sent, isEmpty);
+    });
+
+    testWidgets('다시 읽기가 실패해도 받아 둔 생활 시간으로 정한다', (tester) async {
+      now = _kst(24, 22, 30); // 기본으로는 밤, 이 집은 아직 아니다
+      var fail = false;
+      await recordWith(
+        tester,
+        () async => fail ? throw Exception('offline') : late,
+      );
+      fail = true;
+      container.invalidate(lifeSettingsProvider);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('보내기'));
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
+      expect(repo.sent, hasLength(1));
+      await close(tester);
+    });
+
+    testWidgets('생활 시간을 읽는 동안 나가려 하면 보내지 않는다', (tester) async {
+      now = _kst(24, 10);
+      final life = Completer<LifeSettings>();
+      await recordWith(tester, () => life.future);
+      await tap(tester, find.text('보내기'));
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('녹음을 지우고 나갈까요?'), findsOneWidget);
+      life.complete(LifeSettings.defaults);
+      await tester.pumpAndSettle();
+      expect(repo.sent, isEmpty);
+      await tap(tester, find.text('머무르기'));
+      await tap(tester, find.text('보내기'));
+      expect(repo.sent, hasLength(1));
+      await close(tester);
+    });
+
+    testWidgets('글자 2배여도 "아침 6시 30분" 시트와 전달 상태가 넘치지 않는다', (tester) async {
+      now = _kst(24, 23, 30);
+      await open(tester, life: late, textScale: 2);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.text('아침 6시 30분에 틀기로 보내기'));
+      expect(find.text('아침 6시 30분에 틀어 드려요'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester);
     });
 
     testWidgets('밤에 "지금 바로 틀기"를 고르면 바로 틀고, 시트를 닫으면 보내지 않는다', (tester) async {
