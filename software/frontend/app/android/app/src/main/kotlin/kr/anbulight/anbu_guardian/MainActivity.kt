@@ -207,11 +207,16 @@ class MainActivity : FlutterActivity() {
         // 채널은 Android 8부터 있다. 앱이 켜질 때 만든다 (fcm_push_messaging.dart의 alertChannel).
         val channelOn = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             notifications.getNotificationChannel("anbu_alerts")
-                .let { it == null || it.importance >= NotificationManager.IMPORTANCE_DEFAULT }
+                .let {
+                    it == null ||
+                        (it.importance >= NotificationManager.IMPORTANCE_DEFAULT && it.sound != null)
+                }
         return mapOf(
             "allowed" to notifications.areNotificationsEnabled(),
             "channel" to channelOn,
             "battery" to power.isIgnoringBatteryOptimizations(packageName),
+            // 한 번 거절한 뒤에만 true다 (Android 13 이상)
+            "askAgain" to shouldShowRequestPermissionRationale("android.permission.POST_NOTIFICATIONS"),
         )
     }
 

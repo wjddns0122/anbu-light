@@ -10,6 +10,9 @@ class MockSettingsRepository implements SettingsRepository {
       MyProfile(name: _name, maskedEmail: 'b•••@example.com', phone: _phone);
 
   @override
+  Future<Map<String, String>> fetchHouseholdAliases() async => const {};
+
+  @override
   Future<int> countGuardians(String householdId) async => 2;
 
   @override
