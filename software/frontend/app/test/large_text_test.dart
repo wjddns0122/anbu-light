@@ -29,6 +29,8 @@ void main() {
     Routes.voice,
     Routes.voiceRecord,
     Routes.settingsWifi,
+    Routes.settingsNotifications,
+    Routes.settingsProfile,
   ];
 
   for (final path in signedOut) {

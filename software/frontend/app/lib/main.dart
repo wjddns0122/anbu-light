@@ -6,12 +6,31 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/supabase_config.dart';
+import 'features/activity/data/supabase_activity_repository.dart';
+import 'features/activity/presentation/activity_providers.dart';
+import 'features/alerts/data/supabase_alert_repository.dart';
+import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/auth/presentation/auth_providers.dart';
+import 'features/device_registration/data/platform_device_wifi_client.dart';
+import 'features/device_registration/data/supabase_registration_repository.dart';
+import 'features/device_registration/presentation/registration_providers.dart';
+import 'features/device_registration/presentation/widgets/camera_qr_scanner.dart';
+import 'features/home/data/supabase_home_repository.dart';
+import 'features/home/presentation/home_providers.dart';
 import 'features/push/data/fcm_push_messaging.dart';
 import 'features/push/data/supabase_push_token_registry.dart';
 import 'features/push/domain/push_service.dart';
 import 'features/push/presentation/push_providers.dart';
+import 'features/calls/data/elder_phone_stores.dart';
+import 'features/calls/presentation/call_elder.dart';
+import 'features/onboarding/data/device_notification_setup_repository.dart';
+import 'features/onboarding/presentation/onboarding_providers.dart';
+import 'features/settings/data/supabase_settings_repository.dart';
+import 'features/settings/presentation/settings_providers.dart';
+import 'features/voice/data/device_voice_audio.dart';
+import 'features/voice/data/supabase_voice_repository.dart';
+import 'features/voice/presentation/voice_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,10 +58,49 @@ Future<void> main() async {
           authRepositoryProvider.overrideWithValue(
             SupabaseAuthRepository(Supabase.instance.client.auth),
           ),
+        // 홈(F3)·알림(F4)·활동(F8)·기기 등록(F10)·음성(F9)·설정은 서버와 연결했다.
+        if (SupabaseConfig.isSet)
+          homeRepositoryProvider.overrideWithValue(
+            SupabaseHomeRepository(Supabase.instance.client),
+          ),
+        if (SupabaseConfig.isSet)
+          activityRepositoryProvider.overrideWithValue(
+            SupabaseActivityRepository(Supabase.instance.client),
+          ),
+        if (SupabaseConfig.isSet)
+          alertRepositoryProvider.overrideWithValue(
+            SupabaseAlertRepository(Supabase.instance.client),
+          ),
         if (SupabaseConfig.isSet)
           pushTokenRegistryProvider.overrideWithValue(
             SupabasePushTokenRegistry(Supabase.instance.client),
           ),
+        if (SupabaseConfig.isSet)
+          registrationRepositoryProvider.overrideWithValue(
+            SupabaseRegistrationRepository(Supabase.instance.client),
+          ),
+        if (SupabaseConfig.isSet)
+          voiceRepositoryProvider.overrideWithValue(
+            SupabaseVoiceRepository(Supabase.instance.client),
+          ),
+        if (SupabaseConfig.isSet)
+          settingsRepositoryProvider.overrideWithValue(
+            SupabaseSettingsRepository(Supabase.instance.client),
+          ),
+        elderPhoneStoreProvider.overrideWithValue(PrefsElderPhoneStore()),
+        if (!kIsWeb) ...[
+          deviceWifiClientProvider.overrideWithValue(
+            const PlatformDeviceWifiClient(),
+          ),
+          notificationSetupRepositoryProvider.overrideWithValue(
+            const DeviceNotificationSetupRepository(),
+          ),
+          voiceRecorderProvider.overrideWithValue(DeviceVoiceRecorder.new),
+          voicePlayerProvider.overrideWithValue(DeviceVoicePlayer.new),
+          qrScannerProvider.overrideWithValue(
+            (onCode) => CameraQrScanner(onCode: onCode),
+          ),
+        ],
         // Firebase 설정이 없으면(개발용) 푸시 없이 띄운다.
         if (push != null) pushMessagingProvider.overrideWithValue(push),
       ],

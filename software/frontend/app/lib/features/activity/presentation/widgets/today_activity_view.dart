@@ -8,9 +8,25 @@ import '../../../../core/widgets/badges.dart';
 import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
+import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../../core/widgets/segmented_tabs.dart';
+import '../../../home/data/home_presenter.dart'
+    show nightFrom, nightTo, tempLow;
 import '../../domain/activity_models.dart';
+
+/// 하루 막대 수 (0시~24시)
+const _dayHours = 24;
+
+/// 값을 모두 담는 세로 범위. 기본 범위를 넘는 값이 있으면 넓힌다.
+(double, double) _yRange(List<double?> values, double lo, double hi) {
+  final v = values.whereType<double>();
+  if (v.isEmpty) return (lo, hi);
+  return (
+    v.fold(lo, (m, x) => x - 1 < m ? x - 1 : m),
+    v.fold(hi, (m, x) => x + 1 > m ? x + 1 : m),
+  );
+}
 
 /// C2 최근 활동 · 오늘
 class TodayActivityView extends StatefulWidget {
@@ -29,6 +45,8 @@ class _TodayActivityViewState extends State<TodayActivityView> {
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
+    final (tempLo, tempHi) = _yRange(d.temperatures, 12, 26);
+    final (humLo, humHi) = _yRange(d.humidities, 20, 60);
     return ScrollBody(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.s16,
@@ -64,23 +82,30 @@ class _TodayActivityViewState extends State<TodayActivityView> {
             children: [
               CardHeader(
                 title: '오늘 시간대별 움직임',
-                subtitle: '하계동 E · 카메라·마이크 없이 횟수만',
+                subtitle: '${d.alias} · ${d.motionNote}',
                 large: true,
                 trailing: PillBadge(
                   label: d.statusBadge,
-                  icon: AppIcons.circleCheck,
-                  tone: BadgeTone.green,
+                  icon: d.live ? AppIcons.circleCheck : AppIcons.info,
+                  tone: d.live ? BadgeTone.green : BadgeTone.zinc,
                 ),
               ),
+              // 기록이 없는 시간은 옅은 막대, 아직 오지 않은 시간은 비워 둔다 (I3 7절)
               AppBarChart(
-                values: d.hourlyMotion,
+                values: [
+                  ...d.hourlyMotion,
+                  for (var i = d.hourlyMotion.length; i < _dayHours; i++) 0,
+                ],
                 height: AppChart.h96,
                 gap: AppSpace.s2,
+                emptyColor: AppColors.zinc300,
                 colorAt: (i) => i == d.nowIndex ? AppColors.chart4 : null,
-                bands: [
+                // 기기의 밤 시간 (수면을 판정하지는 않는다, I3 7절)
+                bands: const [
+                  ChartBand(from: 0, to: nightTo, color: AppColors.zinc100),
                   ChartBand(
-                    from: d.sleepFrom,
-                    to: d.sleepTo,
+                    from: nightFrom,
+                    to: _dayHours,
                     color: AppColors.zinc100,
                   ),
                 ],
@@ -90,10 +115,16 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                 spacing: AppSpace.s14,
                 children: [
                   LegendItem(color: AppColors.chart2, label: '움직임'),
-                  LegendItem(color: AppColors.zinc200, label: '평소 수면'),
+                  LegendItem(color: AppColors.zinc300, label: '기록 없음'),
+                  LegendItem(
+                    color: AppColors.zinc200,
+                    label: '밤 $nightFrom~$nightTo시',
+                  ),
                   LegendItem(color: AppColors.chart4, label: '지금'),
                 ],
               ),
+              if (d.notice case final notice?)
+                HelpLine(text: notice, icon: AppIcons.info),
             ],
           ),
         ),
@@ -103,7 +134,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
             children: [
               CardHeader(
                 title: '온도 · 습도',
-                subtitle: '오늘 30분 평균',
+                subtitle: '오늘 시간별 평균',
                 large: true,
                 trailing: SegmentedTabs(
                   labels: const ['온도', '습도'],
@@ -114,10 +145,10 @@ class _TodayActivityViewState extends State<TodayActivityView> {
               if (_env == 0)
                 AppLineChart(
                   height: AppChart.h80,
-                  minY: 12,
-                  maxY: 26,
-                  threshold: d.lowTemperatureLimit,
-                  xMax: 23,
+                  minY: tempLo,
+                  maxY: tempHi,
+                  threshold: tempLow,
+                  xMax: _dayHours - 1,
                   fillOpacity: 0.18,
                   series: [
                     LineSeries(
@@ -131,9 +162,9 @@ class _TodayActivityViewState extends State<TodayActivityView> {
               else
                 AppLineChart(
                   height: AppChart.h80,
-                  minY: 20,
-                  maxY: 60,
-                  xMax: 23,
+                  minY: humLo,
+                  maxY: humHi,
+                  xMax: _dayHours - 1,
                   fillOpacity: 0.18,
                   series: [
                     LineSeries(
@@ -144,7 +175,7 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                     ),
                   ],
                 ),
-              const ChartAxis(labels: ['0시', '3시', '6시', '9시', '지금']),
+              const ChartAxis(labels: ['0시', '6시', '12시', '18시', '24시']),
               Wrap(
                 spacing: AppSpace.s14,
                 runSpacing: AppSpace.s4,
@@ -154,9 +185,9 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                           color: AppColors.chart1,
                           label: d.temperatureNow,
                         ),
-                        const LegendItem(
+                        LegendItem(
                           color: AppColors.red400,
-                          label: '15°C 아래 30분 → 알림',
+                          label: '${tempLow.round()}°C 아래 30분 → 알림',
                         ),
                       ]
                     : [

@@ -5,6 +5,7 @@ import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'app_card.dart';
 import 'app_icon.dart';
+import 'layout.dart';
 
 /// 빨간 바탕 알림 요약 (B5 "대답 없음", B6 "비상 버튼을 눌렀어요", 홈 알림 상태)
 class AlertNoticeCard extends StatelessWidget {
@@ -47,7 +48,7 @@ class AlertNoticeCard extends StatelessWidget {
                       .withColor(fg),
                 ),
               ),
-              Text(
+              TrailingTime(
                 time,
                 style: (strong ? AppText.body13.medium : AppText.caption12)
                     .withColor(fg),

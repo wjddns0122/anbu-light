@@ -25,10 +25,24 @@ export type Alert = {
   occurred_at: string | null;
 };
 
+// 방문 결과(visit_results)와 그 알림. 메모는 읽지 않는다 (푸시에 넣지 않는다).
+export type VisitResult = {
+  alert: Alert;
+  reason: string;
+  visited_at: string;
+  notify_guardian: boolean;
+};
+
 export type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 
 export type PushDeps = {
   loadAlert(id: string): Promise<Alert | null>;
+  loadVisitResult(alertId: string): Promise<VisitResult | null>;
+  // 방문 결과 푸시는 한 결과에 한 번만 보낸다. 보내기 전에 visit_result_pushes에 행을 넣어 자리를 잡는다.
+  // 이미 행이 있으면(보냈거나 다른 호출이 보내는 중) false.
+  claimVisitResultPush(alertId: string): Promise<boolean>;
+  // 한 명에게도 못 보냈으면 자리를 지워, 다시 저장할 때 다시 시도하게 한다.
+  releaseVisitResultPush(alertId: string): Promise<void>;
   // 그 가구에 연결된 보호자(members.role = 'guardian')의 토큰. 담당자는 대시보드로 본다.
   loadGuardianTokens(householdId: string): Promise<string[]>;
   deleteTokens(tokens: string[]): Promise<void>;
@@ -43,7 +57,8 @@ export type PushDeps = {
 
 export type PushResult = {
   alert_id: string;
-  skipped?: "closed" | "test_mode" | "no_tokens";
+  // not_requested·already_sent는 방문 결과 푸시에만 있다.
+  skipped?: "closed" | "test_mode" | "no_tokens" | "not_requested" | "already_sent";
   sent: number;
   removed: number;
   failed: number;
@@ -57,6 +72,17 @@ const TEXT: Record<string, { title: string; body: (alias: string) => string }> =
   offline: { title: "연결 끊김", body: (a) => `${a}: 기기 연결이 끊겼습니다. 전원과 Wi-Fi를 확인해 주세요.` },
 };
 const FALLBACK_TEXT = { title: "새 알림", body: (a: string) => `${a}: 새 알림이 있습니다.` };
+
+// 방문 결과 푸시의 사유 표기 (PRD 5장의 종료 사유, 대시보드와 같은 말).
+const VISIT_RESULT_TITLE = "방문 결과";
+const REASON_LABEL: Record<string, string> = {
+  normal: "정상",
+  outing: "외출",
+  hospital: "병원",
+  ems: "119 이송",
+  device_issue: "기기 문제",
+  false_alarm: "오작동",
+};
 
 export function parseServiceAccount(json: string | undefined): ServiceAccount | null {
   if (!json) return null;
@@ -79,6 +105,14 @@ export function parseAlertId(body: unknown): string | null {
   return typeof id === "string" && UUID.test(id) ? id : null;
 }
 
+// 방문 결과 저장({type: INSERT·UPDATE, table: visit_results, record: {alert_id}})에서 알림 ID를 꺼낸다.
+export function parseVisitResultAlertId(body: unknown): string | null {
+  const b = body as { type?: unknown; table?: unknown; record?: { alert_id?: unknown } } | null;
+  if ((b?.type !== "INSERT" && b?.type !== "UPDATE") || b?.table !== "visit_results") return null;
+  const id = b.record?.alert_id;
+  return typeof id === "string" && UUID.test(id) ? id : null;
+}
+
 export function bearerMatches(header: string | null, secret: string): boolean {
   if (!secret || !header?.startsWith("Bearer ")) return false;
   const a = new TextEncoder().encode(header.slice("Bearer ".length));
@@ -89,11 +123,16 @@ export function bearerMatches(header: string | null, secret: string): boolean {
   return diff === 0;
 }
 
-// FCM HTTP v1 메시지. data 값은 모두 문자열이어야 한다.
+// 보호자에게 가는 푸시는 모두 같은 틀이다. 보호자가 바로 봐야 하므로 절전 중인 폰도 깨운다.
+// 알림을 항상 띄우므로 강등되지 않는다.
+const ANDROID = { priority: "high", notification: { channel_id: ANDROID_CHANNEL_ID } };
+
+// FCM HTTP v1 메시지. data 값은 모두 문자열이어야 한다. data.type으로 푸시 종류를 가른다.
 export function buildMessage(alert: Alert, token: string) {
   const text = TEXT[alert.kind] ?? FALLBACK_TEXT;
   const prefix = alert.test_mode ? "[시험] " : "";
   const data: Record<string, string> = {
+    type: "alert",
     alert_id: alert.id,
     household_id: alert.household_id,
     kind: alert.kind,
@@ -107,11 +146,33 @@ export function buildMessage(alert: Alert, token: string) {
       token,
       notification: { title: prefix + text.title, body: text.body(alert.alias) },
       data,
-      android: {
-        // 보호자 알림은 모두 바로 확인해야 하므로 절전 중인 폰도 깨운다. 알림을 항상 띄우므로 강등되지 않는다.
-        priority: "high",
-        notification: { channel_id: ANDROID_CHANNEL_ID },
-      },
+      android: ANDROID,
+    },
+  };
+}
+
+// 방문 결과 푸시. 메모 원문은 넣지 않는다 (개인정보와 길이). 앱은 data.alert_id로 알림 상세를 열고
+// visit_results를 다시 읽는다.
+export function buildVisitResultMessage(result: VisitResult, token: string) {
+  const { alert } = result;
+  const prefix = alert.test_mode ? "[시험] " : "";
+  const label = REASON_LABEL[result.reason];
+  const body = label
+    ? `${alert.alias}: 담당자가 방문했습니다. 결과: ${label}`
+    : `${alert.alias}: 담당자가 방문 결과를 남겼습니다.`;
+  return {
+    message: {
+      token,
+      notification: { title: prefix + VISIT_RESULT_TITLE, body },
+      data: {
+        type: "visit_result",
+        alert_id: alert.id,
+        household_id: alert.household_id,
+        reason: result.reason,
+        test_mode: String(alert.test_mode),
+        visited_at: result.visited_at,
+      } as Record<string, string>,
+      android: ANDROID,
     },
   };
 }
@@ -139,10 +200,12 @@ function retryWait(res: Response): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, MAX_RETRY_WAIT_MS) : 1000;
 }
 
-async function sendOne(deps: PushDeps, alert: Alert, token: string): Promise<Outcome> {
+type Build = (token: string) => unknown;
+
+async function sendOne(deps: PushDeps, build: Build, token: string): Promise<Outcome> {
   const fcm = deps.fcm!;
   const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcm.projectId)}/messages:send`;
-  const body = JSON.stringify(buildMessage(alert, token));
+  const body = JSON.stringify(build(token));
   // 429·5xx는 한 번만 다시 보낸다 (1분 목표 안에서 끝낸다).
   for (let attempt = 1; attempt <= 2; attempt++) {
     let res: Response;
@@ -178,18 +241,50 @@ export async function pushAlert(deps: PushDeps, alert: Alert): Promise<PushResul
   if (alert.state === "closed") return { ...result, skipped: "closed" };
   if (alert.test_mode && !(deps.sendTestModeAlerts ?? SEND_TEST_MODE_ALERTS)) return { ...result, skipped: "test_mode" };
 
-  const tokens = [...new Set(await deps.loadGuardianTokens(alert.household_id))];
+  const tokens = await guardianTokens(deps, alert.household_id);
   if (tokens.length === 0) return { ...result, skipped: "no_tokens" };
-  if (!deps.fcm) throw new Error("fcm_config");
 
-  const outcomes = await Promise.all(tokens.map((t) => sendOne(deps, alert, t)));
+  Object.assign(result, await sendAll(deps, tokens, (t) => buildMessage(alert, t)));
+  // 한 명에게라도 보냈으면 처리 기록을 남긴다 (I3 제안 5절의 notified_guardian, member_id 없음).
+  if (result.sent > 0) await deps.recordAction(alert.id, NOTIFIED_GUARDIAN);
+  return result;
+}
+
+// 받는 사람은 알림 푸시와 방문 결과 푸시가 같다: 그 가구의 보호자 토큰 모두.
+async function guardianTokens(deps: PushDeps, householdId: string): Promise<string[]> {
+  const tokens = [...new Set(await deps.loadGuardianTokens(householdId))];
+  if (tokens.length > 0 && !deps.fcm) throw new Error("fcm_config");
+  return tokens;
+}
+
+async function sendAll(deps: PushDeps, tokens: string[], build: Build) {
+  const outcomes = await Promise.all(tokens.map((t) => sendOne(deps, build, t)));
   const invalid = tokens.filter((_, i) => outcomes[i] === "invalid_token");
   if (invalid.length) await deps.deleteTokens(invalid);
+  return {
+    sent: outcomes.filter((o) => o === "sent").length,
+    removed: invalid.length,
+    failed: outcomes.filter((o) => o === "failed").length,
+  };
+}
 
-  result.sent = outcomes.filter((o) => o === "sent").length;
-  result.removed = invalid.length;
-  result.failed = outcomes.filter((o) => o === "failed").length;
-  // 한 명에게라도 보냈으면 처리 기록을 남긴다 (I3 제안 5절의 notified_guardian, member_id 없음).
+// 방문 결과 푸시. 알림은 보통 이미 닫혀 있으므로(결과를 넣으면 닫힌다) 알림 상태는 보지 않는다.
+export async function pushVisitResult(deps: PushDeps, visit: VisitResult): Promise<PushResult> {
+  const { alert } = visit;
+  const result: PushResult = { alert_id: alert.id, sent: 0, removed: 0, failed: 0 };
+  // 요청이 온 뒤 "보호자에게 알림"을 끄고 다시 저장했으면 보내지 않는다.
+  if (!visit.notify_guardian) return { ...result, skipped: "not_requested" };
+  if (alert.test_mode && !(deps.sendTestModeAlerts ?? SEND_TEST_MODE_ALERTS)) return { ...result, skipped: "test_mode" };
+
+  const tokens = await guardianTokens(deps, alert.household_id);
+  if (tokens.length === 0) return { ...result, skipped: "no_tokens" };
+  if (!await deps.claimVisitResultPush(alert.id)) return { ...result, skipped: "already_sent" };
+
+  try {
+    Object.assign(result, await sendAll(deps, tokens, (t) => buildVisitResultMessage(visit, t)));
+  } finally {
+    if (result.sent === 0) await deps.releaseVisitResultPush(alert.id);
+  }
   if (result.sent > 0) await deps.recordAction(alert.id, NOTIFIED_GUARDIAN);
   return result;
 }
@@ -206,10 +301,16 @@ export async function handle(req: Request, deps: PushDeps, webhookSecret: string
   } catch {
     return reply(400, { error: "json" });
   }
-  const alertId = parseAlertId(body);
+  const visitAlertId = parseVisitResultAlertId(body);
+  const alertId = parseAlertId(body) ?? visitAlertId;
   if (!alertId) return reply(400, { error: "alert_id" });
 
   try {
+    if (visitAlertId) {
+      const visit = await deps.loadVisitResult(visitAlertId);
+      if (!visit) return reply(404, { error: "visit_result_not_found" });
+      return reply(200, await pushVisitResult(deps, visit));
+    }
     const alert = await deps.loadAlert(alertId);
     if (!alert) return reply(404, { error: "alert_not_found" });
     return reply(200, await pushAlert(deps, alert));

@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>안부등 케이스 계획 · H7</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+:root{--bg:#f5f3ef;--card:#fff;--ink:#1c1c1e;--mut:#6e6e73;--line:#e3dfd7;--acc:#2563eb;
+  --ref:#2563eb;--asm:#a16207;--mea:#c2410c;--ok:#15803d;--warn:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+header,main{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding-top:28px}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mut);margin:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.chip{font-size:12.5px;padding:3px 10px;border-radius:999px;background:#fff;border:1px solid var(--line)}
+main{padding-bottom:60px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-top:18px}
+h2{font-size:18px;margin:0 0 12px}
+h2 .note{font-weight:400}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px}
+@media (max-width:980px){.grid{grid-template-columns:1fr}}
+@media (max-width:600px){#viewer{height:420px}}
+#viewer{position:relative;height:560px;border-radius:12px;overflow:hidden;background:#efece6;border:1px solid var(--line)}
+#viewer canvas{display:block;position:absolute;inset:0}
+.grid>*,.two>*{min-width:0}
+section{overflow-x:auto}
+.labels{position:absolute;inset:0;pointer-events:none}
+.tag{font-size:11.5px;background:rgba(28,28,30,.84);color:#fff;padding:2px 7px;border-radius:6px;white-space:nowrap}
+#tip{position:absolute;pointer-events:none;background:#1c1c1e;color:#fff;font-size:12.5px;line-height:1.45;padding:7px 10px;border-radius:8px;display:none;max-width:270px;z-index:3}
+#tip b{display:block;font-size:13px}
+#fallback{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:var(--mut);padding:30px}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;align-items:center}
+button{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer;color:var(--ink)}
+button:hover{border-color:#bdb6a8}
+button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sep{width:8px}
+.panel h3{font-size:14px;margin:16px 0 6px}
+.panel h3:first-child{margin-top:0}
+.slider{display:grid;grid-template-columns:76px 1fr 58px;align-items:center;gap:8px;font-size:13px;margin:2px 0}
+.slider input{width:100%}
+.slider output{text-align:right;font-variant-numeric:tabular-nums}
+.legend{list-style:none;margin:0;padding:0;font-size:13px}
+.legend li{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:6px;cursor:default}
+.legend li:hover,.legend li.on{background:#f1eee8}
+.legend li span.n{flex:1}
+.sw{width:11px;height:11px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.15)}
+.st{font-size:11px;padding:0 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap;line-height:18px;display:inline-block}
+.st.dec{color:#7c3aed}.st.chk{color:#0f766e}.st.ref{color:var(--ref)}.st.asm{color:var(--asm)}.st.mea{color:var(--mea)}.st.ok{color:var(--ok)}.st.prd{color:var(--acc)}.st.sug{color:var(--mut)}
+.fit{font-size:13px;margin:0;padding:0;list-style:none}
+.fit li{padding:2px 0 2px 18px;position:relative}
+.fit li::before{position:absolute;left:0;top:2px}
+.fit li.good::before{content:"✓";color:var(--ok)}
+.fit li.bad::before{content:"!";color:var(--warn);font-weight:700}
+.fit li.info::before{content:"·";color:var(--mut);font-weight:700}
+.fit li.bad{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12.5px;color:var(--mut);font-weight:600}
+td input[type=number]{width:66px;font:inherit;font-size:13px;padding:3px 5px;border:1px solid var(--line);border-radius:6px}
+td .x{color:var(--mut);margin:0 3px}
+.note{color:var(--mut);font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media (max-width:880px){.two{grid-template-columns:1fr}}
+.kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0}
+@media (max-width:880px){.kpi{grid-template-columns:repeat(2,1fr)}}
+.kpi div{background:#f7f5f1;border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--mut)}
+.inl{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;align-items:center}
+.inl input{width:70px;font:inherit;font-size:13px;padding:3px 5px;border:1px solid var(--line);border-radius:6px}
+.tl{list-style:none;padding:0;margin:0 0 0 8px;border-left:2px solid var(--line)}
+.tl li{position:relative;padding:0 0 14px 20px}
+.tl li::before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #b8b1a4}
+.tl li.key::before{border-color:var(--acc);background:var(--acc)}
+.tl li.now::before{border-color:var(--ok);background:var(--ok)}
+.tl .d{font-weight:600;margin-right:8px;font-variant-numeric:tabular-nums}
+.src{font-size:11.5px;color:var(--mut)}
+.chk td:nth-child(n+2){text-align:center;width:70px}
+.chk input{width:16px;height:16px}
+textarea{width:100%;font:12px/1.5 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:#faf9f6}
+ul.plain{margin:6px 0 0;padding-left:20px}
+ul.plain li{margin:3px 0}
+svg text{font-family:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>안부등 케이스 계획 (H7)</h1>
+  <p class="sub">거실 기기 케이스를 어떻게 만들지 한 화면에 모았다. 12.14 출력 → 12.24~29 케이스에 넣고 안전 점검 → 12.30 시범 운영 2대.</p>
+  <div class="chips">
+    <span class="chip">2026-12-03 초안 · 같은 날 실측 반영 (버튼·쉴드·PIR·LED 링·스피커) · 팀장 검토 전</span>
+    <span class="chip">치수 상태 — <span class="st ok">실측함</span> <span class="st dec">정함</span> <span class="st chk">확인함</span> <span class="st ref">참고</span> <span class="st asm">가정</span> <span class="st mea">실측 필요</span></span>
+    <span class="chip">근거: hardware/README.md 케이스 요구사항 · 배선.md · PRD 6.1·10·12장</span>
+  </div>
+</header>
+
+<main>
+<section>
+  <h2>1. 3D 미리보기 <span class="note">드래그로 돌리기 · 휠로 확대 · 부품에 마우스를 올리면 설명</span></h2>
+  <div class="grid">
+    <div>
+      <div id="viewer"><div id="tip"></div><div id="fallback">3D를 불러오지 못했다. three.js를 인터넷(CDN)에서 받으므로 연결을 확인한다.<br>아래 표·체크리스트·계산은 3D 없이도 쓸 수 있다.</div></div>
+      <div class="toolbar">
+        <button data-view="iso">사선</button><button data-view="front">정면</button><button data-view="top">위</button><button data-view="right">오른쪽</button><button data-view="left">왼쪽</button><button data-view="back">뒤</button>
+        <span class="sep"></span>
+        <button id="tXray" aria-pressed="false">케이스 투명</button>
+        <button id="tExplode" aria-pressed="false">분해</button>
+        <button id="tWires" aria-pressed="false">배선</button>
+        <button id="tLabels" aria-pressed="false">이름표</button>
+      </div>
+      <div class="toolbar"><span class="note">LED 상태</span>
+        <button data-led="normal" aria-pressed="true">초록 · 정상</button>
+        <button data-led="checking" aria-pressed="false">노랑 · 확인 요청</button>
+        <button data-led="alert" aria-pressed="false">빨강 · 알림</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>배치안</h3>
+      <div class="toolbar" style="margin:0">
+        <button data-plan="B" aria-pressed="false">B 나란히 · 버튼이 쉴드 옆</button>
+        <button data-plan="A" aria-pressed="false">A 쌓기 · 버튼이 쉴드 위</button>
+      </div>
+      <p class="note" id="planNote" style="margin:6px 0 0"></p>
+      <h3>케이스 바깥 치수 <span class="st asm">가정</span></h3>
+      <div id="sliders"></div>
+      <div class="toolbar"><button id="autoFit">이 배치안 최소 크기 + 5 mm로 맞추기</button></div>
+      <h3>부품</h3>
+      <ul class="legend" id="legend"></ul>
+      <h3>간섭 검사 <span class="note">지금 치수 기준</span></h3>
+      <ul class="fit" id="fit"></ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2. 부품을 이 자리에 둔 이유</h2>
+  <div class="two">
+    <table>
+      <thead><tr><th>부품</th><th id="whyPlan">자리</th><th>이유</th><th>근거</th></tr></thead>
+      <tbody id="why"></tbody>
+    </table>
+    <div>
+      <svg viewBox="0 0 420 250" width="100%" role="img" aria-label="PIR 설치 방향: 통로 옆에 두고 렌즈가 통로를 가로질러 보게">
+        <rect x="1" y="1" width="418" height="248" rx="12" fill="#faf9f6" stroke="#e3dfd7"/>
+        <text x="16" y="26" font-size="13" font-weight="600" fill="#1c1c1e">설치 방향 (위에서 본 거실)</text>
+        <rect x="30" y="92" width="360" height="64" fill="#efe9dd" rx="6"/>
+        <text x="40" y="112" font-size="11.5" fill="#6e6e73">거실 통로</text>
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+        <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker></defs>
+        <line x1="70" y1="132" x2="340" y2="132" stroke="#15803d" stroke-width="3" marker-end="url(#ah)"/>
+        <text x="150" y="150" font-size="12" fill="#15803d">사람이 옆으로 지나감 → 잘 감지</text>
+        <rect x="190" y="178" width="44" height="30" rx="5" fill="#e9e4da" stroke="#8a8172"/>
+        <circle cx="212" cy="178" r="7" fill="#fff" stroke="#8a8172"/>
+        <text x="244" y="198" font-size="12" fill="#1c1c1e">안부등 (렌즈가 통로 쪽)</text>
+        <path d="M212 172 L150 96 M212 172 L274 96" stroke="#15803d" stroke-dasharray="4 4" fill="none"/>
+        <line x1="380" y1="60" x2="250" y2="168" stroke="#b91c1c" stroke-width="2" marker-end="url(#ar)" opacity=".8"/>
+        <text x="262" y="56" font-size="12" fill="#b91c1c">렌즈 정면으로 다가옴 → 둔감</text>
+        <text x="16" y="236" font-size="11.5" fill="#6e6e73">README: PIR은 정면으로 다가오는 움직임에 둔감하다. 통로 옆에 둔다.</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>3. 치수표 <span class="note">숫자를 고치면 3D·간섭 검사·출력 계산이 바로 바뀐다. 실측하면 "실측함"에 표시. 이 브라우저에 저장된다.</span></h2>
+  <table id="dims">
+    <thead><tr><th>항목</th><th>값 (mm)</th><th>상태</th><th>근거</th><th>실측함</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="toolbar">
+    <button id="copyJson">치수 JSON 복사</button>
+    <button id="resetDims">기본값으로</button>
+    <span class="note" id="copyMsg"></span>
+  </div>
+  <p class="note" style="margin:10px 0 4px">표에 없는 실측 항목</p>
+  <ul class="plain note">
+    <li>확장 쉴드의 장착 구멍 위치, 점퍼 핀 위치</li>
+    <li>버튼: 장착 구멍 Ø, 뚜껑 아래로 들어가는 길이(테두리 밑면 ~ 스위치 끝), 스위치 단자 방향</li>
+    <li>스피커 두께와 고정 방식(귀·나사·접착), PIR 렌즈 받침 크기·나사 구멍</li>
+  </ul>
+  <textarea id="json" rows="3" readonly></textarea>
+</section>
+
+<section>
+  <h2>4. 케이스에 넣기 전 안전 점검 <span class="note">2대 각각. 11.29 납땜 후 ESP32 발화 사고(원인 미확정, 합선 추정) 재발 방지</span></h2>
+  <table class="chk" id="checks">
+    <thead><tr><th>항목</th><th>1대째</th><th>2대째</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="toolbar"><span class="note" id="checkSum"></span><button id="resetChecks">체크 지우기</button></div>
+</section>
+
+<section>
+  <h2>5. 출력 계획</h2>
+  <div class="two">
+    <table>
+      <thead><tr><th>출력물</th><th>방향</th><th>서포트·메모</th></tr></thead>
+      <tbody>
+        <tr><td>본체 (바닥+벽)</td><td>바닥면이 베드</td><td>앞면 링 창(Ø≈47) 윗부분이 처질 수 있다 → 서포트 또는 물방울 모양 구멍</td></tr>
+        <tr><td>뚜껑</td><td>바깥(윗)면이 베드</td><td>서포트 없음. 버튼 너트 조일 공간 확인</td></tr>
+        <tr><td>SHT31 포드</td><td>바깥면이 베드</td><td>따로 출력해 본체에 나사·접착. 선 구멍 맞춤</td></tr>
+        <tr><td>확산판</td><td>평평하게</td><td>흰색(반투명) PLA 0.8 mm, 또는 기름종이</td></tr>
+        <tr><td>맞춤 시험편 <span class="st sug">제안</span></td><td>평평하게</td><td>버튼·PIR·링 구멍 부분만 얇게 먼저 출력해 끼워 본다. 실패 비용을 줄인다</td></tr>
+      </tbody>
+    </table>
+    <div>
+      <p class="note" style="margin-top:0">무게·시간은 <b>추정</b>이다. 벽을 거의 꽉 찬 채로 찍는다고 보고 표면적 × 두께로 계산하므로 실제보다 조금 크게 나온다. 슬라이서 결과가 나오면 그 값을 쓴다.</p>
+      <div class="inl">
+        <label>대수 <input id="eUnits" type="number" min="1" max="5" step="1"></label>
+        <label>재출력 여유 % <input id="eMargin" type="number" min="0" max="200" step="5"></label>
+        <label>출력 속도 g/시간 (가정) <input id="eRate" type="number" min="3" max="60" step="1"></label>
+        <label>1 kg 값(원) <input id="ePrice" type="number" min="0" step="1000"></label>
+      </div>
+      <div class="kpi" id="kpi"></div>
+      <p class="note" id="eFormula"></p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>6. 일정</h2>
+  <div class="two">
+    <ul class="tl">
+      <li class="now"><span class="d">12.03</span>이 계획 초안, 실측(버튼·쉴드·PIR·LED 링·스피커), 쉴드 위 여유 3 cm·USB는 아무 곳에 꽂게 정함 → 팀장 검토 <span class="st sug">오늘</span></li>
+      <li><span class="d">~12.07</span>남은 실측값(버튼 장착 구멍·뚜껑 아래 길이, 스피커 두께)을 3장 표에 입력. 학교 3D 프린터 기종·베드 크기·필라멘트 확인 <span class="st sug">제안</span></li>
+      <li><span class="d">~12.10</span>맞춤 시험편 출력(버튼·PIR·링 구멍). H6 2대째 조립과 같은 주 <span class="st sug">제안</span></li>
+      <li class="key"><span class="d">12.14</span><b>H7 케이스 출력</b> <span class="st prd">PRD 10장</span></li>
+      <li><span class="d">12.17</span>통합 테스트 1 (비상 버튼 → 보호자 앱 푸시). 케이스 없이도 진행 가능 <span class="st prd">PRD</span></li>
+      <li class="key"><span class="d">12.24~29</span><b>2대 케이스 조립, 케이스에 넣은 상태로 안전 점검</b>(4장) <span class="st prd">PRD</span></li>
+      <li class="key"><span class="d">12.30</span><b>중간발표, 시범 운영 시작 (2대)</b> <span class="st prd">PRD</span></li>
+    </ul>
+    <div>
+      <h3 style="font-size:14px;margin:0 0 6px">아직 정하지 못한 것</h3>
+      <ul class="plain">
+        <li>학교 3D 프린터를 쓸 수 있는지, 베드가 케이스 바닥(<span id="bedNeed"></span>)보다 큰지</li>
+        <li>필라멘트: 계획서의 20,000원 항목이 구매목록에서 빠졌다. 남은 예산 550원 → 학교 재료 또는 운영본부 협의</li>
+        <li>2대째 LED 링·쉴드 확보 전이다. 쉴드 모델이 바뀌면 치수를 다시 잰다</li>
+        <li>스피커 그릴이 옆면(A안 오른쪽, B안 왼쪽)이어도 거실에서 들리는지 (음량 3000 기준)</li>
+        <li>설치 위치: 통로 옆 선반 높이, 콘센트까지 USB 1 m로 충분한지</li>
+        <li>케이스 안 열이 SHT31 값에 주는 영향: 포드 안 값과 기준 온도계를 1시간 비교해 기록</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  const KEY = 'anbu-case-v3';
+  const DEF = { plan:'B', W:123, D:102, H:85, t:2.4, lidT:3, head:30,
+    ringOut:45, ringIn:31.7, pirW:35, pirH:24, pirLens:23, shtW:19, shtH:16,
+    btnCap:60, btnTotal:65, btnDepth:45, btnWire:10, btnHole:30, btnBody:28,
+    shieldW:85, shieldD:55, stackH:30, espW:54, espD:28, ampW:25, ampD:20,
+    spkW:70, spkH:35, spkT:18, usbW:20, usbH:12 };
+  const EDEF = { units:2, margin:30, rate:15, price:20000 };
+  const LABEL = { W:'가로', D:'깊이', H:'높이', t:'두께', ringOut:'바깥', ringIn:'안쪽', pirW:'가로', pirH:'세로', pirLens:'Ø',
+    shtW:'가로', shtH:'세로', btnCap:'Ø', btnHole:'Ø', btnBody:'몸통 Ø', btnDepth:'깊이', shieldW:'가로', shieldD:'세로',
+    espW:'가로', espD:'세로', head:'여유', stackH:'높이', btnTotal:'높이', btnWire:'여유', spkW:'가로', spkH:'세로', usbW:'가로', usbH:'세로', ampW:'가로', ampD:'세로', spkT:'두께' };
+  const ROWS = [
+    { k:['W','D','H'], name:'케이스 바깥 (가로×깊이×높이)', st:'asm', src:'배치안별 최소 크기에 약 5 mm 더함 (위 패널 "최소 크기" 참고)' },
+    { k:['head'], name:'쉴드 위 여유 (쉴드 윗면 ~ 바로 위에 있는 것)', st:'dec', src:'12.03 팀: 약 3 cm. 뚜껑이나 그 밑에 매달린 버튼·스피커까지' },
+    { k:['t'], name:'벽 두께', st:'asm', src:'0.4 mm 노즐 6줄 가정' },
+    { k:['btnCap'], name:'버튼 지름', st:'ok', src:'12.03 실측 6 cm' },
+    { k:['btnTotal'], name:'버튼 전체 높이', st:'ok', src:'12.03 실측 6.5 cm' },
+    { k:['btnDepth'], name:'그중 뚜껑 아래로 들어가는 길이', st:'mea', src:'가정: 위로 20 mm 나옴. 테두리 밑면 ~ 스위치 끝을 재면 됨' },
+    { k:['btnWire'], name:'버튼 아래 단자·선 여유', st:'asm', src:'스위치 단자에 선 꽂을 공간 가정' },
+    { k:['btnHole'], name:'버튼 장착 구멍 Ø', st:'mea', src:'README: 캘리퍼로 실측. 도면용 가정' },
+    { k:['btnBody'], name:'버튼 몸통 Ø (뚜껑 아래)', st:'mea', src:'도면용 가정' },
+    { k:['shieldW','shieldD'], name:'확장 쉴드 (CMODULE-47)', st:'ok', src:'12.03 실측 8.5 × 5.5 cm' },
+    { k:['stackH'], name:'쉴드+ESP32 높이 (받침 제외)', st:'ok', src:'12.03 실측 3 cm' },
+    { k:['espW','espD'], name:'ESP32 DevKitC', st:'chk', src:'12.03 팀: 쉴드보다 작아 문제없음. 도면용 값' },
+    { k:['ampW','ampD'], name:'앰프 보드 (DFR0954)', st:'chk', src:'12.03 팀: 작아서 문제없음. 도면용 값' },
+    { k:['spkW','spkH'], name:'스피커 가로 × 세로 (FIT0502)', st:'ok', src:'12.03 실측 약 7 × 3.5 cm' },
+    { k:['spkT'], name:'스피커 두께', st:'mea', src:'도면용 가정' },
+    { k:['usbW','usbH'], name:'USB 출구 홈 (뒷벽 아래)', st:'dec', src:'12.03 팀: 케이블을 아무 데나 꽂게 넉넉한 홈 하나' },
+    { k:['ringOut'], name:'LED 링 바깥 Ø', st:'ok', src:'12.03 실측 4.5 cm (README 참고 44.5)' },
+    { k:['ringIn'], name:'LED 링 안쪽 Ø', st:'mea', src:'도면용 가정' },
+    { k:['pirW'], name:'PIR 기판 긴 변', st:'ok', src:'12.03 실측 3.5 cm (README 참고 32)' },
+    { k:['pirH'], name:'PIR 기판 짧은 변', st:'ref', src:'README 참고 치수' },
+    { k:['pirLens'], name:'PIR 렌즈 Ø', st:'ref', src:'README 참고 치수' },
+    { k:['shtW','shtH'], name:'SHT31 기판', st:'ref', src:'README 참고 치수' },
+  ];
+  const ST = { ref:'참고', asm:'가정', mea:'실측 필요', ok:'실측함', dec:'정함', chk:'확인함' };
+  const PARTS = {
+    body:  { name:'본체 (바닥+벽)', c:'#e9e4da', st:'asm', desc:'출력물 1. 앞: 링 창·PIR 구멍 / 옆: 스피커 그릴 / 뒤: USB 출구 홈' },
+    lid:   { name:'뚜껑', c:'#dcd4c6', st:'asm', desc:'출력물 2. 버튼 구멍, 쉴드 위 환기 슬롯, M3 나사 4개(가정)' },
+    pod:   { name:'SHT31 통풍 포드', c:'#e1dbcf', st:'asm', desc:'출력물 3. 왼쪽 벽 바깥 앞쪽. 아래·옆 슬롯으로 바깥 공기' },
+    btn:   { name:'아케이드 버튼 (Ø60, 높이 65)', c:'#2f6fd6', st:'mea', desc:'지름 60·높이 65 mm 실측(12.03). 뚜껑 아래 길이·장착 구멍은 실측 필요. 내장 LED는 연결하지 않음' },
+    ring:  { name:'LED 링 16구 + 확산판', c:'#16a34a', st:'ok', desc:'바깥 Ø45 mm 실측(12.03). 밝기 30% 이하' },
+    pir:   { name:'PIR (HC-SR501)', c:'#2f6b3c', st:'ref', desc:'렌즈만 앞면 밖으로. 기판 긴 변 35 mm 실측(12.03), 짧은 변·렌즈 Ø는 참고값' },
+    sht:   { name:'SHT31 온습도', c:'#2b5aa8', st:'ref', desc:'쉴드 3.3V 핀에 연결 (V 핀 금지). 19×16 mm(참고)' },
+    shield:{ name:'ESP32 + 확장 쉴드', c:'#22303f', st:'ok', desc:'쉴드 85×55, ESP32 얹은 높이 30 mm 실측(12.03). 받침 5 mm. 위로 30 mm 비움' },
+    jumper:{ name:'점퍼 캡 V–5V', c:'#f2c230', st:'mea', desc:'뚜껑을 열면 손이 닿게. 실제 위치 실측 필요' },
+    amp:   { name:'앰프 MAX98357A', c:'#2b5aa8', st:'chk', desc:'작아서 문제없음(12.03 팀). A안 쉴드 옆 / B안 스피커 앞 바닥' },
+    spk:   { name:'스피커 70×35 (3W 8Ω)', c:'#3a3a3c', st:'mea', desc:'가로·세로 실측(12.03), 두께는 가정. A안 오른쪽 벽에 눕혀 / B안 왼쪽 벽에 세워' },
+  };
+  const CHECKS = [
+    ['납땜한 부품마다 전원 연결 전 멀티미터로 5V–GND가 이어지지 않았는지 확인', '배선.md 재발 방지 3'],
+    ['납땜·조립 중에는 USB를 뽑는다. 감아 둔 임시 연결에는 전원을 넣지 않는다', '배선.md 재발 방지 1·2'],
+    ['LED 링 납땜부에 삐져나온 구리 가닥 없음, 수축튜브·절연 처리', '11.29 사고 원인 후보'],
+    ['쉴드 점퍼 캡이 V–5V. SHT31 VCC는 3.3V 핀 (V 핀 아님)', '배선.md'],
+    ['케이스 밖으로 5V·금속이 드러나는 곳 없음', 'README'],
+    ['뚜껑 닫을 때 선 끼임·피복 눌림 없음 (나사 조이기 전에 확인)', '제안'],
+    ['LED 링 밝기 30% 이하', '배선.md'],
+    ['케이스에 넣고 1시간 켜 둔 뒤 ESP32·앰프 주변 발열 확인, SHT31 값과 기준 온도계 차이 기록', '제안 (README 온도 판정)'],
+    ['조립 후 동작: 버튼 짧게·3초 길게, 링 색, 스피커 소리가 그릴로 들림', '제안'],
+  ];
+
+  let S;
+  try { S = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { S = {}; }
+  // v1(실측 전 기본값)에서 안전 점검 체크만 가져온다
+  if (!S.d) { try { const o = JSON.parse(localStorage.getItem('anbu-case-v1')); if (o && o.c) S.c = o.c; } catch (e) {} }
+  if (!S.d) { try { const o = JSON.parse(localStorage.getItem('anbu-case-v2')); if (o && o.c) S.c = o.c; } catch (e) {} }
+  S.d = Object.assign({}, DEF, S.d || {}); S.m = S.m || {}; S.c = S.c || {}; S.e = Object.assign({}, EDEF, S.e || {});
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  const subs = [];
+  const emit = () => { save(); subs.forEach(f => f()); };
+
+  function layout(d) {
+    const B = d.plan === 'B';
+    const Hb = d.H - d.lidT, hw = Hb - d.t;
+    const inner = { x0:-d.W/2 + d.t, x1:d.W/2 - d.t, y0:d.t, y1:Hb, z0:-d.D/2 + d.t, z1:d.D/2 - d.t };
+    const L = { B, Hb, hw, inner, wy: d.t + hw/2 };
+    const boss = 8 + 3;  // 모서리 나사 기둥 Ø8 + 여유 3
+    // 앞면: A안 링 왼쪽 위·PIR 오른쪽 아래 / B안은 반대 (쉴드가 오른쪽, 버튼·스피커가 왼쪽)
+    const side = B ? 1 : -1, win = d.ringOut/2 + 1;
+    L.ring = { x: side * (d.W/2 - 14 - win), y: Hb - 6 - win, win };
+    const pirHole = d.pirLens/2 + 0.5, pirHalf = Math.max(d.pirW/2, pirHole);
+    L.pir = { x: -side * (d.W/2 - d.t - boss - pirHalf), y: d.t + 6 + Math.max(d.pirH/2, pirHole), hole: pirHole, depth: 14 };
+    // 쉴드: A안 긴 변이 가로 (뒤 왼쪽) / B안 긴 변이 깊이 방향 (오른쪽)
+    const sx = B ? d.shieldD : d.shieldW, sz = B ? d.shieldW : d.shieldD;
+    const sx0 = B ? inner.x1 - 10 - sx : inner.x0 + 10, sz0 = inner.z0 + (B ? 4 : 10);
+    const S = L.shield = { x0:sx0, x1:sx0 + sx, z0:sz0, z1:sz0 + sz, sx, sz, y:d.t + 5, rot:B };
+    S.x = (S.x0 + S.x1) / 2; S.z = (S.z0 + S.z1) / 2;
+    L.hdr = Math.max(2, d.stackH - 6.4);  // 쉴드 PCB 1.6 + 핀헤더 + ESP32 PCB 1.6 + 부품 3.2
+    L.esp = { x:S.x, z:S.z, y:S.y + 1.6 + L.hdr, ex: B ? d.espD : d.espW, ez: B ? d.espW : d.espD };
+    L.shieldTop = S.y + d.stackH;
+    L.jumper = B ? { x:S.x, z:S.z0 + 4, y:S.y + 1.6 } : { x:S.x0 + 4, z:S.z, y:S.y + 1.6 };
+    // 스피커: A안 오른쪽 벽에 눕혀서 / B안 왼쪽 벽 뒤쪽에 세워서
+    L.spk = B
+      ? { wall:'left', sx:d.spkT, sy:d.spkW, sz:d.spkH, x:inner.x0 + d.spkT/2, y:Hb - 4 - d.spkW/2, z:inner.z0 + 9 + d.spkH/2 }
+      : { wall:'right', sx:d.spkT, sy:d.spkH, sz:d.spkW, x:inner.x1 - d.spkT/2, y:Hb - 8 - d.spkH/2, z:inner.z0 + 9 + d.spkW/2 };
+    L.amp = B
+      ? { x:inner.x0 + d.spkT + 3 + d.ampW/2, z:inner.z0 + 9 + d.ampD/2, y:d.t + 4 }
+      : { x:S.x1 + 2 + d.ampW/2, z:inner.z0 + 10 + d.ampD/2, y:d.t + 4 };
+    L.btn = B
+      ? { x:Math.max(-d.W/2 + 2 + d.btnCap/2, inner.x0 + d.spkT + 2 + d.btnBody/2), z:Math.min(0, inner.z1 - 16 - d.btnBody/2) }
+      : { x:Math.min(Math.max(S.x + 20, -d.W/2 + 2 + d.btnCap/2), d.W/2 - 2 - d.btnCap/2), z:Math.min(Math.max(S.z + 10, -d.D/2 + 2 + d.btnCap/2), d.D/2 - 2 - d.btnCap/2) };  // A안: 항상 쉴드 위
+    L.btnLow = Hb - d.btnDepth - d.btnWire;  // 버튼 스위치 끝 + 선 여유의 아래 끝
+    // 환기 슬롯: 쉴드 위, 버튼 테두리에 가리지 않는 곳에 6 mm 간격 최대 5줄
+    const vlen = Math.max(10, Math.min(28, sz - 12)), cr = d.btnCap/2;
+    L.vents = [];
+    for (let x = S.x0 + 4; x <= S.x1 - 4 && L.vents.length < 5; x += 6) {
+      if (Math.abs(x - L.btn.x) < cr + 3 && Math.abs(S.z - L.btn.z) < cr + vlen/2) continue;
+      if (Math.abs(x) > d.W/2 - d.t - 3) continue;
+      L.vents.push({ x, z:S.z, len:vlen });
+    }
+    const bx = d.W/2 - d.t - 4, bz = d.D/2 - d.t - 4;
+    L.screws = [[-bx,-bz],[bx,-bz],[-bx,bz],[bx,bz]].map(([x,z]) => ({ x, z }));
+    L.usb = { x: B ? S.x : S.x0 + 15, y: d.t + 2 + d.usbH/2, w:d.usbW, h:d.usbH };
+    const plen = d.shtW + 15, ph = Math.max(d.shtH + 14, 30);
+    L.pod = { depth:20, len:plen, h:ph, z:inner.z1 - 8 - plen/2, y0:10, y1:10 + ph, y:10 + ph/2 };
+    const P = L.spk, gz = P.sz/2 - 4, gy = P.sy/2 - 4;
+    L.grille = [];
+    for (let a = -gz; a <= gz + 0.01; a += 5) for (let b = -gy; b <= gy + 0.01; b += 5) L.grille.push({ z:P.z + a, y:P.y + b });
+    const box = (id, name, min, max) => ({ id, name, min, max });
+    L.boxes = [
+      box('shield','쉴드+ESP32',[S.x0, d.t, S.z0],[S.x1, L.shieldTop, S.z1]),
+      box('amp','앰프',[L.amp.x - d.ampW/2, d.t, L.amp.z - d.ampD/2],[L.amp.x + d.ampW/2, L.amp.y + 6.6, L.amp.z + d.ampD/2]),
+      box('spk','스피커',[P.x - P.sx/2, P.y - P.sy/2, P.z - P.sz/2],[P.x + P.sx/2, P.y + P.sy/2, P.z + P.sz/2]),
+      box('btn','버튼 몸통·단자',[L.btn.x - d.btnBody/2, L.btnLow, L.btn.z - d.btnBody/2],[L.btn.x + d.btnBody/2, Hb, L.btn.z + d.btnBody/2]),
+      box('pir','PIR 기판',[L.pir.x - d.pirW/2, L.pir.y - d.pirH/2, inner.z1 - L.pir.depth],[L.pir.x + d.pirW/2, L.pir.y + d.pirH/2, inner.z1]),
+      box('ring','LED 링',[L.ring.x - d.ringOut/2, L.ring.y - d.ringOut/2, inner.z1 - 3],[L.ring.x + d.ringOut/2, L.ring.y + d.ringOut/2, inner.z1]),
+      ...L.screws.map(s => box('boss','나사 기둥',[s.x - 4, d.t, s.z - 4],[s.x + 4, Hb, s.z + 4])),
+    ];
+    // 쉴드 위 여유: 쉴드 윗면 ~ 바로 위에 있는 것 (뚜껑, 또는 그 밑에 매달린 버튼·스피커)
+    let ceil = Hb, by = '뚜껑';
+    for (const b of L.boxes) if ((b.id === 'btn' || b.id === 'spk') && b.min[0] < S.x1 && b.max[0] > S.x0 && b.min[2] < S.z1 && b.max[2] > S.z0 && b.min[1] >= L.shieldTop - 0.01 && b.min[1] < ceil) { ceil = b.min[1]; by = b.id === 'btn' ? '버튼' : '스피커'; }
+    L.head = ceil - L.shieldTop; L.headBy = by;
+    return L;
+  }
+
+  function fit(d) {
+    const L = layout(d), out = [], e = 0.01;
+    const ov = (a, b) => [0,1,2].every(i => a.min[i] < b.max[i] - e && b.min[i] < a.max[i] - e);
+    const B = L.boxes;
+    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+      if (B[i].id === 'boss' && B[j].id === 'boss') continue;
+      if (ov(B[i], B[j])) out.push({ bad:true, msg:`겹침: ${B[i].name} ↔ ${B[j].name}` });
+    }
+    const I = L.inner;
+    for (const b of B) {
+      if (b.min[0] < I.x0 - e || b.max[0] > I.x1 + e || b.min[1] < I.y0 - e || b.max[1] > I.y1 + e || b.min[2] < I.z0 - e || b.max[2] > I.z1 + e)
+        out.push({ bad:true, msg:`케이스 안쪽을 벗어남: ${b.name}` });
+    }
+    const wy = L.wy, m = 2;
+    const inWall = (x, y, r, w, h) => x - r >= -w/2 + m && x + r <= w/2 - m && y - r >= -h/2 + m && y + r <= h/2 - m;
+    if (!inWall(L.ring.x, L.ring.y - wy, L.ring.win, d.W, L.hw)) out.push({ bad:true, msg:'LED 링 창이 앞벽 밖으로 나간다' });
+    if (!inWall(L.pir.x, L.pir.y - wy, L.pir.hole, d.W, L.hw)) out.push({ bad:true, msg:'PIR 구멍이 앞벽 밖으로 나간다' });
+    if (Math.hypot(L.ring.x - L.pir.x, L.ring.y - L.pir.y) < L.ring.win + L.pir.hole + 3) out.push({ bad:true, msg:'링 창과 PIR 구멍이 너무 가깝다' });
+    const r = d.btnHole/2;
+    if (!inWall(L.btn.x, -L.btn.z, r + 4, d.W, d.D)) out.push({ bad:true, msg:'버튼 구멍이 뚜껑 가장자리에 너무 가깝다' });
+    if (L.btn.x - d.btnCap/2 < -d.W/2 || L.btn.x + d.btnCap/2 > d.W/2 || L.btn.z - d.btnCap/2 < -d.D/2 || L.btn.z + d.btnCap/2 > d.D/2)
+      out.push({ bad:true, msg:'버튼 캡이 뚜껑 밖으로 튀어나간다' });
+    if (L.vents.length < 2) out.push({ bad:true, msg:'환기 슬롯 자리가 부족하다 (버튼과 쉴드 위치 확인)' });
+    const r1 = v => Math.round(v * 10) / 10;
+    if (L.head < d.head - e) out.push({ bad:true, msg:`쉴드 위 여유 ${r1(L.head)} mm (위에 ${L.headBy}), 기준 ${d.head} mm보다 작다` });
+    if (L.spk.wall === 'left' && Math.abs(L.pod.z - L.spk.z) < L.pod.len/2 + L.spk.sz/2 + 2) out.push({ bad:true, msg:'왼쪽 벽에서 스피커 그릴과 SHT31 포드가 겹친다' });
+    if (!out.length) out.push({ bad:false, msg:'부품끼리, 부품과 벽 사이 겹침 없음' });
+    out.push({ info:true, msg:`쉴드 위 여유 ${r1(L.head)} mm (기준 ${d.head} mm, 바로 위: ${L.headBy})` });
+    const S = L.shield, px = -d.W/2 - L.pod.depth/2, pz = L.pod.z;
+    const gap = Math.hypot(Math.max(S.x0 - px, 0, px - S.x1), Math.max(S.z0 - pz, 0, pz - S.z1));
+    out.push({ info:true, msg:`SHT31 포드는 벽 바깥, 쉴드와 수평 ${r1(gap)} mm 떨어짐` });
+    out.push({ info:true, msg:'가정 치수가 섞여 있다. 실측 후 다시 본다' });
+    return out;
+  }
+
+  // 다른 두 치수를 고정했을 때 간섭 검사를 통과하는 가장 작은 값 (1 mm 단위)
+  const pass = x => !fit(x).some(f => f.bad);
+  const RANGE = { W:[80, 220], D:[60, 180], H:[40, 180] };
+  function minOne(d, k) {
+    for (let v = RANGE[k][0]; v <= RANGE[k][1]; v++) if (pass({ ...d, [k]: v })) return v;
+    return null;
+  }
+  function minSize(d) { return { W:minOne(d, 'W'), D:minOne(d, 'D'), H:minOne(d, 'H') }; }
+  // 세 치수를 함께 줄인 최소 크기. 크기 외 값이 같으면 다시 계산하지 않는다
+  const fitCache = new Map();
+  function autoFit(d) {
+    const { W, D, H, ...rest } = d, key = JSON.stringify(rest);
+    if (fitCache.has(key)) return fitCache.get(key);
+    let x = { ...d, W:RANGE.W[1], D:RANGE.D[1], H:RANGE.H[1] }, r = null;
+    if (pass(x)) {
+      for (let i = 0; i < 3; i++) for (const k of ['H', 'D', 'W']) { const v = minOne(x, k); if (v !== null) x[k] = v; }
+      r = { W:x.W, D:x.D, H:x.H };
+    }
+    fitCache.set(key, r);
+    return r;
+  }
+
+  function estimate(d, E) {
+    const L = layout(d), hw = L.hw, t = d.t;
+    const vBody = d.W*d.D*t + 2*d.W*hw*t + 2*(d.D - 2*t)*hw*t + 4*Math.PI*(16 - 1.5625)*hw;
+    const vLid = d.W*d.D*d.lidT;
+    const p = L.pod, vPod = (2*p.depth*p.len + p.len*p.h + 2*p.depth*p.h) * t;
+    const cm3 = (vBody + vLid + vPod) / 1000;
+    const g1 = cm3 * 1.24 * 1.1;
+    const total = g1 * E.units * (1 + E.margin/100);
+    return { cm3, g1, h1:g1 / E.rate, total, hTotal: total / E.rate, won: total / 1000 * E.price };
+  }
+
+  window.CASE = { get:() => S.d, set:(k, v) => { S.d[k] = v; emit(); }, layout, PARTS, on:f => subs.push(f), fit, minSize, autoFit };
+
+  // sliders
+  const SL = [['W','가로',90,180,1],['D','깊이',70,150,1],['H','높이',50,150,1],['t','벽 두께',1.6,3.2,0.2]];
+  const sl = document.getElementById('sliders');
+  sl.innerHTML = SL.map(([k,n,a,b,s]) => `<div class="slider"><label for="s_${k}">${n}</label><input id="s_${k}" data-k="${k}" type="range" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output></div>`).join('');
+  sl.addEventListener('input', e => { const k = e.target.dataset.k; if (k) { S.d[k] = +e.target.value; emit(); } });
+
+  // 배치안
+  const WHY = [
+    ['아케이드 버튼 (Ø60, 높이 65)', '뚜껑 윗면, 쉴드 바로 위', '뚜껑 윗면 왼쪽, 쉴드 옆', '위에서 손바닥으로 누르기 쉽다. 뚜껑 아래로 길게 내려가서 그 밑에 무엇이 있느냐가 케이스 높이를 정한다', 'README·실측'],
+    ['ESP32 + 쉴드', '바닥 뒤 왼쪽, 긴 변이 가로', '바닥 오른쪽, 긴 변이 깊이 방향', '위로 30 mm를 비운다(팀 결정). 뚜껑을 열면 점퍼·USB에 손이 닿는다', 'README·팀'],
+    ['스피커 (70×35)', '오른쪽 벽에 눕혀서, 그릴', '왼쪽 벽 뒤쪽에 세워서, 그릴', '앞면은 링·PIR이 쓴다. 거실에서 들리는지 시험 필요', '제안'],
+    ['앰프', '쉴드 오른쪽 바닥', '스피커 앞 바닥 (버튼 밑)', '작아서 빈 곳에 둔다 (12.03 팀 확인)', '제안'],
+    ['LED 링', '앞면 왼쪽 위, 확산판 뒤', '앞면 오른쪽 위, 확산판 뒤', '멀리서 보인다. 밝기 30% 이하이고 확산판으로 눈부심을 줄인다', 'README·배선'],
+    ['PIR', '앞면 오른쪽 아래, 렌즈만 밖으로', '앞면 왼쪽 아래, 렌즈만 밖으로', '렌즈가 방 쪽을 본다. 기판은 벽 안쪽', 'README'],
+    ['SHT31', '왼쪽 벽 바깥 앞쪽 통풍 포드', '왼쪽 벽 바깥 앞쪽 통풍 포드', 'ESP32·앰프 열과 벽으로 나눈다. B안은 쉴드 반대편이라 더 멀다', 'README'],
+    ['환기 슬롯', '뚜껑, 쉴드 위 (버튼 옆)', '뚜껑, 쉴드 위', '따뜻한 공기를 위로 뺀다. 버튼 테두리에 가리지 않게 둔다', '제안'],
+    ['USB 출구', '뒷벽 아래 넉넉한 홈', '뒷벽 아래 넉넉한 홈', '케이블을 아무 데나 꽂을 수 있게 (12.03 팀)', '팀'],
+    ['나사', '네 모서리 M3 (가정)', '네 모서리 M3 (가정)', '뚜껑만 열어 점검·점퍼 확인', 'README'],
+  ];
+  const SRC = { 'README':'prd', 'README·실측':'prd', 'README·팀':'prd', 'README·배선':'prd', '팀':'dec', '제안':'sug' };
+  function renderPlan() {
+    const B = S.d.plan === 'B';
+    document.querySelectorAll('[data-plan]').forEach(b => b.setAttribute('aria-pressed', b.dataset.plan === S.d.plan));
+    document.getElementById('whyPlan').textContent = `자리 (${B ? 'B 나란히' : 'A 쌓기'})`;
+    document.getElementById('why').innerHTML = WHY.map(([n, a, b, why, src]) =>
+      `<tr><td>${n}</td><td>${B ? b : a}</td><td>${why}</td><td><span class="st ${SRC[src] || 'sug'}">${src}</span></td></tr>`).join('');
+    const m = p => { const r = autoFit({ ...S.d, plan:p }); return r ? `${r.W}×${r.D}×${r.H}` : '맞는 크기 없음'; };
+    document.getElementById('planNote').textContent = `최소 크기 (가로×깊이×높이 mm, 자동 계산): A 쌓기 ${m('A')} · B 나란히 ${m('B')}`;
+  }
+  function fitPlus5() {
+    const r = autoFit(S.d);
+    if (!r) return false;
+    S.d.W = r.W + 5; S.d.D = r.D + 5; S.d.H = r.H + 5;
+    return true;
+  }
+  document.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { S.d.plan = b.dataset.plan; fitPlus5(); emit(); window.dispatchEvent(new Event('case-reframe')); });
+  document.getElementById('autoFit').onclick = () => { if (fitPlus5()) { emit(); window.dispatchEvent(new Event('case-reframe')); } };
+
+  // legend
+  document.getElementById('legend').innerHTML = Object.entries(PARTS).map(([id,p]) =>
+    `<li data-id="${id}"><span class="sw" style="background:${p.c}"></span><span class="n">${p.name}</span><span class="st ${p.st}">${ST[p.st]}</span></li>`).join('');
+
+  // dims table
+  const tb = document.querySelector('#dims tbody');
+  const rk = r => r.k.join('_');
+  function renderDims() {
+    tb.innerHTML = ROWS.map(r => {
+      const done = S.m[rk(r)] ?? (r.st === 'ok'), st = done ? 'ok' : (r.st === 'ok' ? 'mea' : r.st);
+      const ins = r.k.map(k => `<input type="number" step="0.1" min="0" data-k="${k}" value="${S.d[k]}" title="${LABEL[k]}" aria-label="${r.name} ${LABEL[k]}">`).join('<span class="x">×</span>');
+      return `<tr><td>${r.name}</td><td>${ins}</td><td><span class="st ${st}">${ST[st]}</span></td><td class="src">${r.src}</td><td><input type="checkbox" data-m="${rk(r)}" ${done ? 'checked' : ''} aria-label="${r.name} 실측함"></td></tr>`;
+    }).join('');
+  }
+  tb.addEventListener('change', e => {
+    const k = e.target.dataset.k, m = e.target.dataset.m;
+    if (k) { const v = parseFloat(e.target.value); if (v > 0) { S.d[k] = v; emit(); } }
+    if (m) { S.m[m] = e.target.checked; save(); renderDims(); syncJson(); }
+  });
+  function syncJson() {
+    const measured = ROWS.filter(r => S.m[rk(r)] ?? (r.st === 'ok')).map(r => r.name);
+    document.getElementById('json').value = JSON.stringify({ dims:S.d, measured }, null, 0);
+  }
+  document.getElementById('copyJson').onclick = async () => {
+    const ta = document.getElementById('json'), msg = document.getElementById('copyMsg');
+    try { await navigator.clipboard.writeText(ta.value); msg.textContent = '복사했다'; }
+    catch (e) { ta.select(); msg.textContent = '아래 칸이 선택됐다. ⌘C로 복사'; }
+  };
+  document.getElementById('resetDims').onclick = () => { if (confirm('치수를 기본값으로 되돌릴까? (실측 표시도 지움)')) { S.d = Object.assign({}, DEF); S.m = {}; renderDims(); emit(); } };
+
+  // checks
+  const cb = document.querySelector('#checks tbody');
+  function renderChecks() {
+    cb.innerHTML = CHECKS.map(([t, s], i) => `<tr><td>${t} <span class="src">· ${s}</span></td>` +
+      [1,2].map(u => `<td><input type="checkbox" data-c="${i}_${u}" ${S.c[i + '_' + u] ? 'checked' : ''} aria-label="${u}대째 ${t}"></td>`).join('') + '</tr>').join('');
+    const n = k => CHECKS.filter((_, i) => S.c[i + '_' + k]).length;
+    document.getElementById('checkSum').textContent = `1대째 ${n(1)}/${CHECKS.length} · 2대째 ${n(2)}/${CHECKS.length}`;
+  }
+  cb.addEventListener('change', e => { const c = e.target.dataset.c; if (c) { S.c[c] = e.target.checked; save(); renderChecks(); } });
+  document.getElementById('resetChecks').onclick = () => { if (confirm('체크를 모두 지울까?')) { S.c = {}; save(); renderChecks(); } };
+
+  // estimate
+  const EI = { units:'eUnits', margin:'eMargin', rate:'eRate', price:'ePrice' };
+  for (const [k, id] of Object.entries(EI)) {
+    const el = document.getElementById(id); el.value = S.e[k];
+    el.addEventListener('input', () => { const v = parseFloat(el.value); if (v >= 0) { S.e[k] = v; save(); renderEst(); } });
+  }
+  const f1 = v => (Math.round(v * 10) / 10).toLocaleString('ko-KR');
+  function renderEst() {
+    const d = S.d, r = estimate(d, S.e);
+    document.getElementById('kpi').innerHTML =
+      `<div><b>${f1(r.g1)} g</b><span>1대 무게 (추정)</span></div>` +
+      `<div><b>${f1(r.h1)} 시간</b><span>1대 출력 시간 (추정)</span></div>` +
+      `<div><b>${f1(r.total)} g</b><span>${S.e.units}대 + 여유 ${S.e.margin}%</span></div>` +
+      `<div><b>${f1(r.hTotal)} 시간</b><span>전체 프린터 시간</span></div>` +
+      `<div><b>${Math.round(r.won).toLocaleString('ko-KR')}원</b><span>필라멘트 값 (추정)</span></div>`;
+    document.getElementById('eFormula').innerHTML =
+      `식: (본체 바닥·벽 + 나사 기둥 + 뚜껑 + 포드) 부피 ${f1(r.cm3)} cm³ × PLA 1.24 g/cm³ × 1.1(스커트·서포트) = 1대 ${f1(r.g1)} g. ` +
+      `시간 = 무게 ÷ ${S.e.rate} g/시간. 1 kg 값 ${S.e.price.toLocaleString('ko-KR')}원은 계획서 필라멘트 예산을 1 kg으로 본 <b>가정</b>. ` +
+      `베드는 최소 ${f1(d.W)}×${f1(d.D)} mm 필요.`;
+    document.getElementById('bedNeed').textContent = `${f1(d.W)}×${f1(d.D)} mm`;
+  }
+
+  function renderSide() {
+    for (const [k] of SL) { const i = document.getElementById('s_' + k); i.value = S.d[k]; document.getElementById('o_' + k).textContent = S.d[k] + (k === 't' ? ' mm' : ''); }
+    const ms = minSize(S.d), mv = v => v === null ? '없음(다른 치수부터 키울 것)' : v + ' mm';
+    const items = fit(S.d);
+    items.splice(items.length - 1, 0, { info:true, msg:`최소 크기 (나머지 두 치수는 지금 값): 가로 ${mv(ms.W)} · 깊이 ${mv(ms.D)} · 높이 ${mv(ms.H)}` });
+    document.getElementById('fit').innerHTML = items.map(f => `<li class="${f.info ? 'info' : f.bad ? 'bad' : 'good'}">${f.msg}</li>`).join('');
+  }
+  subs.push(renderPlan, renderSide, renderEst, syncJson, () => {
+    for (const inp of tb.querySelectorAll('input[data-k]')) if (document.activeElement !== inp) inp.value = S.d[inp.dataset.k];
+  });
+  renderDims(); renderChecks(); renderPlan(); renderSide(); renderEst(); syncJson();
+
+  setTimeout(() => { if (!window.__threeOk) document.getElementById('fallback').style.display = 'flex'; }, 6000);
+})();
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+window.__threeOk = true;
+document.getElementById('fallback').style.display = 'none';
+
+const C = window.CASE;
+const host = document.getElementById('viewer');
+const tip = document.getElementById('tip');
+const renderer = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+host.prepend(renderer.domElement);
+const css = new CSS2DRenderer(); css.domElement.className = 'labels'; host.appendChild(css.domElement);
+
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xefece6);
+const cam = new THREE.PerspectiveCamera(32, 1, 1, 4000);
+const ctl = new OrbitControls(cam, renderer.domElement); ctl.enableDamping = true; ctl.minDistance = 120; ctl.maxDistance = 900;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b3a8, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(180, 260, 220); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(-220, 120, -160); scene.add(fill);
+const grid = new THREE.GridHelper(400, 40, 0xcfc8bb, 0xdfd9ce); scene.add(grid);
+
+const COL = { case:0xe9e4da, lid:0xdcd4c6, pod:0xe1dbcf, shield:0x22303f, esp:0x1f2933, metal:0xb9bec5, jumper:0xf2c230,
+  ring:0x1b1b1b, pir:0x2f6b3c, lens:0xfbfbf8, spk:0x3a3a3c, amp:0x2b5aa8, sht:0x2b5aa8, btn:0x2f6fd6, bezel:0x222222 };
+const LED = { normal:0x22c55e, checking:0xeab308, alert:0xef4444 };
+const view = { xray:false, explode:false, wires:false, labels:false, led:'normal' };
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness:0.75, metalness:0, ...o });
+const hc = (x, y, r) => ({ x, y, r });
+const hr = (x, y, w, h) => ({ x, y, w, h });
+
+function panel(w, h, t, holes, m) {
+  const s = new THREE.Shape();
+  s.moveTo(-w/2, -h/2); s.lineTo(w/2, -h/2); s.lineTo(w/2, h/2); s.lineTo(-w/2, h/2); s.closePath();
+  for (const o of holes) {
+    const p = new THREE.Path();
+    if (o.r) p.absarc(o.x, o.y, o.r, 0, Math.PI * 2, true);
+    else { p.moveTo(o.x - o.w/2, o.y - o.h/2); p.lineTo(o.x - o.w/2, o.y + o.h/2); p.lineTo(o.x + o.w/2, o.y + o.h/2); p.lineTo(o.x + o.w/2, o.y - o.h/2); p.closePath(); }
+    s.holes.push(p);
+  }
+  const g = new THREE.ExtrudeGeometry(s, { depth:t, bevelEnabled:false, curveSegments:40 });
+  g.translate(0, 0, -t/2);
+  return new THREE.Mesh(g, m);
+}
+
+let root = null, parts = {}, lidG, podG, wiresG, ledMats = [], caseMats = [], tags = [];
+function build() {
+  const d = C.get(), L = C.layout(d), I = L.inner, wy = L.wy;
+  if (root) {
+    root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isCSS2DObject) o.element.remove(); });
+    scene.remove(root);
+  }
+  root = new THREE.Group(); scene.add(root); parts = {}; ledMats = []; caseMats = []; tags = [];
+  const P = (id, parent = root) => { const g = new THREE.Group(); g.userData.id = id; parts[id] = g; parent.add(g); return g; };
+  const cm = c => { const m = mat(c, { side:THREE.DoubleSide, transparent:true }); caseMats.push(m); return m; };
+  const add = (g, geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); g.add(me); return me; };
+  // n: 바깥 면의 방향. 카메라가 그 면을 볼 때만 이름표를 보인다. n 없음 = 안쪽 부품 (투명일 때만)
+  const tag = (txt, g, x, y, z, n) => { const el = document.createElement('div'); el.className = 'tag'; el.textContent = txt; const o = new CSS2DObject(el); o.position.set(x, y, z); o.userData.n = n ? new THREE.Vector3(...n) : null; g.add(o); tags.push(o); };
+
+  // 본체
+  const body = P('body'), SP = L.spk;
+  const base = panel(d.W, d.D, d.t, [], cm(COL.case)); base.rotation.x = -Math.PI/2; base.position.y = d.t/2; body.add(base);
+  const front = panel(d.W, L.hw, d.t, [hc(L.ring.x, L.ring.y - wy, L.ring.win), hc(L.pir.x, L.pir.y - wy, L.pir.hole)], cm(COL.case));
+  front.position.set(0, wy, d.D/2 - d.t/2); body.add(front);
+  const back = panel(d.W, L.hw, d.t, [hr(L.usb.x, L.usb.y - wy, L.usb.w, L.usb.h)], cm(COL.case));
+  back.position.set(0, wy, -d.D/2 + d.t/2); body.add(back);
+  const side = (x, holes) => { const p = panel(d.D - 2*d.t, L.hw, d.t, holes, cm(COL.case)); p.rotation.y = Math.PI/2; p.position.set(x, wy, 0); body.add(p); };
+  const grille = L.grille.map(g => hc(-g.z, g.y - wy, 1.6));
+  side(-d.W/2 + d.t/2, [hc(-L.pod.z, L.pod.y - wy, 4), ...(SP.wall === 'left' ? grille : [])]);
+  side(d.W/2 - d.t/2, SP.wall === 'right' ? grille : []);
+  for (const s of L.screws) add(body, new THREE.CylinderGeometry(4, 4, L.hw, 20), cm(COL.case), s.x, wy, s.z);
+  tag('USB 출구 홈', body, L.usb.x, L.usb.y - L.usb.h/2 - 6, -d.D/2 - 4, [0,0,-1]);
+
+  // 뚜껑 + 버튼
+  lidG = P('lid');
+  const lidHoles = [hc(L.btn.x, -L.btn.z, d.btnHole/2), ...L.vents.map(v => hr(v.x, -v.z, 3, v.len)), ...L.screws.map(s => hc(s.x, -s.z, 1.7))];
+  const lp = panel(d.W, d.D, d.lidT, lidHoles, cm(COL.lid)); lp.rotation.x = -Math.PI/2; lidG.add(lp);
+  lidG.userData.baseY = L.Hb + d.lidT/2; lidG.position.y = lidG.userData.baseY;
+  lidG.userData.lift = Math.max(48, d.btnDepth + d.btnWire + 14);
+  if (L.vents.length) { const v = L.vents[L.vents.length - 1]; tag('환기 슬롯', lidG, v.x, d.lidT/2 + 2, v.z - v.len/2 - 6, [0,1,0]); }
+  const btn = P('btn', lidG), by = d.lidT/2;
+  const above = Math.max(6, d.btnTotal - d.btnDepth), bez = Math.min(5, above/3);
+  add(btn, new THREE.CylinderGeometry(d.btnCap/2, d.btnCap/2, bez, 48), mat(COL.bezel), L.btn.x, by + bez/2, L.btn.z);
+  add(btn, new THREE.CylinderGeometry(d.btnCap/2 - 6, d.btnCap/2 - 5, above - bez, 48), mat(COL.btn, { roughness:0.4 }), L.btn.x, by + bez + (above - bez)/2, L.btn.z);
+  const swH = Math.min(12, d.btnDepth/3), bl = Math.max(4, d.btnDepth - swH);
+  add(btn, new THREE.CylinderGeometry(d.btnBody/2, d.btnBody/2, bl, 32), mat(0x6b7078), L.btn.x, -d.lidT/2 - bl/2, L.btn.z);
+  add(btn, new THREE.BoxGeometry(16, swH, 14), mat(0x111111), L.btn.x, -d.lidT/2 - bl - swH/2, L.btn.z);
+  tag(`버튼 Ø${d.btnCap}`, btn, L.btn.x, by + above + 8, L.btn.z, [0,1,0]);
+
+  // SHT31 포드
+  podG = P('pod');
+  const pd = L.pod, px0 = -d.W/2 - pd.depth, pxc = -d.W/2 - pd.depth/2;
+  const outer = panel(pd.len, pd.h, d.t, [-2,-1,0,1,2].map(i => hr(i*5.5, 0, 2.4, pd.h - 10)), cm(COL.pod));
+  outer.rotation.y = Math.PI/2; outer.position.set(px0 + d.t/2, pd.y, pd.z); podG.add(outer);
+  const top = panel(pd.depth, pd.len, d.t, [], cm(COL.pod)); top.rotation.x = -Math.PI/2; top.position.set(pxc, pd.y1 - d.t/2, pd.z); podG.add(top);
+  const bot = panel(pd.depth, pd.len, d.t, [-1,0,1].map(i => hr(0, i*7, pd.depth - 8, 2.4)), cm(COL.pod));
+  bot.rotation.x = -Math.PI/2; bot.position.set(pxc, pd.y0 + d.t/2, pd.z); podG.add(bot);
+  for (const s of [-1, 1]) { const e = panel(pd.depth, pd.h, d.t, [], cm(COL.pod)); e.position.set(pxc, pd.y, pd.z + s*(pd.len/2 - d.t/2)); podG.add(e); }
+  const sht = P('sht', podG);
+  add(sht, new THREE.BoxGeometry(1.6, d.shtH, d.shtW), mat(COL.sht), pxc + 2, pd.y, pd.z);
+  add(sht, new THREE.BoxGeometry(1.2, 3, 3), mat(0x111111), pxc + 0.6, pd.y, pd.z);
+  tag('SHT31 포드', podG, px0 - 6, pd.y0 - 4, pd.z, [-1,0,0]);
+
+  // 쉴드 + ESP32 (rot: 긴 변이 깊이 방향)
+  const sh = P('shield'), S = L.shield, E = L.esp;
+  const bxz = (w, h, dd, x, y, z, m) => S.rot ? add(sh, new THREE.BoxGeometry(dd, h, w), m, x, y, z) : add(sh, new THREE.BoxGeometry(w, h, dd), m, x, y, z);
+  for (const [x, z] of [[S.x0 + 4, S.z0 + 4], [S.x1 - 4, S.z0 + 4], [S.x0 + 4, S.z1 - 4], [S.x1 - 4, S.z1 - 4]])
+    add(sh, new THREE.CylinderGeometry(2.5, 2.5, 5, 16), mat(0xbfa77a), x, d.t + 2.5, z);
+  add(sh, new THREE.BoxGeometry(S.sx, 1.6, S.sz), mat(COL.shield), S.x, S.y + 0.8, S.z);
+  const Lng = d.shieldW, Sht = d.shieldD, EL = d.espW, ES = d.espD;   // 긴 변 / 짧은 변
+  const at = (u, v) => S.rot ? [S.x + v, S.z + u] : [S.x + u, S.z + v];  // u: 긴 변 방향, v: 짧은 변 방향
+  for (const v of [-Sht/2 + 5, Sht/2 - 5]) { const [x, z] = at(0, v); bxz(Lng - 10, L.hdr - 0.5, 7.5, x, S.y + 1.6 + (L.hdr - 0.5)/2, z, mat(0x15181c)); }
+  for (const v of [-(ES/2 - 1.6), ES/2 - 1.6]) { const [x, z] = at(0, v); bxz(EL - 2, L.hdr, 2.6, x, S.y + 1.6 + L.hdr/2, z, mat(0x111111)); }
+  bxz(EL, 1.6, ES, E.x, E.y + 0.8, E.z, mat(COL.esp));
+  { const [x, z] = at(EL/2 - 12, 0); bxz(18, 3.2, Math.min(20, ES - 4), x, E.y + 3.2, z, mat(COL.metal, { metalness:0.6, roughness:0.35 })); }
+  { const [x, z] = at(-EL/2 + 2, 0); bxz(6, 3, 8, x, E.y + 3.1, z, mat(COL.metal, { metalness:0.6 })); }
+  tag('ESP32 + 쉴드', sh, S.x, L.shieldTop + 12, S.z0 + 8);
+  const jp = P('jumper');
+  add(jp, new THREE.BoxGeometry(2.6, 6, 5), mat(COL.jumper), L.jumper.x, L.jumper.y + 3, L.jumper.z);
+  tag('점퍼 V–5V', jp, L.jumper.x, L.jumper.y + 6, L.jumper.z);
+
+  // 앰프, 스피커
+  const amp = P('amp');
+  add(amp, new THREE.BoxGeometry(d.ampW, 1.6, d.ampD), mat(COL.amp), L.amp.x, L.amp.y + 0.8, L.amp.z);
+  add(amp, new THREE.BoxGeometry(6, 5, 4), mat(0xf4f4f4), L.amp.x + d.ampW/2 - 4, L.amp.y + 4.1, L.amp.z);
+  for (const s of [-1, 1]) add(amp, new THREE.CylinderGeometry(2, 2, 4, 12), mat(0xbfa77a), L.amp.x + s*(d.ampW/2 - 3), d.t + 2, L.amp.z);
+  tag('앰프', amp, L.amp.x, L.amp.y + 10, L.amp.z);
+  const spk = P('spk'), sgn = SP.wall === 'left' ? -1 : 1;
+  add(spk, new THREE.BoxGeometry(SP.sx - 2, SP.sy, SP.sz), mat(COL.spk), SP.x - sgn, SP.y, SP.z);
+  add(spk, new THREE.BoxGeometry(2, SP.sy - 6, SP.sz - 6), mat(0x1c1c1e, { roughness:0.9 }), SP.x + sgn*(SP.sx/2 - 1), SP.y, SP.z);
+  tag('스피커 그릴', spk, sgn*(d.W/2 + 4), SP.y + SP.sy/2 + 6, SP.z, [sgn,0,0]);
+
+  // LED 링 + 확산판
+  const ring = P('ring');
+  const rs = new THREE.Shape(); rs.absarc(0, 0, d.ringOut/2, 0, Math.PI*2, false);
+  const rh = new THREE.Path(); rh.absarc(0, 0, Math.min(d.ringIn, d.ringOut - 2)/2, 0, Math.PI*2, true); rs.holes.push(rh);
+  add(ring, new THREE.ExtrudeGeometry(rs, { depth:1.6, bevelEnabled:false, curveSegments:48 }), mat(COL.ring), L.ring.x, L.ring.y, I.z1 - 3);
+  const pr = (d.ringOut/2 + d.ringIn/2) / 2;
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2, m = mat(0x202020, { emissive:LED[view.led], emissiveIntensity:1 }); m.userData.led = 1; ledMats.push(m);
+    add(ring, new THREE.BoxGeometry(5, 5, 1), m, L.ring.x + Math.cos(a)*pr, L.ring.y + Math.sin(a)*pr, I.z1 - 0.9);
+  }
+  const dm = mat(0xf2f0ea, { transparent:true, opacity:0.72, emissive:LED[view.led], emissiveIntensity:0.55 }); dm.userData.led = 0.55; ledMats.push(dm);
+  const dif = add(ring, new THREE.CylinderGeometry(L.ring.win - 0.3, L.ring.win - 0.3, 1.2, 48), dm, L.ring.x, L.ring.y, d.D/2 - d.t/2);
+  dif.rotation.x = Math.PI/2;
+  tag('LED 링 (확산판 뒤)', ring, L.ring.x, L.ring.y + L.ring.win + 7, d.D/2 + 4, [0,0,1]);
+
+  // PIR
+  const pir = P('pir'), pz = I.z1;
+  add(pir, new THREE.BoxGeometry(d.pirW, d.pirH, 1.6), mat(COL.pir), L.pir.x, L.pir.y, pz - 4);
+  add(pir, new THREE.BoxGeometry(Math.max(4, d.pirW - 6), Math.max(4, d.pirH - 6), 8), mat(0x223322), L.pir.x, L.pir.y, pz - 9);
+  add(pir, new THREE.BoxGeometry(d.pirLens + 1, d.pirLens + 1, 3), mat(COL.lens, { roughness:0.5 }), L.pir.x, L.pir.y, pz - 1.6);
+  const lens = add(pir, new THREE.SphereGeometry(d.pirLens/2, 32, 16, 0, Math.PI*2, 0, Math.PI/2), mat(COL.lens, { roughness:0.35 }), L.pir.x, L.pir.y, pz);
+  lens.rotation.x = Math.PI/2;
+  tag('PIR 렌즈', pir, L.pir.x, L.pir.y - d.pirLens/2 - 8, d.D/2 + 10, [0,0,1]);
+
+  // 배선 (개념도): 쉴드 가장자리에서 각 부품으로
+  wiresG = new THREE.Group(); root.add(wiresG);
+  const wire = (pts, color) => {
+    const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+    wiresG.add(new THREE.Mesh(new THREE.TubeGeometry(c, 48, 0.9, 6), mat(color)));
+  };
+  const hy = S.y + 1.6 + L.hdr - 0.5, cl = (v, a, b) => Math.min(Math.max(v, a), b);
+  const from = (tx, tz) => [cl(tx, S.x0 + 4, S.x1 - 4), hy, cl(tz, S.z0 + 4, S.z1 - 4)];
+  const mid = (a, b, dy) => [(a[0] + b[0])/2, Math.max(a[1], b[1]) + dy, (a[2] + b[2])/2];
+  const run = (tx, tz, end, color, dy = 10) => { const s0 = from(tx, tz); wire([s0, mid(s0, end, dy), end], color); };
+  run(L.pir.x, I.z1, [L.pir.x, L.pir.y, I.z1 - 13], 0xd97706);
+  run(L.ring.x, I.z1, [L.ring.x, L.ring.y - d.ringOut/2 + 3, I.z1 - 3.5], 0x16a34a);
+  run(-d.W/2, L.pod.z, [-d.W/2 - 8, L.pod.y, L.pod.z], 0x2563eb, 4);
+  run(L.amp.x, L.amp.z, [L.amp.x, L.amp.y + 3, L.amp.z], 0x7c3aed, 6);
+  { const a0 = [L.amp.x + d.ampW/2 - 4, L.amp.y + 6, L.amp.z], a1 = [SP.x - sgn*SP.sx/2, SP.y, SP.z]; wire([a0, mid(a0, a1, 4), a1], 0x52525b); }
+  run(L.btn.x, L.btn.z, [L.btn.x, L.Hb - d.btnDepth - 2, L.btn.z], 0xdc2626, 6);
+
+  applyView(); applyHi();
+}
+
+function applyView() {
+  for (const m of caseMats) { m.opacity = view.xray ? 0.2 : 1; m.depthWrite = !view.xray; m.needsUpdate = true; }
+  if (wiresG) wiresG.visible = view.wires;
+  updateTags();
+  for (const m of ledMats) { m.emissive.setHex(LED[view.led]); m.emissiveIntensity = m.userData.led; }
+}
+
+const _p = new THREE.Vector3();
+function updateTags() {
+  for (const t of tags) {
+    let on = view.labels;
+    if (on && !view.xray) {
+      if (!t.userData.n) on = false;
+      else { t.getWorldPosition(_p); on = cam.position.clone().sub(_p).dot(t.userData.n) > 0; }
+    }
+    t.visible = on;
+  }
+}
+
+let hiId = null;
+function applyHi() {
+  for (const [id, g] of Object.entries(parts)) {
+    const on = id === hiId;
+    g.traverse(o => {
+      if (!o.isMesh || o.material.userData.led) return;
+      if (o.userData.e0 === undefined) o.userData.e0 = o.material.emissive.getHex();
+      o.material.emissive.setHex(on ? 0x6b4a00 : o.userData.e0);
+    });
+  }
+  document.querySelectorAll('#legend li').forEach(li => li.classList.toggle('on', li.dataset.id === hiId));
+}
+function setHi(id) { if (id !== hiId) { hiId = id; applyHi(); } }
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!root) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ptr, cam);
+  const hit = ray.intersectObjects(root.children, true).find(h => {
+    if (!h.object.isMesh) return false;
+    let o = h.object; while (o && o.visible) o = o.parent; if (o) return false;
+    return !(view.xray && h.object.material.opacity < 0.5);
+  });
+  let o = hit && hit.object; while (o && !o.userData.id) o = o.parent;
+  const id = o && o.userData.id;
+  setHi(id || null);
+  if (id) {
+    const p = C.PARTS[id];
+    tip.innerHTML = `<b>${p.name}</b>${p.desc}`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(e.clientX - r.left + 14, r.width - 280) + 'px';
+    tip.style.top = (e.clientY - r.top + 14) + 'px';
+  } else tip.style.display = 'none';
+});
+renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; setHi(null); });
+const lg = document.getElementById('legend');
+lg.addEventListener('mouseover', e => { const li = e.target.closest('li'); if (li) setHi(li.dataset.id); });
+lg.addEventListener('mouseleave', () => setHi(null));
+
+const VIEWS = { iso:[-250, 200, 290], front:[0, 60, 420], top:[0, 460, 0.01], right:[420, 60, 0], left:[-420, 60, 0], back:[0, 60, -420] };
+function setView(k) {
+  const d = C.get(), f = Math.max(1, Math.max(d.W, d.D, d.H * 1.4) / 135) * Math.max(1, 1.45 / cam.aspect);  // 좁은 화면이면 멀리서
+  cam.position.set(...VIEWS[k].map(v => v * f)); ctl.target.set(0, Math.max(40, d.H * 0.6), 0);
+  if (typeof camOff === 'number') { cam.position.y += camOff; ctl.target.y += camOff; }
+  ctl.update();
+}
+window.addEventListener('case-reframe', () => setView('iso'));
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+const tog = (id, key) => { const b = document.getElementById(id); b.onclick = () => { view[key] = !view[key]; b.setAttribute('aria-pressed', view[key]); applyView(); }; };
+tog('tXray', 'xray'); tog('tExplode', 'explode'); tog('tWires', 'wires'); tog('tLabels', 'labels');
+document.querySelectorAll('[data-led]').forEach(b => b.onclick = () => {
+  view.led = b.dataset.led;
+  document.querySelectorAll('[data-led]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  applyView();
+});
+
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  renderer.setSize(w, h); css.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(host); resize();
+
+let dirty = false; C.on(() => { dirty = true; });
+let ex = 0, camOff = 0;
+build(); setView('iso');
+(function loop() {
+  requestAnimationFrame(loop);
+  if (dirty) { dirty = false; build(); }
+  ex += ((view.explode ? 1 : 0) - ex) * 0.12;
+  lidG.position.y = lidG.userData.baseY + ex * lidG.userData.lift;
+  // 분해하면 뚜껑이 올라간 만큼 시점도 절반 올린다
+  const off = ex * lidG.userData.lift * 0.5, dOff = off - camOff; camOff = off;
+  if (Math.abs(dOff) > 1e-3) { cam.position.y += dOff; ctl.target.y += dOff; }
+  podG.position.x = -ex * 30;
+  updateTags();
+  ctl.update();
+  renderer.render(scene, cam); css.render(scene, cam);
+})();
+window.__caseReady = true;
+</script>
+</body>
+</html>

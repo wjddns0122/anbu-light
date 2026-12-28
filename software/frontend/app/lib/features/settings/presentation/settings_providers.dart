@@ -1,50 +1,70 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/server_read.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../data/mock_settings_repository.dart';
 import '../domain/settings_models.dart';
 import '../domain/settings_repository.dart';
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
-  (ref) => const MockSettingsRepository(),
+  (ref) => MockSettingsRepository(),
 );
 
-class SettingsController extends AsyncNotifier<SettingsData> {
-  @override
-  Future<SettingsData> build() {
-    ref.watch(authSessionProvider); // 로그아웃하면 다시 불러옴
-    return ref.watch(settingsRepositoryProvider).fetchSettings();
-  }
+// 사람마다 다르므로 로그인이 바뀌면 다시 읽고, 화면을 떠나면 버린다.
+final myProfileProvider = FutureProvider.autoDispose<MyProfile>((ref) {
+  ref.watch(authSessionProvider);
+  return ref
+      .watch(settingsRepositoryProvider)
+      .fetchProfile()
+      .timeout(serverTimeout);
+}, retry: noRetry);
 
-  Future<void> setNotifications(bool on) => _save(
-    (s) => s.copyWith(notificationsOn: on),
-    (repo) => repo.setNotifications(on: on),
-  );
+final householdAliasesProvider =
+    FutureProvider.autoDispose<Map<String, String>>((ref) {
+      ref.watch(authSessionProvider);
+      return ref
+          .watch(settingsRepositoryProvider)
+          .fetchHouseholdAliases()
+          .timeout(serverTimeout);
+    }, retry: noRetry);
 
-  Future<void> setNightSound(bool on) => _save(
-    (s) => s.copyWith(nightSoundOn: on),
-    (repo) => repo.setNightSound(on: on),
-  );
+final guardianCountProvider = FutureProvider.autoDispose.family<int, String>((
+  ref,
+  householdId,
+) {
+  ref.watch(authSessionProvider);
+  return ref
+      .watch(settingsRepositoryProvider)
+      .countGuardians(householdId)
+      .timeout(serverTimeout);
+}, retry: noRetry);
 
-  /// 스위치는 바로 바꿔 보여 주고, 저장에 실패하면 원래 값으로 되돌린 뒤
-  /// 오류를 다시 던진다 (화면이 안내한다).
-  Future<void> _save(
-    SettingsData Function(SettingsData) change,
-    Future<void> Function(SettingsRepository) send,
-  ) async {
-    final before = state.value;
-    if (before == null) return;
-    state = AsyncData(change(before));
+/// 바뀐 것만 보낸다. 하나만 저장되고 실패해도 다시 누르면 이어진다.
+class ProfileActions {
+  ProfileActions(this._ref);
+
+  final Ref _ref;
+
+  Future<void> save(
+    MyProfile before, {
+    required String name,
+    required String? phone,
+  }) async {
+    final repo = _ref.read(settingsRepositoryProvider);
     try {
-      await send(ref.read(settingsRepositoryProvider));
-    } catch (_) {
-      state = AsyncData(before);
-      rethrow;
+      if (name != before.name) {
+        await repo.updateName(name).timeout(serverTimeout);
+      }
+      if (phone != before.phone) {
+        await repo.updatePhone(phone).timeout(serverTimeout);
+      }
+    } finally {
+      _ref.invalidate(myProfileProvider);
     }
   }
 }
 
-final settingsProvider =
-    AsyncNotifierProvider<SettingsController, SettingsData>(
-      SettingsController.new,
-    );
+final profileActionsProvider = Provider<ProfileActions>(ProfileActions.new);
+
+String profileErrorText(Object e) =>
+    e is SettingsException ? e.message : '저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';

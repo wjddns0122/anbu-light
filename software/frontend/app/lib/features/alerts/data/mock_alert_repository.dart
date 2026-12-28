@@ -49,6 +49,7 @@ class MockAlertRepository implements AlertRepository {
     ongoing: [
       OngoingAlert(
         id: noResponseId,
+        householdId: 'mock-b',
         alias: '중계동 B',
         time: '09:30',
         statusText: '대답 없음 · 보호자2가 09:41에 확인 · 처리 중',
@@ -171,6 +172,8 @@ class MockAlertRepository implements AlertRepository {
 
   static const _noResponse = NoResponseAlert(
     id: noResponseId,
+    householdId: 'mock-b',
+    alias: '중계동 B',
     title: '대답 없음',
     time: '09:30',
     description: '중계동 B · 8시간 동안 움직임이 없어 가족 목소리로 3번 여쭤봤지만 대답이 없었어요.',
@@ -211,6 +214,8 @@ class MockAlertRepository implements AlertRepository {
 
   static const _emergency = EmergencyAlert(
     id: emergencyId,
+    householdId: 'mock-a',
+    alias: '상계동 A',
     title: '비상 버튼을 눌렀어요',
     time: '09:59',
     description: '상계동 A · 어르신이 기기의 큰 버튼을 3초 동안 눌렀어요. 기기에서는 취소할 수 없어요.',

@@ -37,6 +37,16 @@ Future<GoRouter> pumpApp(
   return router;
 }
 
+/// 앱을 띄운 뒤 다른 화면으로 간다.
+Future<void> goTo(
+  WidgetTester tester,
+  ProviderContainer container,
+  String path,
+) async {
+  container.read(appRouterProvider).go(path);
+  await tester.pumpAndSettle();
+}
+
 /// 화면에 보이게 스크롤한 뒤 누른다.
 Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);

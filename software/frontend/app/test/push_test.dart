@@ -2,6 +2,9 @@
 import 'dart:async';
 
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/features/alerts/data/mock_alert_repository.dart';
+import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
+import 'package:anbu_guardian/features/alerts/presentation/alert_providers.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/device_registration/presentation/qr_scan_screen.dart';
 import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
@@ -10,6 +13,7 @@ import 'package:anbu_guardian/features/auth/presentation/login_email_screen.dart
 import 'package:anbu_guardian/features/push/domain/push_service.dart';
 import 'package:anbu_guardian/features/push/presentation/push_providers.dart';
 import 'package:flutter/services.dart';
+import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,6 +31,14 @@ class FakePushMessaging implements PushMessaging {
   final refreshes = StreamController<String>.broadcast();
   final opened = StreamController<String>.broadcast();
 
+  int tests = 0;
+
+  @override
+  Future<bool> showTest() async {
+    tests++;
+    return true;
+  }
+
   @override
   Future<bool> requestPermission() async {
     permissionAsked++;
@@ -42,6 +54,11 @@ class FakePushMessaging implements PushMessaging {
 
   @override
   Stream<String> get openedAlertIds => opened.stream;
+
+  final foreground = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get received => foreground.stream;
 
   @override
   Future<String?> takeInitialAlertId() async {
@@ -289,6 +306,23 @@ void main() {
     expect(find.byType(QrScanScreen), findsOneWidget);
   });
 
+  testWidgets('앱이 켜져 있을 때 푸시가 오면 홈을 바로 다시 읽는다', (tester) async {
+    final messaging = FakePushMessaging();
+    final container = pushContainer(
+      messaging: messaging,
+      log: [],
+      signedIn: true,
+    );
+    await pumpApp(tester, container);
+    var reads = 0;
+    container.listen(homeStateProvider, (_, v) {
+      if (v.isLoading) reads++;
+    });
+    messaging.foreground.add(null);
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+  });
+
   testWidgets('알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {
     final messaging = FakePushMessaging();
     final router = await pumpApp(
@@ -379,6 +413,31 @@ void main() {
     expect(router.canPop(), isFalse);
   });
 
+  testWidgets('전에 열어 본 알림도 푸시로 열면 서버에서 다시 읽는다', (tester) async {
+    final messaging = FakePushMessaging();
+    var reads = 0;
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(
+          LoggingAuthRepository([], signedIn: true),
+        ),
+        pushMessagingProvider.overrideWithValue(messaging),
+        alertRepositoryProvider.overrideWithValue(
+          _CountingAlertRepository(() => reads++),
+        ),
+      ],
+    );
+    await pumpApp(tester, container);
+    messaging.opened.add('a-102');
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+
+    await tap(tester, find.byTooltip('뒤로'));
+    messaging.opened.add('a-102');
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+  });
+
   testWidgets('꺼진 앱을 알림을 눌러 열면 그 알림의 상세를 연다', (tester) async {
     final router = await pumpApp(
       tester,
@@ -398,4 +457,17 @@ void expectAlertDetail(WidgetTester tester, String id) {
     find.byType(AlertDetailScreen),
   );
   expect(screen.alertId, id);
+}
+
+/// 상세를 몇 번 읽었는지 센다
+class _CountingAlertRepository extends MockAlertRepository {
+  _CountingAlertRepository(this.onRead);
+
+  final void Function() onRead;
+
+  @override
+  Future<AlertDetail> fetchDetail(String alertId) {
+    onRead();
+    return super.fetchDetail(alertId);
+  }
 }

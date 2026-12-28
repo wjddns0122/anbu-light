@@ -82,6 +82,9 @@ abstract final class AppSize {
   /// 바텀시트 손잡이 폭
   static const double sheetHandle = 40;
 
+  /// 줄 오른쪽 끝 시각의 최대 폭 (넘으면 줄을 바꾼다)
+  static const double trailingTime = 130;
+
   /// A7 녹음 멈춤 버튼과 안쪽 네모
   static const double recordButton = 80;
   static const double recordStop = 26;

@@ -12,7 +12,7 @@ class MockHomeRepository implements HomeRepository {
   static const emergencyId = 'h-001';
 
   @override
-  Future<HomeState> fetchHome(String householdId) async {
+  Future<HomeState> fetchHome(String? householdId) async {
     return switch (householdId) {
       checkingId => _checking,
       offlineId => _offline,
@@ -26,7 +26,7 @@ class MockHomeRepository implements HomeRepository {
     householdId: normalId,
     alias: '하계동 E',
     deviceLabel: 'anbu-005 · 보호자5',
-    checkedAt: '10:05',
+    checkedAt: '10:05 기준',
     quietLabel: '2분',
     quietFraction: 2 / 480,
     thresholdLabel: '/ 8시간',

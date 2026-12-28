@@ -18,6 +18,7 @@ import '../../features/device_registration/presentation/voice_record_screen.dart
 import '../../features/device_registration/presentation/wifi_setup_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/onboarding/presentation/notification_permission_screen.dart';
+import '../../features/settings/presentation/my_profile_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/voice/presentation/family_voice_screen.dart';
 import 'app_shell.dart';
@@ -113,8 +114,17 @@ final _routes = <RouteBase>[
             builder: (_, _) => const SettingsScreen(),
             routes: [
               GoRoute(
+                path: 'profile',
+                builder: (_, _) => const MyProfileScreen(),
+              ),
+              GoRoute(
                 path: 'wifi',
                 builder: (_, _) => const WifiSetupScreen(fromSettings: true),
+              ),
+              GoRoute(
+                path: 'notifications',
+                builder: (_, _) =>
+                    const NotificationPermissionScreen(fromSettings: true),
               ),
               GoRoute(
                 path: 'voice',

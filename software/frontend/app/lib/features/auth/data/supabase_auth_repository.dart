@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/server_read.dart';
 import '../domain/auth_repository.dart';
 
 /// Supabase Auth 이메일 코드 로그인.
 /// 처음 쓰는 주소면 같은 요청으로 가입된다 (서버 설정 `enable_signup`).
 class SupabaseAuthRepository implements AuthRepository {
-  const SupabaseAuthRepository(this._auth);
+  const SupabaseAuthRepository(this._auth, {this.timeout = serverTimeout});
 
   final GoTrueClient _auth;
+
+  /// 이만큼 대답이 없으면 인터넷 문제로 알린다 (버튼이 계속 눌리지 않는 것을 막는다)
+  final Duration timeout;
 
   static const _rateLimitCodes = {
     'over_email_send_rate_limit',
@@ -24,7 +30,11 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<void> requestCode(String email) async {
     try {
-      await _auth.signInWithOtp(email: email, shouldCreateUser: true);
+      await _auth
+          .signInWithOtp(email: email, shouldCreateUser: true)
+          .timeout(timeout);
+    } on TimeoutException {
+      throw const AuthFailure(AuthFailureKind.network);
     } on AuthException catch (e) {
       throw _failure(e);
     }
@@ -33,12 +43,12 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   Future<bool> verifyCode(String email, String code) async {
     try {
-      final res = await _auth.verifyOTP(
-        email: email,
-        token: code,
-        type: OtpType.email,
-      );
+      final res = await _auth
+          .verifyOTP(email: email, token: code, type: OtpType.email)
+          .timeout(timeout);
       return res.session != null;
+    } on TimeoutException {
+      throw const AuthFailure(AuthFailureKind.network);
     } on AuthException catch (e) {
       // 틀린 코드와 만료된 코드를 서버가 같은 오류(otp_expired, 403)로 준다.
       if (e.code == 'otp_expired' || e.statusCode == '403') return false;

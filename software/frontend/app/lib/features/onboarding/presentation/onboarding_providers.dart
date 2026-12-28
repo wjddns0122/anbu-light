@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../auth/presentation/auth_providers.dart';
+import '../../../core/server_read.dart';
 import '../data/mock_notification_setup_repository.dart';
 import '../domain/notification_setup_models.dart';
 import '../domain/notification_setup_repository.dart';
@@ -10,10 +11,10 @@ final notificationSetupRepositoryProvider =
       (ref) => const MockNotificationSetupRepository(),
     );
 
-// 보호자마다 다르므로 로그인 상태가 바뀌면 다시 불러온다.
-final notificationSetupProvider = FutureProvider<List<NotificationSetupItem>>((
-  ref,
-) {
-  ref.watch(authSessionProvider);
-  return ref.watch(notificationSetupRepositoryProvider).fetchItems();
-});
+/// 휴대폰 설정에서 바꾸고 돌아오면 다시 읽는다.
+final notificationStatusProvider =
+    FutureProvider.autoDispose<NotificationStatus>((ref) {
+      final listener = AppLifecycleListener(onResume: ref.invalidateSelf);
+      ref.onDispose(listener.dispose);
+      return ref.watch(notificationSetupRepositoryProvider).fetchStatus();
+    }, retry: noRetry);

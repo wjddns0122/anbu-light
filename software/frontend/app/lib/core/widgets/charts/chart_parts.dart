@@ -28,7 +28,16 @@ class ChartAxis extends StatelessWidget {
     }
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [for (final l in labels) Text(l, style: style)],
+      children: [
+        // 글자를 키워 한 줄에 다 들어가지 않으면 그만큼만 줄인다
+        for (final l in labels)
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(l, style: style),
+            ),
+          ),
+      ],
     );
   }
 }

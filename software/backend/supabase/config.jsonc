@@ -508,6 +508,13 @@
       "verify_jwt": false,
       "import_map": "./functions/push/deno.json",
       "entrypoint": "./functions/push/index.ts"
+    },
+    // B10 기상청 특보 조회. 예약 작업이 PUSH_WEBHOOK_SECRET으로 부르므로 JWT 검사를 끈다.
+    "weather": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/weather/deno.json",
+      "entrypoint": "./functions/weather/index.ts"
     }
   }
 }

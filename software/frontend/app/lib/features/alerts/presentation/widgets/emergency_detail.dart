@@ -10,10 +10,12 @@ import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/layout.dart';
+import '../../../calls/presentation/call_elder.dart';
 import '../../domain/alert_models.dart';
 import 'alert_actions.dart';
 import '../../../../core/widgets/alert_notice_card.dart';
 import 'timeline.dart';
+import 'visit_result_card.dart';
 
 /// B6 알림 상세 · 비상 버튼. 119 전화가 첫 버튼, 기기에서 취소 불가.
 class EmergencyDetailView extends StatelessWidget {
@@ -38,6 +40,7 @@ class EmergencyDetailView extends StatelessWidget {
           description: alert.description,
           strong: true,
         ),
+        if (alert.visit case final v?) VisitResultCard(visit: v),
         AppButton(
           label: '119에 전화하기',
           icon: AppIcons.phone,
@@ -54,7 +57,11 @@ class EmergencyDetailView extends StatelessWidget {
                 icon: AppIcons.phone,
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.md,
-                onPressed: () => notReady(context),
+                onPressed: () => callElder(
+                  context,
+                  householdId: alert.householdId,
+                  alias: alert.alias,
+                ),
               ),
             ),
             Expanded(
@@ -107,15 +114,20 @@ class EmergencyDetailView extends StatelessWidget {
             ],
           ),
         ),
-        _EnvNowCard(env: alert.env),
-        AlertMoreActions(state: alert.state, handlers: handlers),
+        EnvNowCard(env: alert.env),
+        AlertMoreActions(
+          state: alert.state,
+          staffed: alert.staffed,
+          handlers: handlers,
+        ),
       ],
     );
   }
 }
 
-class _EnvNowCard extends StatelessWidget {
-  const _EnvNowCard({required this.env});
+/// 지금 집 안 (온도·습도·움직임). 비상·온도·끊김 상세가 같이 쓴다.
+class EnvNowCard extends StatelessWidget {
+  const EnvNowCard({super.key, required this.env});
 
   final EnvNow env;
 
@@ -146,7 +158,7 @@ class _EnvNowCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('지금 집 안', style: AppText.body13.semibold)),
-              Text(env.receivedAt, style: AppText.caption12.muted),
+              TrailingTime(env.receivedAt, style: AppText.caption12.muted),
             ],
           ),
           Row(

@@ -3,27 +3,30 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
+import '../../../../core/widgets/charts/app_bar_chart.dart';
 import '../../../../core/widgets/charts/app_line_chart.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
+import '../../../calls/presentation/call_elder.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
 
 /// B1 홈 · 정상 (R2 ① 원본)
 class NormalHomeView extends StatelessWidget {
-  const NormalHomeView({super.key, required this.state});
+  const NormalHomeView({super.key, required this.state, this.header});
 
   final NormalHome state;
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     return ScrollBody(
+      header: header,
       spacing: AppSpace.s10,
       children: [
         AppCard(
@@ -32,10 +35,10 @@ class NormalHomeView extends StatelessWidget {
             children: [
               CardHeader(
                 title: '움직임 없는 시간',
-                subtitle: '8시간이 되면 확인을 시작해요',
+                subtitle: state.quietNote,
                 // "정상"은 언제 기준인지 같이 쓴다 (README 디자인 규칙)
-                trailing: Text(
-                  '${state.checkedAt} 기준',
+                trailing: TrailingTime(
+                  state.checkedAt,
                   style: AppText.body13.medium,
                 ),
               ),
@@ -61,22 +64,12 @@ class NormalHomeView extends StatelessWidget {
           child: Column(
             spacing: AppSpace.s10,
             children: [
-              const CardHeader(
-                title: '오늘 시간대별 움직임',
-                subtitle: '움직임 감지 횟수 · 예시',
-              ),
-              AppLineChart(
+              CardHeader(title: '오늘 시간대별 움직임', subtitle: state.motionNote),
+              // 기록이 없는 시간을 0과 가르려고 막대로 그린다 (I3 7절)
+              AppBarChart(
+                values: state.todayMotion,
                 height: AppChart.h56,
-                gridLines: 4,
-                minY: 0,
-                series: [
-                  LineSeries(
-                    values: state.todayMotion,
-                    color: AppColors.chart2,
-                    fill: true,
-                    endDot: true,
-                  ),
-                ],
+                emptyColor: AppColors.zinc300,
               ),
               ChartAxis(labels: state.todayAxis),
               HelpLine(text: state.insight, icon: AppIcons.activity),
@@ -87,7 +80,11 @@ class NormalHomeView extends StatelessWidget {
           label: '전화 걸기',
           icon: AppIcons.phone,
           size: AppButtonSize.sm,
-          onPressed: () => notReady(context),
+          onPressed: () => callElder(
+            context,
+            householdId: state.householdId,
+            alias: state.alias,
+          ),
         ),
       ],
     );
@@ -101,24 +98,31 @@ class _EnvRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget column(String label, String value, List<double> data, Color color) =>
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpace.s4,
-            children: [
-              Text(label, style: AppText.caption12.muted),
-              Text(value, style: AppText.title18.medium),
-              FractionallySizedBox(
-                widthFactor: 0.86,
-                child: AppLineChart(
-                  height: AppChart.h26,
-                  series: [LineSeries(values: data, color: color)],
-                ),
-              ),
-            ],
+    Widget column(
+      String label,
+      String value,
+      List<double?> data,
+      Color color,
+    ) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpace.s4,
+        children: [
+          Text(
+            env.staleLabel == null ? label : '$label · ${env.staleLabel}',
+            style: AppText.caption12.muted,
           ),
-        );
+          Text(value, style: AppText.title18.medium),
+          FractionallySizedBox(
+            widthFactor: 0.86,
+            child: AppLineChart(
+              height: AppChart.h26,
+              series: [LineSeries(values: data, color: color)],
+            ),
+          ),
+        ],
+      ),
+    );
     return Row(
       spacing: AppSpace.s12,
       children: [

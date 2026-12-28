@@ -12,7 +12,8 @@ class LineSeries {
     this.endDot = false,
   });
 
-  final List<double> values;
+  /// null이면 그 자리에서 선을 끊는다 (기록이 없는 시간)
+  final List<double?> values;
   final Color color;
 
   /// 선 아래 옅은 영역 (Figma 22% / 18%)
@@ -54,7 +55,7 @@ class AppLineChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final all = [for (final s in series) ...s.values];
+    final all = [for (final s in series) ...s.values.whereType<double>()];
     // 기록이 아직 없는 가구 (새로 등록한 직후 등)
     if (all.isEmpty) return SizedBox(height: height);
     final lo = minY ?? all.reduce((a, b) => a < b ? a : b);
@@ -102,7 +103,10 @@ class AppLineChart extends StatelessWidget {
               LineChartBarData(
                 spots: [
                   for (var i = 0; i < s.values.length; i++)
-                    FlSpot(i.toDouble(), s.values[i]),
+                    if (s.values[i] case final v?)
+                      FlSpot(i.toDouble(), v)
+                    else
+                      FlSpot.nullSpot,
                 ],
                 isCurved: true,
                 preventCurveOverShooting: true,

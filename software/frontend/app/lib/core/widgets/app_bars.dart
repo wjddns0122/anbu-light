@@ -100,7 +100,9 @@ class HouseholdHeader extends StatelessWidget {
 
   final String alias;
   final String subtitle;
-  final HouseholdStatus status;
+
+  /// null이면 배지를 두지 않는다
+  final HouseholdStatus? status;
 
   @override
   Widget build(BuildContext context) {
@@ -111,20 +113,19 @@ class HouseholdHeader extends StatelessWidget {
         AppSpace.s20,
         AppSpace.s12,
       ),
-      child: Row(
-        spacing: AppSpace.s8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpace.s2,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpace.s2,
-              children: [
-                Text(alias, style: AppText.title22),
-                Text(subtitle, style: AppText.caption12.muted),
-              ],
-            ),
+          Row(
+            spacing: AppSpace.s8,
+            children: [
+              Expanded(child: Text(alias, style: AppText.title22)),
+              if (status case final s?) StatusBadge(s),
+            ],
           ),
-          StatusBadge(status),
+          // 안내가 길어질 수 있어 배지 아래에 전체 폭으로 둔다
+          Text(subtitle, style: AppText.caption12.muted),
         ],
       ),
     );

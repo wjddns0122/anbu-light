@@ -11,6 +11,7 @@ class SettingsRow extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
+    this.detail,
     this.trailing,
     this.onTap,
     this.showChevron = true,
@@ -19,6 +20,9 @@ class SettingsRow extends StatelessWidget {
 
   final AppIcons icon;
   final String label;
+
+  /// 이름 아래 작은 글
+  final String? detail;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool showChevron;
@@ -41,11 +45,18 @@ class SettingsRow extends StatelessWidget {
                 color: danger ? AppColors.red600 : AppColors.mutedForeground,
               ),
               Expanded(
-                child: Text(
-                  label,
-                  style: danger
-                      ? AppText.body15.withColor(AppColors.red700)
-                      : AppText.body15,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: danger
+                          ? AppText.body15.withColor(AppColors.red700)
+                          : AppText.body15,
+                    ),
+                    if (detail case final d?)
+                      Text(d, style: AppText.caption12.muted),
+                  ],
                 ),
               ),
               ?trailing,
@@ -58,24 +69,6 @@ class SettingsRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Figma 스위치 (44x24, 켜짐 primary)
-class SettingsSwitch extends StatelessWidget {
-  const SettingsSwitch({super.key, required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: AppSpace.s24,
-      child: FittedBox(
-        child: Switch(value: value, onChanged: onChanged),
       ),
     );
   }
