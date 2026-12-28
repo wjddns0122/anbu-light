@@ -77,6 +77,9 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
   bool _asking = false;
   bool _left = false;
 
+  /// 보냈는데 응답을 받지 못해 갔는지 모르는지
+  bool _unsure = false;
+
   /// 보낸 결과
   VoicePushSent? _sent;
 
@@ -217,6 +220,7 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
       _wav = normalizeWav(wav, voicePushPeak);
       _fileName = '${const Uuid().v4()}.wav';
       _step = _Step.recorded;
+      _unsure = false;
     });
   }
 
@@ -276,7 +280,10 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _step = _Step.recorded);
+      setState(() {
+        _step = _Step.recorded;
+        _unsure = _unsure || e is! VoicePushException;
+      });
       showAppMessage(context, voicePushErrorText(e));
       return;
     }
@@ -311,11 +318,19 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text(
-          sending ? '아직 보내고 있어요' : '녹음을 지우고 나갈까요?',
+          sending
+              ? '아직 보내고 있어요'
+              : _unsure
+              ? '보냈는지 확인하지 않고 나갈까요?'
+              : '녹음을 지우고 나갈까요?',
           style: AppText.title18,
         ),
         content: Text(
-          sending ? '지금 나가면 보냈는지 알려 드리지 못해요.' : '보내지 않은 목소리는 사라져요.',
+          sending
+              ? '지금 나가면 보냈는지 알려 드리지 못해요.'
+              : _unsure
+              ? '이미 갔으면 기기가 틀어요. 보내기를 다시 누르면 확인할 수 있어요.'
+              : '보내지 않은 목소리는 사라져요.',
           style: AppText.body15,
         ),
         actions: [

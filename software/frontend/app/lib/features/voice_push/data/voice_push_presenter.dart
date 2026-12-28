@@ -32,11 +32,12 @@ class VoicePushView {
 String clockText(Duration d) =>
     '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-/// [alias]는 보낸 가구의 별칭이다.
+/// [alias]는 보낸 가구의 별칭이다. [stale]이면 마지막 읽기가 실패해 [p]가 옛 값일 수 있다.
 VoicePushView presentVoicePush(
   VoicePush p, {
   required String alias,
   required DateTime now,
+  bool stale = false,
 }) {
   final status = p.statusAt(now);
   final morning = morningDay(p.playAfter, now);
@@ -91,7 +92,7 @@ VoicePushView presentVoicePush(
           const TimelineEntry(
             time: '지금',
             label: '기기가 받기를 기다리는 중',
-            detail: '기기가 인터넷에 연결돼 있으면 몇 초 안에 받아요',
+            detail: '보통 몇 초 안에 받아요. 기기가 다른 소리를 내는 중이면 더 걸려요',
             tone: TimelineTone.closed,
           ),
         ],
@@ -168,6 +169,13 @@ VoicePushView presentVoicePush(
                 label: '어르신 버튼 기다리는 중',
                 detail: '30초 안에 누르시면 "들으셨어요"로 바뀌어요',
                 tone: TimelineTone.closed,
+              )
+            : stale
+            ? const TimelineEntry(
+                time: '지금',
+                label: '버튼 소식을 확인하지 못했어요',
+                detail: '연결되면 다시 확인해요',
+                tone: TimelineTone.neutral,
               )
             : TimelineEntry(
                 time: at(t.add(voicePushHeardWindow)),

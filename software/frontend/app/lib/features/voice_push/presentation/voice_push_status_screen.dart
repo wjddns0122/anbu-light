@@ -13,6 +13,7 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import '../../alerts/presentation/widgets/timeline.dart';
+import '../../calls/presentation/call_elder.dart';
 import '../../device_registration/domain/registration_models.dart';
 import '../../device_registration/presentation/registration_providers.dart';
 import '../data/voice_push_presenter.dart';
@@ -79,6 +80,7 @@ class _VoicePushStatusScreenState extends ConsumerState<VoicePushStatusScreen> {
             watch.push,
             alias: alias ?? '어르신',
             now: now,
+            stale: watch.stale,
           );
           final stopped =
               !watch.watching && (watch.stale || !watch.push.settledAt(now));
@@ -140,6 +142,18 @@ class _VoicePushStatusScreenState extends ConsumerState<VoicePushStatusScreen> {
               if (stopped || scheduled)
                 TextAction(label: '다시 확인하기', onPressed: _restart),
               const Spacer(),
+              // 이미 재생됐을 수도 있으므로 다시 보내기보다 전화를 먼저 둔다
+              if (view.status == VoicePushStatus.unconfirmed)
+                if (widget.home case final h?)
+                  AppButton(
+                    label: '전화 걸기',
+                    icon: AppIcons.phone,
+                    onPressed: () => callElder(
+                      context,
+                      householdId: h.householdId,
+                      alias: h.alias,
+                    ),
+                  ),
               if (again)
                 AppButton(
                   label: '다시 녹음해서 보내기',

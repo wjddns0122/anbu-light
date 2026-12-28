@@ -117,7 +117,8 @@ final _routes = <RouteBase>[
   // 하단 탭 없는 화면 위에 여는 알림 상세
   _page(
     Routes.alertOnTop(':id'),
-    (_, state) => AlertDetailScreen(alertId: state.pathParameters['id']!),
+    (_, state) =>
+        AlertDetailScreen(alertId: state.pathParameters['id']!, onTop: true),
   ),
 
   // 개발용
