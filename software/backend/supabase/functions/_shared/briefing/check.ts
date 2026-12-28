@@ -49,10 +49,14 @@ const RULES: Rule[] = [
   rule(/보호자[가는의도]?[^,.]{0,20}확인/g, ["guardian_ack"]),
   rule(/알\s?수\s?없는\s?사람[이은]?\s*확인/g, ["unknown_ack"]),
   rule(/확인/g, ["guardian_ack", "staff_ack", "unknown_ack"]),
+  // 종료 사유. 알림이 그렇게 끝났다는 말로만 쓸 수 있다. "지금 외출 중", "병원에 있고"는 지금 상태로 읽힌다.
+  ...([
+    ["외출", "closed_outing"], ["병원", "closed_hospital"], ["119\\s?이송", "closed_ems"], ["오작동", "closed_false_alarm"], ["기기\\s?문제", "closed_device_issue"], ["정상", "closed_normal"],
+  ] as const).map(([word, tag]) => rule(new RegExp(`${word}\\s?(?:사유)?(?:으로|로)\\s*(?:알림[이은]?\\s*)?(?:자동\\s*)?(?:종료|닫[혔히힌])`, "g"), [tag])),
+  rule(/외출|병원|119|이송|오작동|오탐|잘못\s?눌|기기\s?(?:문제|고장)|고장/g, []),
   // 종료
   rule(/종료[는가도]?\s*되지\s*(?:않|못)|미종료|종료\s?전|열려\s?있|열린|진행\s?중/g, ["unclosed"]),
   rule(/온도[가는]?\s*(?:다시\s*)?정상/g, ["temp_back"]),
-  rule(/정상(?:으로)?\s*(?:자동\s*)?종료/g, ["closed_normal"]),
   rule(/정상/g, ["normal"]),
   rule(/종료|닫[혔히힌]/g, ["closed"]),
   rule(/해결|처리|조치|완료/g, []),
@@ -79,12 +83,6 @@ const RULES: Rule[] = [
   rule(/온도[가는]?\s*높|고온/g, ["temp_high"]),
   rule(/온도[가는]?\s*낮|저온/g, ["temp_low"]),
   rule(/온도/g, ["temp_high", "temp_low"]),
-  // 종료 사유
-  rule(/외출/g, ["closed_outing"]),
-  rule(/병원/g, ["closed_hospital"]),
-  rule(/119|이송/g, ["closed_ems"]),
-  rule(/오작동|오탐|잘못\s?눌/g, ["closed_false_alarm"]),
-  rule(/기기\s?(?:문제|고장)|고장/g, ["closed_device_issue"]),
 ];
 // 규칙이 걷어 간 뒤에도 남은 부정과 되돌림. 맞는 낱말 뒤에 붙어 뜻을 뒤집는다 ("비상은 없었습니다", "기관 단계에서 해제").
 const REVERSAL = /않|없|아[니닌닙님]|못|해제|취소|철회|해소|벗어|풀렸|풀린|내려|제외|(?<![가-힣])안\s/;
@@ -207,6 +205,11 @@ export function checkSummary(sentences: SummarySentence[], facts: Fact[], labelO
         return " ";
       });
     }
+    // 비상이 시험뿐인 집에서 "비상"을 시험이라는 말 없이 쓰면 진짜 비상으로 읽힌다.
+    const emergencies = list.filter((f) => f.tags.includes("emergency"));
+    if (emergencies.length > 0 && emergencies.every((f) => f.tags.includes("test")) && /(?<!시험\s?)비상(?!\s?시험)/.test(text)) {
+      add("meaning", '이 비상은 시험입니다. "시험 비상 알림"이라고 씁니다.');
+    }
     const reversal = REVERSAL.exec(rest);
     if (reversal) add("meaning", explain(`"${reversal[0].trim()}"이 들어간 말`));
     const known = list.flatMap((f) => numbers(f.text));
@@ -231,12 +234,23 @@ export function checkSummary(sentences: SummarySentence[], facts: Fact[], labelO
 /** 할 일이 남은 집을 말할 때 꼭 넣을 말. */
 export function requiredWords(facts: Fact[]): { text: string; pattern: RegExp }[] {
   const todo = facts.filter((f) => f.todo);
-  const some = (...tags: Tag[]) => todo.some((f) => tags.every((t) => f.tags.includes(t)));
+  const tests = todo.filter((f) => f.tags.includes("test"));
+  const real = todo.filter((f) => !f.tags.includes("test"));
+  const some = (list: Fact[], ...tags: Tag[]) => list.some((f) => tags.every((t) => f.tags.includes(t)));
+  // 무슨 알림인지 빠지면 급한 정도를 알 수 없고, 시험 알림이 함께 있는 집은 시험뿐인 집으로 읽힌다.
+  const kinds = ([
+    ["no_response", "무응답", /무응답|응답[이은]?\s*없/],
+    ["offline", "연결 끊김", /끊/],
+    ["temp_high", "온도 높음", /온도|고온/],
+    ["temp_low", "온도 낮음", /온도|저온/],
+  ] as const).filter(([tag]) => some(real, tag, "agency")).map(([, text, pattern]) => ({ text, pattern }));
   return [
-    ...(todo.length > 0 && todo.every((f) => f.tags.includes("test")) ? [{ text: "시험 알림", pattern: /시험/ }] : []),
-    ...(some("emergency", "unclosed") ? [{ text: "비상", pattern: /비상/ }] : []),
-    ...(some("agency") ? [{ text: "기관 단계", pattern: /기관\s?단계/ }] : []),
-    ...(some("visit_pending") ? [{ text: "방문 결과는 아직 없음", pattern: /결과/ }] : []),
+    ...(some(real, "emergency", "unclosed") ? [{ text: "비상", pattern: /(?<!시험\s?)비상/ }] : []),
+    ...kinds,
+    ...(tests.length > 0 ? [{ text: "시험 알림", pattern: /시험/ }] : []),
+    ...(some(todo, "agency") ? [{ text: "기관 단계", pattern: /기관\s?단계/ }] : []),
+    ...(some(todo, "unclosed", "unacked") ? [{ text: "아직 아무도 확인하지 않음", pattern: /아무도|확인한\s?사람/ }] : []),
+    ...(some(todo, "visit_pending") ? [{ text: "방문 결과는 아직 없음", pattern: /결과/ }] : []),
   ];
 }
 

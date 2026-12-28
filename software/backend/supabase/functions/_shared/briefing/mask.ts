@@ -17,6 +17,8 @@ export type MaskedQuestion = {
   householdIds: string[];
   /** 집 이름처럼 쓴, 등록되지 않은 말 ("상계 9호"). 글에서는 "어느 집"으로 바꾼다. */
   unknownNames: string[];
+  /** 별칭이 느슨하게 남아 있지만 그 집이라고 정하지 못한 것. 있으면 글을 밖으로 보내지 않는다. */
+  unclear: { alias: string; ids: string[]; /** 낱말을 넘지 않아 정말 그 이름일 가능성이 큰지. */ likely: boolean }[];
 };
 
 export type Mask = {
@@ -43,7 +45,7 @@ export function maskPhones(text: string): string {
 
 // 별칭 바로 뒤에 붙을 수 있는 말. 이 밖의 한글이 붙으면 다른 낱말의 일부로 본다 ("상계동 가" + "구").
 const SUFFIX =
-  "(?:은|는|이|가|을|를|의|에|도|만|과|와|랑|이랑|로|으로|께|께서|께서는|에서|에게|한테|하고|부터|까지|보다|처럼|마다|네|님|댁|집|쪽|어르신|할머니|할아버지|요|이요|야|이야|인데|인가|인가요|이에요|예요|입니다|라고|이라고|이나|나)";
+  "(?:은|는|이|가|을|를|의|에|엔|도|만|과|와|랑|로|으로|께|께서|께선|에서|에선|에게|에겐|한테|한텐|하고|부터|까지|보다|처럼|마다|네|님|씨|댁|집|쪽|어르신|할머니|할아버지|할머님|할아버님|어머님|아버님|어머니|아버지|여사|선생|요|야|인데|인가|에요|예요|입니다|라고|나)";
 const PUNCT = "[\\s\\p{P}\\p{S}]*";
 
 /** 띄어쓰기, 문장 부호, 대소문자를 뺀 별칭. 이것이 같으면 같은 이름으로 본다. */
@@ -58,10 +60,10 @@ function aliasPattern(alias: string): string {
   ).join(PUNCT);
   const first = script(parts[0][0]);
   const last = script(parts.at(-1)!.at(-1)!);
-  const start = first === "digit" ? "(?<![0-9])" : first === "latin" ? "(?<![A-Za-z])" : "(?<![가-힣])";
+  const start = first === "digit" ? "(?<![0-9])" : first === "latin" ? "(?<![A-Za-z])" : "(?:(?<![가-힣])|(?<=\\d\\s?호))";
   // "상계 1호"의 "호"처럼 숫자 뒤의 글자로 끝나면 다른 낱말과 섞이지 않으므로 "상계 1호어때"도 받아들인다.
   const afterDigit = /\d[가-힣]$/.test(parts.at(-1)!);
-  const end = afterDigit ? "" : last === "digit" ? "(?![0-9])" : last === "latin" ? "(?![A-Za-z])" : `(?=${SUFFIX}{0,2}(?![가-힣]))`;
+  const end = afterDigit ? "" : last === "digit" ? "(?![0-9])" : last === "latin" ? "(?![A-Za-z])" : `(?=${SUFFIX}{0,4}(?![가-힣]))`;
   return start + body + end;
 }
 
@@ -74,6 +76,12 @@ function namePattern(rows: HouseholdRow[]): string {
     `(?<![가-힣])[가-힣]{1,9}동\\s*[A-Za-z](?![A-Za-z])`,
     ...[...heads].map((head) => `(?<![가-힣])${head}${PUNCT}\\d{1,4}(?!\\d|${COUNTED})`),
   ].join("|");
+}
+
+/** 글자 사이가 어떻게 벌어졌든, 앞뒤에 무엇이 붙었든 별칭이 있는지 본다. 막을 때만 쓰고 집을 고를 때는 쓰지 않는다. */
+function loosePattern(key: string): RegExp {
+  const body = [...key].map(escape).join(PUNCT);
+  return new RegExp(`${/^\d/.test(key) ? "(?<!\\d)" : ""}${body}${/\d$/.test(key) ? "(?!\\d)" : ""}`, "iu");
 }
 
 export function createMask(rows: HouseholdRow[]): Mask {
@@ -92,7 +100,7 @@ export function createMask(rows: HouseholdRow[]): Mask {
     groups.set(key, group);
   }
   const patterns = [...groups].sort(([a], [b]) => b.length - a.length)
-    .map(([, g]) => ({ ids: g.ids, source: [...g.sources].join("|") }));
+    .map(([key, g]) => ({ key, ids: g.ids, source: [...g.sources].join("|") }));
 
   const names = namePattern(rows);
 
@@ -114,14 +122,29 @@ export function createMask(rows: HouseholdRow[]): Mask {
       const all = [`(?<phone>${PHONE})`, ...patterns.map((p, i) => `(?<h${i}>${p.source})`), "(?<typed>가구\\s*[A-Za-z]+(?![A-Za-z]))", `(?<name>${names})`];
       const masked = text.replace(new RegExp(all.join("|"), "giu"), (...args) => {
         const groups = args.at(-1) as Record<string, string | undefined>;
-        if (groups.phone !== undefined) return "(번호)";
+        if (groups.phone !== undefined) {
+          // "101-1204"처럼 번호 모양인 별칭. 번호 전체가 별칭과 같을 때만 그 집으로 본다.
+          const same = patterns.find((p) => p.key === aliasKey(groups.phone!));
+          if (!same) return "(번호)";
+          found.push(...same.ids);
+          return label(same.ids[0]);
+        }
         if (groups.name !== undefined) unknownNames.push(groups.name.trim());
         const index = patterns.findIndex((_, i) => groups[`h${i}`] !== undefined);
         if (index < 0) return "어느 집";
         found.push(...patterns[index].ids);
         return label(patterns[index].ids[0]);
       });
-      return { text: masked, householdIds: [...new Set(found)], unknownNames: [...new Set(unknownNames)] };
+      // 우리가 바꿔 넣은 이름을 넘어서 이어진 것은 별칭으로 보지 않는다.
+      const rest = masked.split(/가구 [A-Z]+(?![A-Za-z])|어느 집|\(번호\)/);
+      const spaces = (value: string) => value.split(/\s+/).length;
+      const unclear = patterns.filter((p) => [...p.key].length > 1).flatMap(({ key, ids }) => {
+        const pattern = loosePattern(key);
+        const hit = rest.map((part) => pattern.exec(part)?.[0]).find((m) => m !== undefined);
+        const { alias } = rows.find((r) => r.household_id === ids[0])!;
+        return hit === undefined ? [] : [{ alias, ids, likely: spaces(hit) <= spaces(alias.trim()) }];
+      });
+      return { unclear, text: masked, householdIds: [...new Set(found)], unknownNames: [...new Set(unknownNames)] };
     },
   };
 }

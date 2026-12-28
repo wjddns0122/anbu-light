@@ -14,9 +14,10 @@ Deno.test("오늘 브리핑: 센 문장이 먼저, 가구는 status_rank와 기�
   const data = pick("quiet", "visitPending", "offline", "noResponse", "emergency");
   assertEquals(texts("daily", data), [
     "12월 28일 14시 30분 기준, 맡은 가구 5곳 가운데 지금 확인이 필요한 집은 3곳입니다. 방문을 요청했고 방문 결과가 아직 없는 집은 1곳입니다.",
+    "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 공릉 4호.",
     "12월 27일 0시부터 지금까지 알림은 3건입니다 (무응답 1건, 연결 끊김 1건, 비상 1건).",
     "이 가운데 종료된 알림은 아직 없습니다. 종료되지 않은 알림은 3건입니다.",
-    "이 가운데 기관 단계 알림은 3건입니다 (비상 1건 포함).",
+    "이 기간의 알림 3건 가운데 기관 단계까지 간 것은 3건입니다 (비상 1건 포함).",
     "중계 2호: 12월 28일 13시 52분에 생긴 비상 알림이 기관 단계이고, 담당자가 확인했고 아직 종료되지 않았습니다.",
     "상계 1호: 12월 28일 5시 40분에 생긴 무응답 알림이 기관 단계이고, 아직 아무도 확인하지 않았습니다.",
     "공릉 4호: 마지막 수신 12월 28일 7시 50분 뒤에 생긴 연결 끊김 알림이 기관 단계이고, 아직 아무도 확인하지 않았습니다.",
@@ -40,7 +41,7 @@ Deno.test("주간 브리핑: 7일의 알림, 종료 사유, 보호자 확인 시
   assertEquals(list.slice(1, 5), [
     "최근 7일(12월 22일부터 12월 28일까지) 알림은 5건입니다 (무응답 4건, 온도 1건).",
     "이 가운데 종료된 알림은 5건입니다 (정상 2건, 외출 2건, 오작동 1건).",
-    "이 가운데 기관 단계 알림은 1건입니다.",
+    "이 기간의 알림 5건 가운데 기관 단계까지 간 것은 1건입니다.",
     "보호자가 확인한 알림은 3건이고, 확인하기까지 걸린 시간의 중앙값은 20분입니다.",
   ]);
   assert(list.includes("하계 8호: 최근 7일 움직임은 하루 평균 120회이고, 기록이 있는 시간은 100%입니다. 두 주에 모두 기록이 있는 158시간끼리 견주면 최근 7일은 790회로, 그 전 7일의 474회보다 많습니다."));
@@ -126,7 +127,8 @@ Deno.test("센 문장은 보내지 않고, 설정에 적힌 가구 가운데 할
   // 요약 첫머리의 센 문장은 설정과 상관없이 모든 가구를 센다.
   const headlines = facts.filter((f) => f.headline).map((f) => f.text);
   assertStringIncludes(headlines[0], "맡은 가구 4곳 가운데 지금 확인이 필요한 집은 3곳입니다.");
-  assertStringIncludes(headlines[1], "알림은 3건입니다");
+  assertEquals(headlines[1], "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 공릉 4호.");
+  assertStringIncludes(headlines[2], "알림은 3건입니다");
   assertEquals(facts.map((f) => f.id), facts.map((_, i) => i + 1));
 });
 
@@ -148,7 +150,7 @@ Deno.test("다시 연결된 뒤 또 끊겼으면 다시 연결되었다고만 �
   const list = attentionFacts(data, NOW).map((f) => f.text);
   assertStringIncludes(list[1], "기기는 12월 28일 9시 30분에 다시 연결되었다가 또 끊겼고, 마지막 수신은 12월 28일 10시입니다.");
   assertFalse(list.join().includes("기기는 다시 연결되었습니다"));
-  assertStringIncludes(list[2], "기기 연결이 끊겨 있습니다. 마지막 수신은 12월 28일 10시이고 4시간 30분 지났습니다.");
+  assertStringIncludes(list[3], "기기 연결이 끊겨 있습니다. 마지막 수신은 12월 28일 10시이고 4시간 30분 지났습니다.");
 });
 
 Deno.test("어제 설치한 집은 설치한 때와 기록된 시간을 쓴다", () => {
@@ -162,8 +164,8 @@ Deno.test("어제 설치한 집은 설치한 때와 기록된 시간을 쓴다",
 
 Deno.test("기관 단계 알림의 수를 0건까지 쓰고, 시험 알림은 뺀다", () => {
   const line = (data: BriefingData) => weeklyAlertFacts(data, NOW, null).find((f) => f.text.includes("기관 단계"))?.text;
-  assertEquals(line(pick("handled")), "이 가운데 기관 단계 알림은 없습니다.");
-  assertEquals(line(pick("handled", "emergency", "noResponse", "test")), "이 가운데 기관 단계 알림은 2건입니다 (비상 1건 포함).");
+  assertEquals(line(pick("handled")), "이 기간의 알림 3건 가운데 기관 단계까지 간 것은 없습니다.");
+  assertEquals(line(pick("handled", "emergency", "noResponse", "test")), "이 기간의 알림 5건 가운데 기관 단계까지 간 것은 2건입니다 (비상 1건 포함).");
 });
 
 Deno.test("다시 누른 비상, 늦은 대답, 돌아온 온도를 시각과 함께 쓴다", () => {
@@ -243,10 +245,10 @@ Deno.test("질문의 별칭은 띄어쓰기와 대소문자가 달라도 가리�
   households[2].alias = "공릉동 B";
   const mask = createMask(households);
   assertEquals(mask.question("상계1호랑 상계  11호 어때?").text, "가구 A랑 가구 B 어때?");
-  assertEquals(mask.question("공릉동b 는?"), { text: "가구 C 는?", householdIds: [idOf("emergency")], unknownNames: [] });
+  assertEquals(mask.question("공릉동b 는?"), { text: "가구 C 는?", householdIds: [idOf("emergency")], unknownNames: [], unclear: [] });
   assertEquals(mask.question("상계 111호는?").householdIds, []);
   // 직접 쓴 "가구 B"가 다른 집으로 읽히지 않는다.
-  assertEquals(mask.question("가구 B는 어때?"), { text: "어느 집는 어때?", householdIds: [], unknownNames: [] });
+  assertEquals(mask.question("가구 B는 어때?"), { text: "어느 집는 어때?", householdIds: [], unknownNames: [], unclear: [] });
 });
 
 Deno.test("전화번호 모양을 가린다", () => {
@@ -267,7 +269,11 @@ Deno.test("별칭은 다른 낱말 속에서 찾지 않고, 띄어쓰기와 부�
     ["상계동 가", "상계동 가구 중 확인이 필요한 집은?"],
     ["은지", "확인이 필요한 집은 지금 몇 곳이야?"],
     ["은지", "쓰러진 집은 지금 어디야?"],
-  ]) assertEquals(ask(alias, text), { text, householdIds: [], unknownNames: [] });
+  ]) {
+    const { unclear, ...found } = ask(alias, text);
+    assertEquals(found, { text, householdIds: [], unknownNames: [] });
+    assertEquals(unclear.length, 1); // 집은 고르지 않지만, 별칭일 수도 있어 밖으로 보내지 않는다
+  }
   for (const [alias, text] of [
     ["상계동 가", "상계동 가는 어때?"],
     ["은지", "은지네 어때?"],
@@ -277,7 +283,7 @@ Deno.test("별칭은 다른 낱말 속에서 찾지 않고, 띄어쓰기와 부�
     ["상계 1호", "상계 1호어때?"],
   ]) assertEquals(ask(alias, text).householdIds.length, 1, `${alias} / ${text}`);
   // 숫자뿐인 별칭이 전화번호를 쪼개지 않는다.
-  assertEquals(ask("0000", "010-0000-0001 이 번호 누구 거야"), { text: "(번호) 이 번호 누구 거야", householdIds: [], unknownNames: [] });
+  assertEquals(ask("0000", "010-0000-0001 이 번호 누구 거야"), { text: "(번호) 이 번호 누구 거야", householdIds: [], unknownNames: [], unclear: [] });
 });
 
 Deno.test("같은 이름의 집은 모두 찾고, 등록되지 않은 이름은 따로 돌려준다", () => {
@@ -285,7 +291,62 @@ Deno.test("같은 이름의 집은 모두 찾고, 등록되지 않은 이름은 
   households.forEach((h) => h.alias = "상계동 A");
   assertEquals(createMask(households).question("상계동 a 어때?").householdIds, [idOf("quiet"), idOf("noResponse")]);
   const mask = createMask(pick("noResponse").households);
-  assertEquals(mask.question("상계 1호랑 상계 9호 활동은?"), { text: "가구 A랑 어느 집 활동은?", householdIds: [idOf("noResponse")], unknownNames: ["상계 9호"] });
+  assertEquals(mask.question("상계 1호랑 상계 9호 활동은?"), { text: "가구 A랑 어느 집 활동은?", householdIds: [idOf("noResponse")], unknownNames: ["상계 9호"], unclear: [] });
   assertEquals(mask.question("상계9 어때?").unknownNames, ["상계9"]);
   assertEquals(mask.question("상계 3건, 최근 7일 알림 2건").unknownNames, []);
+});
+
+// ---------- 두 번째 검토에서 나온 입력 (2026-12-28) ----------
+
+Deno.test("확인이 필요한 집은 열린 알림을 모두 적고, 늦은 대답이 새 알림을 가리지 않는다", () => {
+  const data = pick("noResponse");
+  data.alerts[0].alert_actions.push(act("check_ok_late", "06:40"));
+  data.alerts.push({ ...data.alerts[0], id: "new", stage: "guardian", occurred_at: "2026-12-28T14:10:00+09:00", created_at: "2026-12-28T14:10:00+09:00", alert_actions: [] });
+  const list = attentionFacts(data, NOW).map((f) => f.text);
+  assertStringIncludes(list[1], "5시 40분에 생긴 무응답 알림이 기관 단계");
+  assertStringIncludes(list[2], "14시 10분에 생긴 무응답 알림이 보호자 단계이고, 아직 아무도 확인하지 않았습니다.");
+  assertFalse(list.join().includes("대답했습니다"));
+
+  const cold = pick("noResponse");
+  Object.assign(cold.alerts[0], { kind: "temp_low", occurred_at: "2026-12-28T02:00:00+09:00", state: "acknowledged", alert_actions: [act("acknowledged", "02:30", { role: "staff" }), act("temp_normal", "06:00")] });
+  cold.alerts.push({ ...cold.alerts[0], id: "again", stage: "guardian", state: "open", occurred_at: "2026-12-28T12:00:00+09:00", alert_actions: [] });
+  const again = attentionFacts(cold, NOW).map((f) => f.text).join("\n");
+  assertStringIncludes(again, "12시에 생긴 온도 낮음 알림이 보호자 단계");
+  assertFalse(again.includes("정상으로 돌아왔습니다"));
+});
+
+Deno.test("방금 설치한 집을 기기가 없는 집이라고 쓰지 않는다", () => {
+  const data = pick("quiet");
+  data.assignments[0].valid_from = "2026-12-28T14:05:00+09:00";
+  data.activity = [];
+  assertEquals(activityFact(data.households[0], data, NOW).text, "상계 11호: 12월 28일 14시 5분에 기기를 놓아 아직 한 시간 단위의 움직임 기록이 없습니다.");
+});
+
+Deno.test("기록이 오지 않는 집을 요약 첫머리에 적는다", () => {
+  const data = pick("noRecord", "offlineEarly", "quiet");
+  const headlines = briefingFacts("daily", data, NOW, idsOf(data)).filter((f) => f.headline).map((f) => f.text);
+  assertStringIncludes(headlines[0], "지금 확인이 필요한 집은 없습니다.");
+  assertEquals(headlines[1], "기기에서 지금 기록이 오지 않는 집은 2곳입니다: 중계 7호, 하계 13호.");
+});
+
+Deno.test("별칭 뒤에 흔한 말이 붙어도 찾고, 정하지 못하면 분명하지 않다고 알린다", () => {
+  const ask = (alias: string, text: string) => {
+    const { households } = pick("quiet", "noResponse");
+    households[0].alias = alias;
+    return createMask(households).question(text);
+  };
+  for (const [alias, text] of [
+    ["어머니 댁", "어머니 댁엔 별일 없지?"], ["어머니 댁", "어머니 댁에선?"], ["영숙", "영숙이네는 지금 어때?"], ["영숙", "영숙씨 온도는?"], ["영숙", "영숙이네집은?"],
+    ["상계동 가", "상계동 가엔 별문제 있나"], ["101-1204", "101-1204 지금 어때?"], ["상계 11호", "상계11호상계1호 둘 다 괜찮은 거지?"],
+  ]) {
+    const found = ask(alias, text);
+    assert(found.householdIds.includes(idOf("quiet")), text);
+    assertEquals(found.unclear, [], text);
+  }
+  assertEquals(ask("상계 11호", "상계11호상계1호 둘 다 괜찮은 거지?").householdIds.length, 2);
+  for (const [alias, text, likely] of [["영숙", "영숙할매 어때", true], ["행복빌라", "행복 빌라 어때", false], ["은지", "집은 지금 어때", false], ["영숙", "우리영숙이 어때", true]] as const) {
+    const found = ask(alias, text);
+    assertEquals([found.householdIds, found.unclear], [[], [{ alias, ids: [idOf("quiet")], likely }]], text);
+  }
+  assertEquals(ask("101-1204", "010-101-1204 누구야").text, "(번호) 누구야");
 });

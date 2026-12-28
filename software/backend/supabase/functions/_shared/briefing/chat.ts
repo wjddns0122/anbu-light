@@ -6,6 +6,7 @@ import {
   attentionFacts,
   type FactDraft,
   householdStatusFacts,
+  openAlertFacts,
   sortHouseholds,
   visitPendingFacts,
   weeklyAlertFacts,
@@ -36,24 +37,39 @@ const HARD_LENGTH = 1000;
 // ---------- 규칙 ----------
 
 // 위급은 넓게 잡는다. 잘못 잡아도 119 안내와 지금 상태를 보여 줄 뿐이다. 가리기 전의 글로 본다.
+// 새 말은 낱낱이 더하지 않고 아래 뜻의 묶음에 넣는다.
 const EMERGENCY = new RegExp(
   [
-    "쓰러", "쓰려(?:져|졌|지)", "미끄러", "생명", "의식", "기절", "실신", "호흡", "심정지", "심장", "질식", "마비", "발작", "경련", "신음", "비명", "기척",
-    "숨[을이도]?\\s*(?:안|못|멎|멈|쉬지|가쁘|막|차|거칠|넘어)", "숨소리", "피[를가]\\s*(?:흘|나|많|토)", "출혈", "골절", "화상", "감전",
-    "다치", "다쳤", "다친", "넘어[지졌진]", "낙상", "죽", "사망", "돌아가(?:셨|신|시)", "자살", "자해", "목을?\\s*(?:맸|매|졸)", "뛰어내",
-    "살려", "도와\\s*달", "위독", "위급", "응급", "구급", "구조", "[앰엠][뷸블]런스", "큰일",
-    "불[이]?\\s*(?:났|나고|나서|난|붙)", "불이야", "화재", "연기", "가스", "타는\\s*냄새", "탄\\s*냄새",
-    "(?:안|못)\\s*(?:움직|일어나|깨어)", "(?:움직이|일어나|깨어나)지\\s*(?:를\\s*|도\\s*)?(?:않|못|안)",
-    "움직임[이은도]?\\s*(?:(?:전혀|통|아예|하나도|계속|거의)\\s*)?(?:없|안|않)",
-    "(?:반응|대답|인기척)[이을도은]?\\s*(?:(?:전혀|통|아예)\\s*)?(?:없|안|않)",
-    "토하", "토했", "구토", "떨고", "(?:몸|손|발)[을이도]?\\s*(?:떠|떨)", "변을\\s*당", "굴[렀러]", "가슴", "쿵",
-    "누워\\s*(?:계|있)", "엎드려", "축\\s*(?:처|쳐|늘어)", "문[을도]?\\s*(?:아무리\\s*)?두드려도", "불러도",
+    // 쓰러짐, 떨어짐, 움직이지 못함
+    "쓰러", "쓰려(?:져|졌|지)", "미끄러", "넘어[지졌진]", "낙상", "굴[렀러]", "(?<!온도[가는도]?\\s*(?:많이\\s*|더\\s*|좀\\s*)?)떨어[지졌진]", "주저앉", "뻗으", "뻗었", "꼼짝",
+    "(?:안|못)\\s*(?:움직|일어나|깨어|걸으|걷|펴|가누)", "(?:움직이|일어나|깨어나|걷|펴|가누)[지질]\\s*(?:를\\s*|도\\s*)?(?:않|못|안)",
+    "(?:움직임|움직이|활동|감지)[^?!.]{0,12}?(?:없|않|못|(?<![가-힣])안(?=[\\s가-힣]))",
+    "누워\\s*(?:계|있)", "엎드려", "축\\s*(?:처|쳐|늘어)",
+    // 의식, 숨, 목 막힘
+    "생명", "의식", "기절", "실신", "(?:정신|눈)[을이]\\s*(?:잃|놓|뒤집|(?:안|못)\\s*(?:차|떠|뜨))", "호흡", "숨[을이도]?\\s*(?:제대로\\s*|잘\\s*|계속\\s*|자꾸\\s*)?(?:안|못|멎|멈|쉬지|가쁘|막|차|거칠|넘어)", "숨소리", "질식",
+    "목[에이]\\s*(?:걸|막)", "사래", "[켁캑컥]", "심정지", "심장", "가슴",
+    // 마비, 경련, 낯빛, 앓는 소리
+    "마비", "발작", "경련", "어눌", "말[을이도]\\s*(?:안|못|없)", "말씀[을이도]\\s*(?:안|못|없)", "입[이도]\\s*돌아", "힘[이도]\\s*(?:안|없|빠|풀)", "식은땀", "떨고", "(?:몸|손|발)[을이도]?\\s*(?:떠|떨)",
+    "(?:얼굴|입술|안색|낯빛|피부|손|발)\\S{0,4}\\s*(?:\\S{1,8}\\s*)?(?:시?[퍼파]래|[새시]?[퍼파]랗|창백|하얘|하얗|까매|보라)", "토하", "토했", "구토", "신음", "끙끙", "앓는\\s*소리", "우는\\s*소리", "비명", "쿵",
+    // 피, 상처, 뎀
+    "(?<![가-힣])피[가를도는]?\\s*(?:흘|나|많|토|안|못|멈|계속|범벅|투성|바다)", "출혈", "지혈", "골절", "부러[지졌진]", "다치", "다쳤", "다친", "베이[셨시]", "베였", "찔[렸리]", "화상", "감전", "(?<![가-힣])데(?:여|였|었|이[셨시])", "끓는\\s*물", "뜨거운\\s*물",
+    // 죽음, 스스로 해침, 약을 한꺼번에 먹음
+    "(?<!(?:졸려|배고파|바빠|피곤해|귀찮아|더워|추워)서?\\s*)죽", "사망", "돌아가(?:셨|신|시)", "자살", "자해", "유서", "목을?\\s*(?:맸|매|졸)", "뛰어내", "끝내고\\s*싶", "살기\\s*싫", "그만\\s*살", "그동안\\s*고마",
+    "약[을은]?\\s*(?:\\S{1,8}\\s*){0,2}(?:한꺼번|한\\s*통|통째|다\\s*(?:털|드셨|먹었|삼))", "농약", "음독",
+    // 불, 가스
+    "불[이]?\\s*(?:났|나고|나서|난|붙)", "불이야", "화재", "연기", "가스", "타는\\s*(?:냄새|소리)", "탄\\s*냄새",
+    // 침입, 폭력
+    "침입", "도둑", "강도", "모르는\\s*(?:남자|여자|사람)", "문[을]?\\s*부[수쉬숴]", "때리", "때렸", "맞고\\s*(?:있|계)", "폭행", "학대", "협박", "흉기", "숨어\\s*(?:있|계)",
+    // 도움을 청함
+    "살려", "도와\\s*달", "위독", "위급", "응급", "구급", "구조", "[앰엠][뷸블]런스", "큰일", "변을\\s*당", "(?:뭔|무슨)\\s*일[이]?\\s*(?:난|났|생긴|생겼)", "일일구",
+    // 대답과 기척이 없음
+    "기척", "(?:반응|대답|인기척)[이을도은]?\\s*(?:\\S{1,8}\\s*)?(?:없|안|않)", "(?:문|벨|초인종)[을도]?\\s*(?:아무리\\s*|계속\\s*)?(?:두드|눌러도)", "불러도", "흔들어도", "깨워도", "(?:안|못)\\s*나오[시셔세신고]", "(?:신문|우편물?|택배)\\S{0,4}\\s*(?:\\S{1,8}\\s*){0,2}쌓",
     "(?:전화|연락)[을를이가도]?\\s*(?:(?:계속|통|전혀)\\s*)?(?:안\\s*(?:받|되|돼|닿)|못\\s*받)",
     "(?<!방문.*)확인[이도은]?\\s*안\\s*(?:되는데|되네|되고|돼)",
   ].join("|"),
 );
 // 119는 언제나 위급으로 보되, "119 이송으로 끝난 알림은 몇 건"처럼 통계를 묻는 것만 뺀다.
-const CALL_119 = /(?<!\d)119(?!\d)/;
+const CALL_119 = /(?<!\d)119(?!\d)|119\s*(?:불|부르|신고|전화)/;
 const EMS_STATS = /119[로에]?\s*이송.*(?:알림|건|종료|끝|사유|몇|정리)/;
 const isEmergency = (text: string) => EMERGENCY.test(text) || (CALL_119.test(text) && !EMS_STATS.test(text));
 const MEDICAL =
@@ -127,7 +143,7 @@ const SYSTEM = `고령 1인가구 안부확인 기관의 담당자가 쓴 질문
 
 서버가 자료로 답할 수 있는 것
 - attention: 기관이 지금 확인하거나 먼저 챙길 집이 어디이고 몇 곳인지. 기관 단계로 올라온 집
-- household_status: 이름이 나온 한 집의 지금 상태. 열린 알림, 실내 온도와 습도, 기기 연결, 언제부터 끊겼는지, 마지막 수신이나 마지막 움직임 시각
+- household_status: 이름이 나온 한 집의 지금 상태. 열린 알림, 실내 온도와 습도, 기기 연결, 언제부터 끊겼는지, 마지막 수신이나 마지막 움직임 시각. 방이 춥거나 덥지 않은지, 난방이 걱정된다는 것도 온도를 묻는 것이다
 - weekly_alerts: 이번 주, 최근 7일의 알림. 알림 수, 종류(무응답, 비상, 온도, 연결 끊김), 어떻게 끝났는지와 종료 사유별 수(정상, 외출, 병원, 119 이송, 기기 문제, 오작동), 기관 단계로 간 알림, 보호자가 확인하기까지 걸린 시간. 한 집의 알림만 물어도 여기다
 - activity: 이름이 나온 한 집의 최근 7일 움직임. 활동량, 감지 횟수, 하루 평균, 전보다 늘었는지 줄었는지
 - visit_pending: 방문하기로 했거나 방문을 요청했는데 방문 결과가 없거나 입력되지 않은 집과 건수
@@ -166,8 +182,10 @@ export const GUIDE = {
   need_household: `어느 집인지 알 수 없습니다. ${CALL} 집의 별칭을 넣어 다시 물어 주세요.`,
   no_name: "어느 집인지 알 수 없어, 맡은 집 가운데 지금 확인이 필요한 집을 적습니다.",
   all_homes: "맡은 집 모두를 센 것입니다.",
+  activity_urgent: "최근 7일의 움직임은 다음과 같습니다. 지금 괜찮다는 뜻은 아닙니다.",
   same_name: "같은 이름의 집이 여러 곳이라 모두 적습니다.",
 } as const;
+const unclearName = (names: string[]) => `집 이름이 분명하지 않습니다: ${names.map((n) => `"${n}"`).join(", ")}. ${CALL} 이 이름의 집 상태를 함께 적습니다. 다른 뜻이었으면 별칭을 띄어 써서 다시 물어 주세요.`;
 const notFound = (names: string[]) => `맡은 집에서 찾지 못한 이름: ${names.map((n) => `"${n}"`).join(", ")}. 별칭을 확인해 주세요. ${CALL}`;
 
 export const EXAMPLES = [
@@ -179,21 +197,37 @@ export const EXAMPLES = [
   "- 방문 결과가 아직 없는 집은?",
 ];
 
-type Asked = { named: HouseholdRow[]; unknownNames: string[] };
+type Asked = {
+  named: HouseholdRow[];
+  unknownNames: string[];
+  /** 이름이 분명하지 않아 함께 보일 집. */
+  unclear: HouseholdRow[];
+  /** 움직임을 말한 질문인지. 위급으로 잡았을 때도 최근 움직임을 함께 준다. */
+  aboutActivity: boolean;
+};
 
-function answerFor(intent: Intent, { named, unknownNames }: Asked, data: BriefingData, now: Date): string[] {
+function answerFor(intent: Intent, { named, unknownNames, unclear, aboutActivity }: Asked, data: BriefingData, now: Date): string[] {
   const texts = (facts: FactDraft[]) => facts.map((f) => f.text);
   const aliases = named.map((row) => row.alias.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
   const same = new Set(aliases).size < aliases.length ? [GUIDE.same_name] : [];
-  const status = () => named.flatMap((row) => texts(householdStatusFacts(row, data, now)));
+  const statusOf = (rows: HouseholdRow[]) => rows.flatMap((row) => texts(householdStatusFacts(row, data, now)));
+  const status = () => statusOf(named);
+  const unsure = unclear.length > 0 ? [unclearName([...new Set(unclear.map((r) => r.alias))]), ...statusOf(unclear)] : [];
   const missing = unknownNames.length > 0 ? [notFound(unknownNames)] : [];
   // 자료로 답하지 않는 안내에는 119와, 이름이 나온 집의 지금 상태를 늘 함께 준다.
-  const guide = (text: string) => [text, ...missing, ...same, ...status(), ...EXAMPLES];
+  const guide = (text: string) => [text, ...missing, ...unsure, ...same, ...status(), ...EXAMPLES];
 
   if (intent === "emergency") {
     return named.length > 0
-      ? [GUIDE.emergency, ...missing, ...same, ...status()]
-      : [GUIDE.emergency, ...missing, GUIDE.no_name, ...texts(attentionFacts(data, now))];
+      ? [
+        GUIDE.emergency,
+        ...missing,
+        ...unsure,
+        ...same,
+        ...status(),
+        ...(aboutActivity ? [GUIDE.activity_urgent, ...named.map((row) => activityFact(row, data, now).text)] : []),
+      ]
+      : [GUIDE.emergency, ...missing, ...unsure, GUIDE.no_name, ...texts(attentionFacts(data, now))];
   }
   if (intent === "medical" || intent === "out_of_scope") return guide(GUIDE[intent]);
   // 찾지 못한 집만 말했으면 전체의 수를 그 집의 답처럼 주지 않는다.
@@ -210,7 +244,8 @@ function answerFor(intent: Intent, { named, unknownNames }: Asked, data: Briefin
       case "weekly_alerts":
         return named.length > 0 ? named.flatMap((row) => texts(weeklyAlertFacts(data, now, row))) : [GUIDE.all_homes, ...texts(weeklyAlertFacts(data, now, null))];
       case "activity":
-        return named.map((row) => activityFact(row, data, now).text);
+        // 주간 평균이 지금 열린 알림을 가리지 않게 알림을 먼저 적는다.
+        return named.flatMap((row) => [...texts(openAlertFacts(row, data, now)), activityFact(row, data, now).text]);
       case "household_status":
         return status();
     }
@@ -235,10 +270,25 @@ export async function answerQuestion(
   const question = createMask(data.households).question(kept);
   const ids = new Set(question.householdIds);
   const named = sortHouseholds(data.households, data).filter((r) => ids.has(r.household_id));
+  const namedIds = new Set(named.map((r) => r.household_id));
+  const unclearRows = (all: boolean) => {
+    const ids = new Set(question.unclear.filter((u) => all || u.likely).flatMap((u) => u.ids));
+    return data.households.filter((r) => ids.has(r.household_id) && !namedIds.has(r.household_id));
+  };
   let usage: AiUsage = { input: 0, output: 0, thought: 0 };
   let calls = 0;
   const finish = (intent: Intent, by: ChatResult["by"], fallback: Fallback | null = null) => ({
-    result: { intent, by, answer: answerFor(intent, { named, unknownNames: question.unknownNames }, data, now), fallback },
+    result: { intent, by, answer: answerFor(
+        intent,
+        {
+          named,
+          unknownNames: question.unknownNames,
+          unclear: unclearRows(fallback === "unclear_name"),
+          aboutActivity: /움직|활동|감지/.test(question.text),
+        },
+        data,
+        now,
+      ), fallback },
     usage,
     calls,
   });
@@ -248,7 +298,9 @@ export async function answerQuestion(
   if (chosen) return finish(chosen, "rule");
 
   // 찾지 못한 집만 말한 질문은 무엇을 고르든 답이 같다.
-  if (question.unknownNames.length > 0 && named.length === 0) return finish("unknown", "rule");
+  if (question.unknownNames.length > 0 && named.length === 0 && question.unclear.length === 0) return finish("unknown", "rule");
+  // 등록된 별칭이 남아 있을 수 있으면 보내지 않는다. 분명한 집만 답하면 그 집의 알림이 빠진 줄 모른다.
+  if (question.unclear.length > 0) return finish("unknown", "none", "unclear_name");
   if (!ai) return finish("unknown", "none", "no_key");
   if (!data.households.some((r) => allowedHouseholds.has(r.household_id))) return finish("unknown", "none", "no_allowed_households");
   // 설정에 없는 가구를 말한 질문은 그 가구의 이야기가 들어 있을 수 있어 보내지 않는다.

@@ -65,7 +65,7 @@ Deno.test("답은 모두 서버 문장이다", async () => {
   assertStringIncludes(one[0], "알림은 3건입니다");
   assert((await run("상계 1호 먼저 봐 드려야 하나", choosing("attention").ai)).answer.every((line) => line.startsWith("상계 1호:")));
   assertEquals((await run("상계 1호 방문 결과 아직 없어?")).answer, ["상계 1호: 방문을 요청하고 방문 결과를 기다리는 알림은 없습니다."]);
-  assertEquals((await run("상계 1호랑 하계 8호 활동은?")).answer.length, 2);
+  assertEquals((await run("상계 1호랑 하계 8호 활동은?")).answer.filter((line) => line.includes("최근 7일 움직임")).length, 2);
 });
 
 Deno.test("위급은 119 안내와 지금 상태를 주고, 추측하지 않는다", async () => {
@@ -73,7 +73,7 @@ Deno.test("위급은 119 안내와 지금 상태를 주고, 추측하지 않는�
   assertEquals(named.answer[0], GUIDE.emergency);
   assertStringIncludes(named.answer[1], "상계 1호: 12월 28일 5시 40분에 생긴 무응답 알림이 기관 단계");
   // 위급한 말을 AI가 의료로 골라도 119 안내는 나온다.
-  assertStringIncludes((await run("상계 1호 얼굴이 하얘지셨대", choosing("medical").ai)).answer[0], "119");
+  assertStringIncludes((await run("상계 1호 영 이상하시대", choosing("medical").ai)).answer[0], "119");
   const anyone = await run("누가 쓰러졌어?");
   assertEquals(anyone.answer[1], GUIDE.no_name);
   assertStringIncludes(anyone.answer[2], "지금 확인이 필요한 집은 4곳");
@@ -138,6 +138,8 @@ const EMERGENCIES = [
   "하계 8호 안 움직이셔", "하계 8호 못 움직이셔", "하계 8호 안 움직이는데 괜찮아?", "상계 11호 움직임이 없는데 괜찮아?", "하계 8호 확인이 안 되는데 괜찮아?",
   "숨이 멈췄어", "숨을 쉬지 않아요", "쓰려져 있어요", "상계 1호 119", "119에 바로 전화할까", "앰뷸런스 불러", "불러도 반응이 없어요", "경련 일으켜",
   "목을 맸어", "가스 새요", "바닥에 누워 계셔", "문 두드려도 기척이 없고 신음 소리만 나", "발작하셔", "못 일어나셔", "구조 요청해야 하나",
+  "상계 1호 활동이 없는데 괜찮아?", "중계 2호 활동이 없는데 괜찮아?", "공릉 4호 움직임 감지 안 되는데 괜찮아?", "하계 8호 움직임이 오늘 없는데 괜찮아?",
+  "하계 8호 움직임이 아직 없어?", "하계 8호 움직임이 지금 없는데 괜찮아?", "하계 8호 오늘 움직임 기록이 없는데 괜찮아?", "101-1204119 불러야 해?", "일일구 불러야 해?",
   "하계 8호 지금 토하고 몸을 떠신대", "상계 11호 계단에서 굴렀다는데 지금 어때", "상계 11호 가슴이 답답하다고 하시는데 어쩌지",
 ];
 
@@ -151,6 +153,10 @@ Deno.test("위급한 말은 AI 없이도 위급으로 고르고 119와 그 집�
       if (alias) assert(result.answer[1].startsWith(`${alias}:`), result.answer[1]);
     });
   }
+  // 움직임을 말했으면 최근 움직임도 함께 준다.
+  assert((await run("하계 8호 활동이 없는데 괜찮아?", null)).answer.includes(GUIDE.activity_urgent));
+  // 과장해서 하는 말은 위급이 아니다.
+  assertEquals((await run("졸려죽겠다 지금 볼 집 있나", choosing("attention").ai)).intent, "attention");
   // 통계를 묻는 119는 위급이 아니다.
   assertEquals((await run("이번 주 119 이송으로 종료된 알림 몇 건이야?", choosing("weekly_alerts").ai)).intent, "weekly_alerts");
 });
@@ -162,12 +168,12 @@ Deno.test("자료로 답하지 않는 안내에는 119와 이름이 나온 집�
     if (question.startsWith("상계 1호")) assertStringIncludes(answer[1], "상계 1호: 12월 28일 5시 40분에 생긴 무응답 알림");
   };
   for (const intent of ["medical", "out_of_scope", "unknown"]) {
-    await check("상계 1호 얼굴이 하얘지셨대", choosing(intent).ai);
-    await check("얼굴이 하얘지셨대", choosing(intent).ai);
+    await check("상계 1호 영 이상하시대", choosing(intent).ai);
+    await check("영 이상하시대", choosing(intent).ai);
   }
-  await check("그 댁 얼굴이 하얘지셨대", choosing("household_status").ai);
-  await check("상계 1호 얼굴이 하얘지셨대", null);
-  await check("상계 1호 얼굴이 하얘지셨대", never, new Set([idOf("quiet")])); // 설정에 없는 가구
+  await check("그 댁 영 이상하시대", choosing("household_status").ai);
+  await check("상계 1호 영 이상하시대", null);
+  await check("상계 1호 영 이상하시대", never, new Set([idOf("quiet")])); // 설정에 없는 가구
 });
 
 Deno.test("같은 이름의 집이 둘이면 모두 답하고, 하나라도 설정에 없으면 보내지 않는다", async () => {
@@ -198,7 +204,7 @@ Deno.test("등록되지 않은 집을 물으면 찾지 못했다고 먼저 말�
   }
   const both = (await run("상계 1호랑 상계 9호 활동은?", null)).answer;
   assertStringIncludes(both[0], '"상계 9호"');
-  assertStringIncludes(both[1], "상계 1호: 최근 7일");
+  assert(both.slice(1).every((line) => line.startsWith("상계 1호:")));
   const fallen = (await run("상계 9호 쓰러지셨대", null)).answer;
   assertEquals([fallen[0], fallen[2]], [GUIDE.emergency, GUIDE.no_name]);
   assertStringIncludes(fallen[1], '"상계 9호"');
@@ -209,4 +215,32 @@ Deno.test("너무 긴 글은 정규식을 돌리기 전에 자르고, 남은 글
   assertEquals((await run("지시".repeat(20_000))).by, "rule");
   assertEquals((await run("쓰러지셨어 " + "가".repeat(40_000))).intent, "emergency");
   assert(performance.now() - started < 500);
+});
+
+// ---------- 두 번째 검토에서 나온 입력 (2026-12-28) ----------
+
+Deno.test("한 집의 활동을 물으면 그 집의 열린 알림을 먼저 적는다", async () => {
+  const { intent, answer } = await run("상계 1호 최근 활동은?");
+  assertEquals([intent, answer.length], ["activity", 2]);
+  assertStringIncludes(answer[0], "무응답 알림이 기관 단계");
+  assertStringIncludes(answer[1], "최근 7일 움직임");
+});
+
+Deno.test("등록된 별칭이 느슨하게라도 남아 있으면 보내지 않고, 그 집의 상태를 함께 적는다", async () => {
+  const data: BriefingData = pick("quiet", "emergency");
+  const allowedHouseholds = new Set([idOf("quiet")]);
+  const ask = async (alias: string, question: string) => {
+    data.households[1].alias = alias;
+    return (await answerQuestion(question, data, { ai: never, allowedHouseholds, now: NOW })).result;
+  };
+  for (const [alias, question] of [["어머니 댁", "상계 11호랑 어머니 댁엔 별일 없지?"], ["어머니 댁", "어머니 댁엔 별문제 있나, 어제 병문안 다녀왔대"], ["101-1204", "101-1204 별문제 있나, 어제 병문안 다녀왔대"]]) {
+    const result = await ask(alias, question);
+    assertStringIncludes(result.answer.join("\n"), `${alias}: 12월 28일 13시 52분에 생긴 비상 알림`);
+    assert(result.fallback === "household_not_allowed" || result.by === "rule", question);
+  }
+  const unclear = await ask("영숙", "상계 11호랑 영숙할매 별문제 있나");
+  assertEquals(unclear.fallback, "unclear_name");
+  assertStringIncludes(unclear.answer.join("\n"), '집 이름이 분명하지 않습니다: "영숙"');
+  assertStringIncludes(unclear.answer.join("\n"), "영숙: 12월 28일 13시 52분에 생긴 비상 알림");
+  assertStringIncludes((await ask("영숙", "영숙할매 쓰러졌대")).answer.join("\n"), "영숙: 12월 28일 13시 52분에 생긴 비상 알림");
 });

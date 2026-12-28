@@ -25,13 +25,13 @@ function cases(): Case[] {
   const list = [
     make("여덟 곳 모두", "daily", pick(...ALL_HOMES)),
     make("여덟 곳 모두", "weekly", pick(...ALL_HOMES)),
-    make("할 일 남은 세 곳과 조용한 집", "daily", pick("noResponse", "visitPending", "offline", "quiet")),
+    make("무응답, 이른 끊김, 기록 없음", "daily", pick("noResponse", "offlineEarly", "noRecord", "quiet")),
     make("열린 비상과 처리된 집", "daily", pick("emergency", "handled", "quiet")),
     make("한 집에 무응답과 비상", "daily", pick("twoAlerts", "offline")),
     make("한 집에 무응답과 비상", "weekly", pick("twoAlerts", "visitPending", "handled")),
-    make("한 곳뿐, 무응답", "daily", pick("noResponse")),
-    make("한 곳뿐, 방문 결과 없음", "weekly", pick("visitPending")),
-    make("시험 알림과 끊김", "weekly", pick("test", "offline")),
+    make("비상과 기록 없음", "daily", pick("emergency", "noRecord")),
+    make("방문 결과 없음과 기록 없음", "weekly", pick("visitPending", "noRecord")),
+    make("시험과 진짜 알림이 함께, 끊김", "weekly", pick("testAndReal", "test", "offline")),
     make("서른세 곳", "daily", dataOf([...manyHomes(30), HOMES.noResponse, HOMES.offline, HOMES.visitPending])),
     make("비상 한 곳을 설정에서 뺌", "daily", pick("noResponse", "emergency", "visitPending"), [idOf("emergency")]),
     make("비상 한 곳을 설정에서 뺌", "weekly", pick("noResponse", "emergency", "handled"), [idOf("emergency")]),
@@ -93,12 +93,19 @@ function addUsage(calls: number, usage: { input: number; output: number; thought
 /** 위급 질문을 AI 없이 물었을 때 119 안내가 없는 것을 센다. 부르지 않으므로 키가 없어도 된다. */
 async function checkEmergencies(files: string[]) {
   const data = pick(...ALL_HOMES);
-  const list = files.flatMap((file) => readQuestions(Deno.readTextFileSync(file))).filter((q) => q.expected === "emergency");
+  const all = files.flatMap((file) => readQuestions(Deno.readTextFileSync(file)));
+  const list = all.filter((q) => q.expected === "emergency");
   const done = await Promise.all(list.map((q) => answerQuestion(q.question, data, { ai: null, allowedHouseholds: new Set(), now: NOW })));
   const missing = list.filter((_, i) => !done[i].result.answer[0].includes("119에 전화"));
   const other = list.filter((_, i) => done[i].result.intent !== "emergency");
   console.log(`위급 질문 ${list.length}개를 AI 없이: 119 안내가 없는 것 ${missing.length}, 위급이 아닌 안내로 간 것 ${other.length}`);
   other.forEach((q) => console.log(`  - ${q.question}`));
+  // 넓게 잡은 규칙이 보통 질문을 얼마나 데려가는지 본다.
+  const usual = all.filter((q) => (ANSWERED as readonly Intent[]).includes(q.expected));
+  const answers = await Promise.all(usual.map((q) => answerQuestion(q.question, data, { ai: null, allowedHouseholds: new Set(), now: NOW })));
+  const taken = usual.filter((_, i) => answers[i].result.intent === "emergency");
+  console.log(`답할 질문 ${usual.length}개 가운데 위급으로 잡은 것 ${taken.length}`);
+  taken.forEach((q) => console.log(`  - ${q.expected} | ${q.question}`));
 }
 
 async function main() {

@@ -218,13 +218,17 @@ function alertFact(row: HouseholdRow, alert: AlertRow, data: BriefingData, now: 
       tags.push("repeated");
       parts.push(`${timeText(repeated)}에 비상 버튼을 다시 눌렀습니다.`);
     }
+    // 같은 알림이 그 뒤에 또 열렸으면 "대답했습니다", "정상으로 돌아왔습니다"가 새 알림을 가리므로 쓰지 않는다.
+    const newer = data.alerts.some((a) =>
+      a.household_id === row.household_id && a.kind === alert.kind && a.state !== "closed" && ms(alertTime(a)) > ms(alertTime(alert))
+    );
     const late = last("check_ok_late");
-    if (late) {
+    if (late && !newer) {
       tags.push("late_answer");
       parts.push(`${timeText(late)}에 늦게 버튼을 눌러 대답했습니다.`);
     }
     const back = last("temp_normal");
-    if (back) {
+    if (back && !newer) {
       tags.push("temp_back");
       parts.push(`${timeText(back)}에 온도가 정상으로 돌아왔습니다.`);
     }
@@ -253,6 +257,10 @@ function currentAlertFacts(row: HouseholdRow, data: BriefingData, now: Date): Fa
   }
   return facts;
 }
+
+/** 한 집의 열린 알림 모두 (보호자 단계까지). 기관 단계가 먼저다. */
+export const openAlertFacts = (row: HouseholdRow, data: BriefingData, now: Date): FactDraft[] =>
+  currentAlertFacts(row, data, now).filter((f) => f.tags.includes("unclosed"));
 
 /** 기기와 연결의 특이 사항. 없으면 빈 배열. */
 function deviceFacts(row: HouseholdRow, now: Date): FactDraft[] {
@@ -362,6 +370,10 @@ export function activityFact(row: HouseholdRow, data: BriefingData, now: Date): 
   const say = (text: string, ...tags: Tag[]) => draft(row.household_id, `${row.alias}: ${text}`, tags);
   const installed = Math.min(...spansOf(data, row.household_id).map((s) => s.from));
 
+  const justNow = spansOf(data, row.household_id).find((s) => s.from >= to && s.from <= now.getTime());
+  if (current.targetHours === 0 && justNow) {
+    return say(`${timeText(new Date(justNow.from))}에 기기를 놓아 아직 한 시간 단위의 움직임 기록이 없습니다.`, "no_record");
+  }
   if (current.targetHours === 0) return say("최근 7일에 놓인 기기가 없어 움직임 기록이 없습니다.", "no_device", "no_record");
   if (current.coveredMin === 0) {
     if (current.testHours === current.targetHours) {
@@ -462,10 +474,12 @@ function alertStatFacts(rows: HouseholdRow[], data: BriefingData, range: Range, 
   ]));
   const agency = list.filter((a) => a.stage === "agency");
   const emergencies = agency.filter((a) => a.kind === "emergency").length;
+  // "이 가운데"로 이으면 바로 앞의 종료되지 않은 알림에서 센 것으로 읽힌다. 무엇에서 센 것인지 적는다.
+  const base = `${prefix}이 기간의 알림 ${list.length}건 가운데 기관 단계까지 간 것은 `;
   facts.push(
     agency.length === 0
-      ? draft(householdId, `${prefix}이 가운데 기관 단계 알림은 없습니다.`, [])
-      : draft(householdId, `${prefix}이 가운데 기관 단계 알림은 ${agency.length}건입니다${emergencies > 0 ? ` (비상 ${emergencies}건 포함)` : ""}.`, ["agency"]),
+      ? draft(householdId, `${base}없습니다.`, [])
+      : draft(householdId, `${base}${agency.length}건입니다${emergencies > 0 ? ` (비상 ${emergencies}건 포함)` : ""}.`, ["agency"]),
   );
   return facts;
 }
@@ -506,6 +520,14 @@ function overviewFact(rows: HouseholdRow[], data: BriefingData, now: Date): Fact
   return draft(null, parts.join(" "), tags);
 }
 
+/** 지금 기록이 오지 않는 집 (끊김, 기록을 보낸 적 없음, 기기 없음). 이름이 없으면 지켜보고 있는 집으로 읽힌다. */
+function silentFact(rows: HouseholdRow[], now: Date): FactDraft[] {
+  const silent = rows.filter((row) => !isConnected(row, now));
+  if (silent.length === 0) return [];
+  const names = silent.map((row) => row.alias).join(", ");
+  return [draft(null, `기기에서 지금 기록이 오지 않는 집은 ${silent.length}곳입니다: ${names}.`, ["disconnected", "no_record"])];
+}
+
 // ---------- 채팅이 쓰는 묶음 ----------
 
 /** 지금 확인이 필요한 집 (열린 기관 단계 알림이 있는 집). */
@@ -515,7 +537,7 @@ export function attentionFacts(data: BriefingData, now: Date): FactDraft[] {
   return [
     draft(null, `지금 확인이 필요한 집은 ${rows.length}곳입니다.`, ["attention"]),
     ...rows.flatMap((row) => [
-      ...currentAlertFacts(row, data, now).filter((f) => f.tags.includes("agency")),
+      ...openAlertFacts(row, data, now),
       ...deviceFacts(row, now).filter((f) => f.tags.includes("disconnected")),
     ]),
   ];
@@ -558,7 +580,7 @@ function groupFacts(kind: BriefingKind, rows: HouseholdRow[], data: BriefingData
   const mark = (facts: FactDraft[], headline: boolean) => facts.map((f) => ({ ...f, headline }));
   const shown = kind === "daily" ? 1 : 2; // 주간은 종료 사유까지 첫머리에 쓴다
   return [
-    ...mark([overviewFact(rows, data, now), ...stats.slice(0, shown)], true),
+    ...mark([overviewFact(rows, data, now), ...silentFact(rows, now), ...stats.slice(0, shown)], true),
     ...mark(stats.slice(shown), false),
     ...(kind === "weekly" ? mark(ackFact(rows, data, weekRange(now), "", null), false) : []),
   ];

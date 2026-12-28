@@ -111,6 +111,21 @@ export const HOMES = {
     ],
     motion: [3, 3],
   },
+  /** 한 집에 열린 시험 비상과 진짜 무응답이 함께 있다. */
+  testAndReal: {
+    row: row(12, "월계 12호", { status: "emergency", status_rank: 1, agency_alert_count: 2 }),
+    alerts: [
+      alert(12, "emergency", "28 11:00", { stage: "agency", test_mode: true }),
+      alert(12, "no_response", "28 13:00", { stage: "agency" }),
+    ],
+    motion: [3, 3],
+  },
+  /** 끊긴 지 여섯 시간이 안 되어 아직 보호자 단계다. */
+  offlineEarly: {
+    row: row(13, "하계 13호", { status: "offline", status_rank: 3, last_seen_at: at("28 08:40"), last_motion_at: at("28 08:31") }),
+    alerts: [alert(13, "offline", "28 08:40", { created_at: at("28 09:40") })],
+    motion: [3, 3],
+  },
   /** 조용한 주. */
   quiet: { row: row(6, "상계 11호"), motion: [2, 2] },
   /** 기기는 있지만 기록이 한 번도 없다. */
@@ -139,8 +154,9 @@ export const HOMES = {
 } satisfies Record<string, Home>;
 
 export type HomeName = keyof typeof HOMES;
-/** 여덟 곳. twoAlerts는 따로 쓴다. */
-export const ALL_HOMES = (Object.keys(HOMES) as HomeName[]).filter((name) => name !== "twoAlerts");
+/** 여덟 곳. 알림이 겹치거나 이른 끊김은 따로 쓴다. */
+const EXTRA: HomeName[] = ["twoAlerts", "testAndReal", "offlineEarly"];
+export const ALL_HOMES = (Object.keys(HOMES) as HomeName[]).filter((name) => !EXTRA.includes(name));
 
 function activity(home: Home): ActivityRow[] {
   const household_id = home.row.household_id;

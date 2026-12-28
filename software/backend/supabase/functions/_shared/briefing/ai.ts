@@ -18,6 +18,7 @@ export type Fallback =
   | "no_key"
   | "no_allowed_households"
   | "household_not_allowed"
+  | "unclear_name"
   | "timeout"
   | "network"
   | `http_${number}`
