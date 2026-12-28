@@ -40,7 +40,7 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 
 - Firebase 콘솔에서 받은 `google-services.json`을 `android/app/`에 둔다 (`.gitignore`에 있음, 올리지 않는다). 있으면 빌드 때 Firebase가 켜진다.
 - 없으면 푸시 없이 뜬다 (개발용 빌드, Chrome, 위젯 시험). 배포용(`--release`) 빌드는 없으면 시작하지 않는다.
-- CI는 저장소 Secrets `GOOGLE_SERVICES_JSON`(파일 내용 그대로)이 있으면 그 파일로 APK를 만든다.
+- CI는 APK를 만들지 않으므로 이 파일을 쓰지 않는다. 푸시를 켠 APK는 이 파일을 둔 컴퓨터에서 빌드한다.
 - **서비스 계정 키(비공개 키 JSON)는 앱에 넣지 않는다.** 서버(Supabase secrets)에만 둔다.
 - 로그인해 있는 동안 토큰을 `register_push_token`으로 등록하고(바뀐 토큰도), 로그아웃 전에 `unregister_push_token`으로 해제한다. 등록이 실패해도 앱은 막지 않고 다음에 열 때 다시 등록한다.
 - 알림 채널 `anbu_alerts`(중요도 높음)를 앱이 만든다. 앱이 켜져 있을 때 온 푸시는 `flutter_local_notifications`로 띄운다. 로그인해 있으면 알림을 눌렀을 때 `data.alert_id`의 알림 상세(F4)를 연다.
@@ -50,7 +50,7 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 ## 개발 참고
 
 - 저장소 경로에 한글이 있으면(`C:\Users\김용현\...`) `flutter analyze`의 분석 서버가 멈춘다. `subst A: <저장소 경로>`로 영문 드라이브를 만들어 그 안에서 돌린다.
-- PR마다 CI가 디버그 APK를 만든다 (`.github/workflows/frontend.yml`의 apk job). Actions 실행 화면 → Artifacts → `anbu-guardian-debug-apk`에서 받아 안드로이드폰에 설치한다. 7일 동안 둔다. 저장소 Secrets에 `SUPABASE_URL`·`SUPABASE_PUBLISHABLE_KEY`가 없으면 가짜 로그인으로 빌드된다.
+- CI는 APK를 만들지 않는다 (analyze·test만). 폰에 설치해 볼 APK는 `flutter build apk --debug --dart-define-from-file=config/supabase.json`으로 직접 빌드한다. 설정 파일을 빼면 가짜 로그인으로 빌드된다.
 - 디버그 빌드에서 첫 화면(A1)의 로고를 길게 누르면 **화면 목록(`/dev`)**이 열린다. 21장을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다. B4 푸시 알림은 여기서만 본다.
 
 ## 구조
