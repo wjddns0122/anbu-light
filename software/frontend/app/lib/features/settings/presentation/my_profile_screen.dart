@@ -96,7 +96,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
             icon: AppIcons.userRound,
             maxLength: 30,
           ),
-          help: '함께 받는 가족과 기관의 처리 기록에 보여요.',
+          help: '실명 대신 별칭을 써 주세요. 함께 받는 가족과 기관에 보여요.',
         ),
         LabeledField(
           label: '내 연락처',

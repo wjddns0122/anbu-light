@@ -15,6 +15,7 @@ class DeviceNotificationSetupRepository implements NotificationSetupRepository {
       allowed: s?['allowed'] ?? false,
       channelOn: s?['channel'] ?? false,
       batteryExempt: s?['battery'] ?? false,
+      canAskAgain: s?['askAgain'] ?? false,
     );
   }
 }

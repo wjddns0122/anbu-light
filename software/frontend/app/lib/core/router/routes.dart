@@ -26,6 +26,7 @@ abstract final class Routes {
   static const voiceRecord = '/settings/voice/record';
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
+  static const settingsNotifications = '/settings/notifications';
 
   /// 개발용 화면 목록 (B4 푸시 미리 보기 포함)
   static const dev = '/dev';
