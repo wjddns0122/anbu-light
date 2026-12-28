@@ -28,7 +28,8 @@ abstract final class Routes {
   static const settingsTextSize = '/settings/text-size';
   static const settingsNotifications = '/settings/notifications';
 
-  /// 음성 바로 보내기 (F11): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
+  /// 음성 바로 보내기 (F12): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
+  /// 받을 가구(`RegisteredHousehold`)를 `extra`로 넘긴다.
   static const voicePush = '/voice-push';
   static String voicePushSent(String id) => '/voice-push/sent/$id';
 

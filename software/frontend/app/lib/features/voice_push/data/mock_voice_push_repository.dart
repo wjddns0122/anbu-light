@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:uuid/uuid.dart';
@@ -35,11 +36,17 @@ class MockVoicePushRepository implements VoicePushRepository {
   /// 값이 있으면 [send]·[fetch]가 이것을 던진다
   Object? error;
 
+  /// 값이 있으면 [send]가 이것을 기다린다
+  Completer<void>? sending;
+
+  /// 앞서 누른 보내기가 이미 된 것처럼 답한다
+  bool already = false;
+
   /// [fetch]를 부른 횟수
   int fetches = 0;
 
   @override
-  Future<String> send({
+  Future<VoicePushSent> send({
     required String householdId,
     required String path,
     required Uint8List wav,
@@ -53,6 +60,7 @@ class MockVoicePushRepository implements VoicePushRepository {
       duration: duration,
       playAfter: playAfter,
     ));
+    await sending?.future;
     if (error case final e?) throw e;
     final now = _clock();
     final id = const Uuid().v4();
@@ -63,7 +71,7 @@ class MockVoicePushRepository implements VoicePushRepository {
       duration: duration,
       by: '보호자5',
     );
-    return id;
+    return (id: id, already: already);
   }
 
   @override

@@ -4,9 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/server_read.dart';
+import '../../device_registration/domain/registration_models.dart';
 import '../../device_registration/presentation/registration_providers.dart';
-import '../../home/presentation/home_providers.dart';
-import '../../voice/domain/voice_repository.dart' show voiceTransferTimeout;
 import '../data/mock_voice_push_repository.dart';
 import '../domain/voice_push_models.dart';
 import '../domain/voice_push_repository.dart';
@@ -20,7 +19,7 @@ final voicePushClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
 
-/// 전달 상태 화면이 행을 다시 읽는 간격과 지켜보는 시간 (F11 약속)
+/// 전달 상태 화면이 행을 다시 읽는 간격과 지켜보는 시간 (F12 약속)
 const voicePushPollEvery = Duration(seconds: 1);
 const voicePushWatchFor = Duration(minutes: 2);
 
@@ -112,40 +111,33 @@ class VoicePushActions {
 
   final Ref _ref;
 
-  /// 새 음성의 id를 돌려준다. [fileName]은 녹음마다 하나다.
+  /// [fileName]은 녹음마다 하나다.
   /// 실패해서 다시 누르면 같은 이름으로 보내 두 번 틀지 않게 한다.
-  Future<String> send({
+  Future<VoicePushSent> send({
+    required String householdId,
     required String fileName,
     required Uint8List wav,
     required Duration duration,
     DateTime? playAfter,
-  }) async {
-    final id = await _householdId();
-    if (id == null) throw const VoicePushException('기기를 먼저 등록해 주세요.');
-    return _ref
-        .read(voicePushRepositoryProvider)
-        .send(
-          householdId: id,
-          path: '$id/$fileName',
-          wav: wav,
-          duration: duration,
-          playAfter: playAfter,
-        )
-        .timeout(voiceTransferTimeout);
-  }
+  }) => _ref
+      .read(voicePushRepositoryProvider)
+      .send(
+        householdId: householdId,
+        path: '$householdId/$fileName',
+        wav: wav,
+        duration: duration,
+        playAfter: playAfter,
+      );
 
-  /// 홈에 보이는 가구와 같은 가구다 (고른 가구, 없으면 가장 급한 가구).
-  Future<String?> _householdId() async {
-    final selected = _ref.read(selectedHouseholdProvider);
-    if (selected != null) return selected;
-    final shown = _ref.read(registeredHouseholdProvider).value;
-    if (shown != null) return shown.householdId;
-    return (await _ref.refresh(registeredHouseholdProvider.future))
-        ?.householdId;
+  /// 화면을 열 때 받을 가구를 몰랐으면 다시 읽는다.
+  Future<RegisteredHousehold> readHome() async {
+    final home = await _ref.refresh(registeredHouseholdProvider.future);
+    if (home == null) throw const VoicePushException('기기를 먼저 등록해 주세요.');
+    return home;
   }
 }
 
 /// 보내기 실패를 보호자가 읽을 글로
 String voicePushErrorText(Object error) => error is VoicePushException
     ? error.message
-    : '보내지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+    : '보냈는지 확인하지 못했어요. 인터넷 연결을 확인하고 보내기를 다시 눌러 주세요. 두 번 틀지는 않아요.';

@@ -11,6 +11,7 @@ import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/auth/presentation/login_code_screen.dart';
 import '../../features/auth/presentation/login_email_screen.dart';
 import '../../features/dev/dev_gallery_screen.dart';
+import '../../features/device_registration/domain/registration_models.dart';
 import '../../features/device_registration/presentation/household_info_screen.dart';
 import '../../features/device_registration/presentation/qr_scan_screen.dart';
 import '../../features/device_registration/presentation/registration_done_screen.dart';
@@ -67,6 +68,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// 음성을 받을 가구. 홈에서 누른 가구를 녹음·전달 상태 화면까지 그대로 넘긴다.
+RegisteredHousehold? _pushHome(GoRouterState state) => switch (state.extra) {
+  final RegisteredHousehold h => h,
+  _ => null,
+};
+
 final _routes = <RouteBase>[
   // 앱 바로가기·링크가 경로 없이 열면 홈으로 (로그인 전이면 redirect가 로그인으로 보낸다)
   GoRoute(path: '/', redirect: (_, _) => Routes.home),
@@ -82,12 +89,17 @@ final _routes = <RouteBase>[
   _page(Routes.registerVoice, (_, _) => const VoiceRecordScreen()),
   _page(Routes.registerDone, (_, _) => const RegistrationDoneScreen()),
 
-  // 음성 바로 보내기 (F11, 하단 탭 없음)
-  _page(Routes.voicePush, (_, _) => const VoicePushRecordScreen()),
+  // 음성 바로 보내기 (F12, 하단 탭 없음)
+  GoRoute(
+    path: Routes.voicePush,
+    builder: (_, state) => VoicePushRecordScreen(home: _pushHome(state)),
+  ),
   GoRoute(
     path: '${Routes.voicePush}/sent/:id',
-    builder: (_, state) =>
-        VoicePushStatusScreen(pushId: state.pathParameters['id']!),
+    builder: (_, state) => VoicePushStatusScreen(
+      pushId: state.pathParameters['id']!,
+      home: _pushHome(state),
+    ),
   ),
 
   // 개발용
