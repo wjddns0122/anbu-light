@@ -52,6 +52,11 @@ class LifeSettingsActions {
   }
 }
 
+/// 생활 시간 화면(C6)이 보는 지금 시각. 시험에서 바꾼다.
+final lifeSettingsClockProvider = Provider<DateTime Function()>(
+  (_) => DateTime.now,
+);
+
 final lifeSettingsActionsProvider = Provider<LifeSettingsActions>(
   LifeSettingsActions.new,
 );

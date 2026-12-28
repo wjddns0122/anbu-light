@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -125,7 +127,11 @@ class _Wheel extends StatelessWidget {
     return Expanded(
       flex: flex,
       child: SizedBox(
-        height: extent * _visibleItems,
+        // 작은 폰에서 글자를 키워도 아래 단추가 보이게
+        height: math.min(
+          extent * _visibleItems,
+          MediaQuery.sizeOf(context).height * 0.4,
+        ),
         child: CupertinoPicker(
           scrollController: controller,
           itemExtent: extent,

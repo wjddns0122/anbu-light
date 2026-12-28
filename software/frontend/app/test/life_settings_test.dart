@@ -841,6 +841,124 @@ void main() {
       expect(repo.saves, isEmpty);
     });
 
+    testWidgets('고치고 저장하지 않은 채 하단 탭을 눌러도 묻는다', (tester) async {
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.byType(Switch));
+      // 설정 탭을 다시 누르면 화면이 닫힌다
+      await tap(tester, find.text('설정'));
+      expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(locationOf(router), Routes.settingsLife);
+      expect(find.text('3일'), findsOneWidget);
+      // 다른 탭으로 나가면 고친 값을 버린다 (돌아왔을 때 켜진 것처럼 보이지 않게)
+      await tap(tester, find.text('홈'));
+      await tap(tester, find.text('나가기'));
+      expect(locationOf(router), Routes.home);
+      await tap(tester, find.text('설정'));
+      expect(locationOf(router), Routes.settingsLife);
+      expect(find.text('3일'), findsNothing);
+      // 고친 것이 없으면 묻지 않는다
+      await tap(tester, find.text('설정'));
+      expect(locationOf(router), Routes.settings);
+      expect(repo.saves, isEmpty);
+    });
+
+    testWidgets('묻는 동안 저장이 끝나면 나가는 대신 결과를 알린다', (tester) async {
+      Future<void> askWhileSaving() async {
+        repo.saving = Completer<void>();
+        await tap(tester, find.text('저장'));
+        await tap(tester, find.text('설정'));
+        expect(find.text('아직 저장하고 있어요'), findsOneWidget);
+        repo.saving!.complete();
+        await tester.pumpAndSettle();
+      }
+
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('4시간'));
+      repo.saveError = Exception('offline');
+      await askWhileSaving();
+      await tap(tester, find.text('나가기'));
+      expect(locationOf(router), Routes.settingsLife);
+      expect(find.textContaining('저장하지 못했어요'), findsWidgets);
+
+      repo.saveError = null;
+      await askWhileSaving();
+      expect(find.textContaining('저장했어요.'), findsNothing);
+      await tap(tester, find.text('머무르기'));
+      expect(find.textContaining('저장했어요.'), findsOneWidget);
+      expect(locationOf(router), Routes.settings);
+      expect(repo.saves.last.$2.idleLimitMin, 240);
+    });
+
+    testWidgets('다른 탭에 있을 때 저장하지 못하면 거기서 알린다', (tester) async {
+      repo.saving = Completer<void>();
+      repo.saveError = Exception('offline');
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.text('홈'));
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(locationOf(router), Routes.home);
+      expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
+    });
+
+    testWidgets('외출을 켰다 도로 끈 뒤 남이 켠 외출은 따른다', (tester) async {
+      final c = container();
+      await pumpApp(tester, c, signedIn: true, location: Routes.settingsLife);
+      await tap(tester, find.byType(Switch));
+      await tap(tester, find.byType(Switch));
+      final until = AwayChoice.threeDays.untilFrom(DateTime.now())!;
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(awayUntil: until),
+      );
+      c.invalidate(lifeSettingsProvider);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('4시간'));
+      await tap(tester, find.text('저장'));
+      final saved = repo.saves.last.$2;
+      expect((saved.idleLimitMin, saved.awayUntil), (240, until));
+    });
+
+    testWidgets('18시가 지나면 "오늘 저녁까지"가 없고 "내일까지"가 골라진다', (tester) async {
+      final today = kstDayAt(DateTime.now(), minute: 0);
+      var now = today.add(const Duration(hours: 17, minutes: 59));
+      await pumpApp(
+        tester,
+        container(
+          more: [lifeSettingsClockProvider.overrideWithValue(() => now)],
+        ),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.byType(Switch));
+      expect(find.text('오늘 저녁까지'), findsOneWidget);
+      // 화면을 켜 둔 사이 18시가 지났다
+      now = today.add(const Duration(hours: 18));
+      await tap(tester, find.text('오늘 저녁까지'));
+      expect(find.text('오늘 저녁까지'), findsNothing);
+      final tomorrow = today.add(const Duration(days: 1, hours: 18));
+      expect(find.text(awayUntilText(tomorrow)), findsOneWidget);
+      await tap(tester, find.byType(Switch));
+      await tap(tester, find.byType(Switch));
+      expect(find.text(awayUntilText(tomorrow)), findsOneWidget);
+    });
+
     testWidgets('고치지 않았거나 되돌렸으면 묻지 않고 나간다', (tester) async {
       final router = await pumpApp(
         tester,
@@ -960,6 +1078,10 @@ void main() {
       expect(tester.takeException(), isNull);
       await tap(tester, find.text('날짜 고르기'));
       expect(find.text('이때까지 외출'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('이때까지 외출')).bottom,
+        lessThanOrEqualTo(568),
+      );
       expect(tester.takeException(), isNull);
       await goTo(tester, c, Routes.home);
       expect(find.textContaining('외출 중 ·'), findsOneWidget);

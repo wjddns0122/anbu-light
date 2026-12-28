@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/router/app_shell.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -115,6 +116,13 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   /// 나갈지 묻는 창이 떠 있는지
   bool _asking = false;
 
+  /// 저장했고 아직 알리지 않았는지
+  bool _saved = false;
+
+  late final TabLeaveGuard _guard = ref.read(tabLeaveGuardProvider);
+
+  DateTime _now() => ref.read(lifeSettingsClockProvider)();
+
   bool get _ready => widget.settings.ready;
 
   /// 고칠 수 있는지. 저장하는 동안 고친 값은 저장되지 않으므로 잠근다.
@@ -127,15 +135,43 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
         _from != s.nightFrom ||
         _to != s.nightTo ||
         _idle != _idleOf(s) ||
-        _awayEdited &&
-            (_away != s.isAway(DateTime.now()) ||
-                _away && _until != s.awayUntil);
+        _awayEdited && _awayDiffers(s);
   }
 
-  /// 저장하지 않은 것이 있으면 묻고 나간다. 외출을 켠 것만으로 적용됐다고 믿기 쉽다.
+  bool _awayDiffers(LifeSettings s) =>
+      _away != s.isAway(_now()) || _away && _until != s.awayUntil;
+
+  /// 다른 탭으로 가거나 누른 알림이 위에 열리면 false. 묻는 창은 가리지 않는다.
+  bool get _visible =>
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
   Future<void> _leave() async {
-    if (_asking) return;
-    if (!_unsaved) return _goBack(context);
+    if (await _confirmLeave() && mounted) _goBack(context);
+  }
+
+  /// 하단 탭을 눌렀을 때. 다른 탭으로 가면 이 화면이 뒤에 남아 저장한 결과를 알리므로, 저장 중에는 묻지 않는다.
+  Future<bool> _leaveTab({required bool closes}) async {
+    if (!_visible || _busy && !closes) return true;
+    if (!await _confirmLeave()) return false;
+    if (mounted && !closes) setState(_discard);
+    return true;
+  }
+
+  void _discard() {
+    final s = widget.settings;
+    _from = s.nightFrom;
+    _to = s.nightTo;
+    _idle = _idleOf(s);
+    _awayEdited = false;
+    _error = null;
+    _readAway();
+  }
+
+  /// 저장하지 않은 것이 있으면 묻는다. 외출을 켠 것만으로 적용됐다고 믿기 쉽다.
+  Future<bool> _confirmLeave() async {
+    if (_asking) return false;
+    if (!_unsaved) return true;
     _asking = true;
     final busy = _busy;
     final out = await showDialog<bool>(
@@ -163,7 +199,13 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
       ),
     );
     _asking = false;
-    if (mounted && (out ?? false)) _goBack(context);
+    if (!mounted) return false;
+    // 묻는 동안 저장이 끝났으면 나가는 대신 그 결과를 알린다
+    if (busy && !_busy) {
+      _finish();
+      return false;
+    }
+    return out ?? false;
   }
 
   static int _idleOf(LifeSettings s) =>
@@ -175,10 +217,18 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   void initState() {
     super.initState();
     _readAway();
+    _guard.ask = _leaveTab;
+  }
+
+  @override
+  void dispose() {
+    // 다른 가구의 화면이 먼저 넣었으면 그대로 둔다
+    if (_guard.ask == _leaveTab) _guard.ask = null;
+    super.dispose();
   }
 
   void _readAway() {
-    final now = DateTime.now();
+    final now = _now();
     final until = widget.settings.awayUntil;
     _away = widget.settings.isAway(now);
     _until = _away ? until : null;
@@ -195,7 +245,11 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     if (_from == was.nightFrom) _from = now.nightFrom;
     if (_to == was.nightTo) _to = now.nightTo;
     if (_idle == _idleOf(was)) _idle = _idleOf(now);
-    if (!_awayEdited) _readAway();
+    // 켰다가 도로 끈 것처럼 바뀐 것이 없으면 고친 것으로 보지 않는다
+    if (!_awayEdited || !_awayDiffers(was)) {
+      _awayEdited = false;
+      _readAway();
+    }
   }
 
   Future<void> _pickNight({required bool start}) async {
@@ -214,7 +268,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
       _away = on;
       // 처음 켜면 가장 짧은 것: "오늘 저녁까지", 18시가 지났으면 "내일까지" (확인을 오래 쉬지 않게)
       if (on) {
-        final now = DateTime.now();
+        final now = _now();
         _choice = AwayChoice.at(now).first;
         _until = _choice!.untilFrom(now);
       }
@@ -222,7 +276,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   }
 
   Future<void> _choose(AwayChoice choice) async {
-    final now = DateTime.now();
+    final now = _now();
     if (choice != AwayChoice.pick) {
       setState(() {
         _awayEdited = true;
@@ -253,7 +307,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
       notReady(context);
       return;
     }
-    final now = DateTime.now();
+    final now = _now();
     final until = _away ? _until : null;
     final problem =
         nightError(_from, _to) ??
@@ -281,17 +335,25 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
           );
       if (!mounted) return;
       _awayEdited = false;
-      showAppMessage(context, '저장했어요. 기기는 다음 소식을 보낼 때 받아요.');
-      // 저장하는 동안 다른 탭으로 갔거나 누른 알림이 위에 열렸으면 그 화면을 바꾸지 않는다
-      final visible =
-          TickerMode.valuesOf(context).enabled &&
-          (ModalRoute.of(context)?.isCurrent ?? true);
-      if (visible) context.go(Routes.settings);
+      _saved = true;
+      _finish();
     } catch (e) {
-      if (mounted) setState(() => _error = lifeSettingsErrorText(e));
+      if (!mounted) return;
+      final text = lifeSettingsErrorText(e);
+      setState(() => _error = text);
+      // 다른 탭에 있거나 묻는 창이 떠 있으면 화면 안의 글을 보지 못한다
+      if (!_visible || _asking) showAppMessage(context, text);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// 저장했다고 알리고 설정으로 간다. 다른 화면을 보고 있으면 그 화면을 바꾸지 않는다.
+  void _finish() {
+    if (!_saved || _asking) return;
+    _saved = false;
+    showAppMessage(context, '저장했어요. 기기는 다음 소식을 보낼 때 받아요.');
+    if (_visible) context.go(Routes.settings);
   }
 
   @override
@@ -300,7 +362,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     final idleProblem = idleError(_from, _to, _idle);
     final until = _until;
     final awayProblem = _away && until != null
-        ? awayError(until, DateTime.now())
+        ? awayError(until, _now())
         : null;
     final red = AppText.body14.withColor(AppColors.red700);
     Widget value(int minute) => Text(
@@ -446,7 +508,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
                     child: Wrap(
                       spacing: AppSpace.s6,
                       children: [
-                        for (final c in AwayChoice.at(DateTime.now()))
+                        for (final c in AwayChoice.at(_now()))
                           _Option(
                             label: c.label,
                             selected: _choice == c,

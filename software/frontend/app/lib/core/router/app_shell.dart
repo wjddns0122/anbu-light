@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../theme/app_colors.dart';
@@ -6,8 +9,18 @@ import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/app_icon.dart';
 
+/// 하단 탭을 눌러 떠나기 전에 물을 것이 있는 화면이 [ask]를 넣어 둔다.
+/// 탭으로 떠나는 것은 PopScope를 거치지 않는다.
+class TabLeaveGuard {
+  /// 떠나도 되면 true. [closes]는 그 화면이 닫히는지(같은 탭을 다시 눌러 첫 화면으로 갈 때)이다.
+  /// 다른 탭으로 가면 화면은 뒤에 남는다.
+  Future<bool> Function({required bool closes})? ask;
+}
+
+final tabLeaveGuardProvider = Provider<TabLeaveGuard>((_) => TabLeaveGuard());
+
 /// 하단 탭(홈·알림·활동·설정)이 있는 화면 틀. Figma "앱/하단 탭".
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
@@ -23,17 +36,24 @@ class AppShell extends StatelessWidget {
     shell.goBranch(target);
   }
 
+  Future<void> _go(TabLeaveGuard guard, int i) async {
+    final again = i == navigationShell.currentIndex;
+    if (guard.ask case final ask?) {
+      if (!await ask(closes: again)) return;
+    }
+    navigationShell.goBranch(
+      i,
+      initialLocation: again || _resetOnReturn.remove(i),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: AppBottomNav(
         currentIndex: navigationShell.currentIndex,
-        onTap: (i) => navigationShell.goBranch(
-          i,
-          initialLocation:
-              i == navigationShell.currentIndex || _resetOnReturn.remove(i),
-        ),
+        onTap: (i) => unawaited(_go(ref.read(tabLeaveGuardProvider), i)),
       ),
     );
   }
