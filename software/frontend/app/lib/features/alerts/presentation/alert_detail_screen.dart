@@ -19,9 +19,16 @@ import 'widgets/no_response_detail.dart';
 
 /// 알림 상세 (F4). B5 대답 없음 / B6 비상 버튼 / 온도·연결 끊김.
 class AlertDetailScreen extends ConsumerStatefulWidget {
-  const AlertDetailScreen({super.key, required this.alertId});
+  const AlertDetailScreen({
+    super.key,
+    required this.alertId,
+    this.onTop = false,
+  });
 
   final String alertId;
+
+  /// 녹음·기기 등록처럼 하단 탭 없는 화면 위에 열렸는지. 닫은 뒤 보던 화면으로 돌아간다.
+  final bool onTop;
 
   @override
   ConsumerState<AlertDetailScreen> createState() => _AlertDetailScreenState();
@@ -68,7 +75,15 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
       return; // 닫지 못했으면 상세에 남는다
     }
     // 닫기를 보내지 않았으면 완료 화면으로 가지 않는다
-    if (sent && mounted) context.go(Routes.alertClosed(widget.alertId));
+    if (!sent || !mounted) return;
+    if (!widget.onTop || !context.canPop()) {
+      return context.go(Routes.alertClosed(widget.alertId));
+    }
+    // 그 사이 위에 다른 알림이 열렸으면 그것을 닫지 않는다
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    // 아래에 둔 녹음이나 등록이 사라지지 않게 완료 화면 대신 돌아간다
+    showAppMessage(context, '알림을 닫았어요.');
+    context.pop();
   }
 
   @override

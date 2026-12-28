@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -13,6 +15,7 @@ import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../calls/presentation/call_elder.dart';
+import '../../../device_registration/domain/registration_models.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
 
@@ -76,15 +79,40 @@ class NormalHomeView extends StatelessWidget {
             ],
           ),
         ),
-        AppButton(
-          label: '전화 걸기',
-          icon: AppIcons.phone,
-          size: AppButtonSize.sm,
-          onPressed: () => callElder(
-            context,
-            householdId: state.householdId,
-            alias: state.alias,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpace.s8,
+          children: [
+            Expanded(
+              child: AppButton(
+                label: '전화 걸기',
+                icon: AppIcons.phone,
+                size: AppButtonSize.sm,
+                onPressed: () => callElder(
+                  context,
+                  householdId: state.householdId,
+                  alias: state.alias,
+                ),
+              ),
+            ),
+            // 음성 바로 보내기 (F12)
+            Expanded(
+              child: AppButton(
+                label: '음성 보내기',
+                icon: AppIcons.mic,
+                size: AppButtonSize.sm,
+                variant: AppButtonVariant.outline,
+                // 녹음하는 사이 더 급한 집이 생겨도 지금 보이는 집으로 보낸다
+                onPressed: () => context.push(
+                  Routes.voicePush,
+                  extra: RegisteredHousehold(
+                    householdId: state.householdId,
+                    alias: state.alias,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

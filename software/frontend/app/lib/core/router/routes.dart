@@ -17,6 +17,9 @@ abstract final class Routes {
   static const alerts = '/alerts';
   static String alertDetail(String id) => '/alerts/$id';
 
+  /// 하단 탭이 없는 화면(녹음, 기기 등록 등) 위에 여는 알림 상세 (`pushAlertDetail`)
+  static String alertOnTop(String id) => '/alert/$id';
+
   /// 상세 아래가 아니라 목록 바로 아래에 둔다 (뒤로 가면 닫은 알림 상세가 아니라 목록으로).
   static String alertClosed(String id) => '/alerts/closed/$id';
   static const activity = '/activity';
@@ -27,6 +30,11 @@ abstract final class Routes {
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
   static const settingsNotifications = '/settings/notifications';
+
+  /// 음성 바로 보내기 (F12): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.
+  /// 받을 가구(`RegisteredHousehold`)를 `extra`로 넘긴다.
+  static const voicePush = '/voice-push';
+  static String voicePushSent(String id) => '/voice-push/sent/$id';
 
   /// 개발용 화면 목록 (B4 푸시 미리 보기 포함)
   static const dev = '/dev';

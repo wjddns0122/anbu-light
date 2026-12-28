@@ -67,4 +67,8 @@ abstract final class AppColors {
   static const blue200 = Color(0xFFBFDBFE);
   static const blue600 = Color(0xFF2563EB);
   static const blue700 = Color(0xFF1D4ED8);
+
+  // teal
+  static const teal50 = Color(0xFFF0FDFA);
+  static const teal700 = Color(0xFF0F766E);
 }
