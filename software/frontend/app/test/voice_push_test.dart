@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:anbu_guardian/core/platform/system_settings.dart';
+import 'package:anbu_guardian/core/router/app_router.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
+import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
 import 'package:anbu_guardian/features/device_registration/presentation/registration_providers.dart';
 import 'package:anbu_guardian/features/voice/domain/voice_audio.dart';
@@ -94,11 +96,15 @@ class _Mic implements VoiceRecorder {
   int stops = 0;
   late StreamController<Uint8List> input;
 
+  /// 값이 있으면 마이크가 켜지는 데 이만큼 걸린다
+  Completer<void>? opening;
+
   @override
   Future<bool> requestPermission() async => allowed;
 
   @override
   Future<VoiceInput> start() async {
+    await opening?.future;
     input = StreamController();
     return VoiceInput(sampleRate: 16000, pcm: input.stream);
   }
@@ -172,11 +178,33 @@ void main() {
         _push().statusAt(created.add(const Duration(hours: 24, seconds: 1))),
         VoicePushStatus.expired,
       );
-      // 받은 기록이 있으면 만료보다 앞선다 (약속 순서)
+    });
+
+    test('바로 보낸 음성은 폰 시계가 서버보다 늦어도 아침 대기로 보지 않는다', () {
+      final slow = created.subtract(const Duration(seconds: 3));
+      expect(_push().statusAt(slow), VoicePushStatus.sending);
+      expect(_push().settledAt(slow), isFalse);
+    });
+
+    test('받고도 재생 소식이 없고 서버가 다시 주지 않으면 확인하지 못한 것이다', () {
+      final late = created.add(const Duration(seconds: 132));
       expect(
-        _push(deliveredAt: created)
-            .statusAt(created.add(const Duration(days: 2))),
+        _push(deliveredAt: created, attempts: 2).statusAt(late),
         VoicePushStatus.delivered,
+      );
+      final third = _push(deliveredAt: created, attempts: 3);
+      expect(
+        third.statusAt(late.subtract(const Duration(seconds: 1))),
+        VoicePushStatus.delivered,
+      );
+      expect(third.statusAt(late), VoicePushStatus.unconfirmed);
+      expect(third.settledAt(late), isTrue);
+      expect(
+        _push(
+          deliveredAt: created,
+          attempts: 1,
+        ).statusAt(created.add(const Duration(days: 2))),
+        VoicePushStatus.unconfirmed,
       );
     });
 
@@ -320,8 +348,8 @@ void main() {
         alias: '하계동 E',
         now: created.add(after),
       ).log.last.label;
-      expect(last(const Duration(seconds: 131)), '재생하는 중');
-      expect(last(const Duration(seconds: 132)), '재생 소식을 기다리는 중');
+      expect(last(const Duration(seconds: 41)), '재생하는 중');
+      expect(last(const Duration(seconds: 42)), '재생 소식을 기다리는 중');
     });
 
     test('밤에 보내 아침을 기다리면 언제 트는지 쓴다', () {
@@ -335,6 +363,25 @@ void main() {
       expect(v.log.last.label, '아침 7시를 기다리는 중');
     });
 
+    test('보낸 날과 다른 날의 기록에는 날짜를 쓴다', () {
+      final v = presentVoicePush(
+        _push(
+          createdAt: _kst(24, 23),
+          playAfter: _kst(25, 7),
+          deliveredAt: _kst(25, 7, 0, 1),
+          playedAt: _kst(25, 7, 0, 15),
+          attempts: 1,
+        ),
+        alias: '하계동 E',
+        now: _kst(25, 8),
+      );
+      expect(v.date, '12.24');
+      expect(
+        [for (final e in v.log) e.time],
+        ['23:00:00', '12.25 07:00:01', '12.25 07:00:15', '12.25 07:00:45'],
+      );
+    });
+
     test('못 틀었거나 실패하면 그렇게 쓴다', () {
       final expired = presentVoicePush(
         _push(),
@@ -345,6 +392,7 @@ void main() {
       expect(expired.date, '12.24');
       expect(expired.stats[1], ('보낸 시각', '12.24 10:05'));
       expect(expired.log.last.tone, TimelineTone.emergency);
+      expect(expired.log.last.time, '12.25 10:05:02');
 
       final failed = presentVoicePush(
         _push(deliveredAt: created, failedAt: created, attempts: 3),
@@ -391,7 +439,7 @@ void main() {
       );
     }
 
-    Future<String> send(SupabaseVoicePushRepository r, {DateTime? at}) =>
+    Future<VoicePushSent> send(SupabaseVoicePushRepository r, {DateTime? at}) =>
         r.send(
           householdId: 'h1',
           path: 'h1/a.wav',
@@ -407,7 +455,7 @@ void main() {
           ? json(r, {'Key': 'voice-push/h1/a.wav', 'Id': '1'})
           : json(r, 'new-id');
       final r = repo();
-      expect(await send(r), 'new-id');
+      expect(await send(r), (id: 'new-id', already: false));
       expect(sent.first.url.path, endsWith('/object/voice-push/h1/a.wav'));
       expect(sent.first.method, 'POST');
       expect(latin1.decode(sent.first.bodyBytes), contains('audio/wav'));
@@ -437,7 +485,7 @@ void main() {
           : json(r, [
               {'id': 'old-id'},
             ]);
-      expect(await send(repo()), 'old-id');
+      expect(await send(repo()), (id: 'old-id', already: true));
       expect(sent.where((r) => r.url.path.contains('/rpc/')), isEmpty);
       expect(sent.last.url.queryParameters['storage_path'], 'eq.h1/a.wav');
 
@@ -447,7 +495,7 @@ void main() {
           : r.url.path.contains('/rpc/')
           ? json(r, 'new-id')
           : json(r, []);
-      expect(await send(repo()), 'new-id');
+      expect(await send(repo()), (id: 'new-id', already: false));
     });
 
     test('올리지 못하면 보내지 않고 까닭을 알린다', () async {
@@ -498,22 +546,25 @@ void main() {
     });
 
     test('행 하나를 읽어 단계에 쓰는 시각과 보낸 사람을 받는다', () async {
-      respond = (r) => json(r, {
-        'id': 'p1',
-        'duration_ms': 12000,
-        'play_after': '2026-12-24T01:05:02+00:00',
-        'created_at': '2026-12-24T01:05:02+00:00',
-        'delivered_at': '2026-12-24T01:05:03+00:00',
-        'attempts': 1,
-        'played_at': null,
-        'heard_at': null,
-        'failed_at': null,
-        'member': {'display_name': '보호자1'},
-      });
+      respond = (r) => json(r, [
+        {
+          'id': 'p1',
+          'duration_ms': 12000,
+          'play_after': '2026-12-24T01:05:02+00:00',
+          'created_at': '2026-12-24T01:05:02+00:00',
+          'delivered_at': '2026-12-24T01:05:03+00:00',
+          'attempts': 1,
+          'played_at': null,
+          'heard_at': null,
+          'failed_at': null,
+          'member': {'display_name': '보호자1'},
+        },
+      ]);
       final p = await repo().fetch('p1');
       final q = sent.single.url.queryParameters;
       expect(sent.single.url.path, '/rest/v1/voice_pushes');
       expect(q['id'], 'eq.p1');
+      expect(q['limit'], '1');
       expect(q['select'], contains('member:members(display_name)'));
       expect(p.duration, const Duration(seconds: 12));
       expect(p.deliveredAt, DateTime.utc(2026, 12, 24, 1, 5, 3));
@@ -594,6 +645,55 @@ void main() {
       if (find.bySemanticsLabel('녹음 멈추기').evaluate().isNotEmpty) {
         await press(tester, '녹음 멈추기');
       }
+    }
+
+    void leaveApp(WidgetTester tester) {
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+    }
+
+    void returnToApp(WidgetTester tester) {
+      for (final s in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+    }
+
+    Future<String> sent() async => (await repo.send(
+      householdId: 'h1',
+      path: 'h1/x.wav',
+      wav: Uint8List(0),
+      duration: const Duration(seconds: 12),
+    )).id;
+
+    void update(
+      String id, {
+      DateTime? deliveredAt,
+      DateTime? playedAt,
+      DateTime? heardAt,
+      DateTime? failedAt,
+    }) {
+      final p = repo.pushes[id]!;
+      repo.pushes[id] = VoicePush(
+        id: id,
+        createdAt: p.createdAt,
+        playAfter: p.playAfter,
+        duration: p.duration,
+        deliveredAt: deliveredAt ?? p.deliveredAt,
+        playedAt: playedAt ?? p.playedAt,
+        heardAt: heardAt ?? p.heardAt,
+        failedAt: failedAt ?? p.failedAt,
+        attempts: deliveredAt == null ? p.attempts : p.attempts + 1,
+        by: p.by,
+      );
     }
 
     /// 1초가 지나 다시 읽게 한다
@@ -741,6 +841,218 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('홈에서 누른 집으로 보내고, 그 사이 다른 집이 급해져도 바뀌지 않는다', (tester) async {
+      var shown = _home;
+      final c = container = ProviderContainer(
+        overrides: [
+          voiceRecorderProvider.overrideWithValue(() => mic),
+          voicePlayerProvider.overrideWithValue(() => speaker),
+          voicePushRepositoryProvider.overrideWithValue(repo),
+          voicePushClockProvider.overrideWithValue(() => now),
+          registeredHouseholdProvider.overrideWith((ref) async => shown),
+        ],
+      );
+      final router = await pumpApp(tester, c, signedIn: true);
+      const tapped = RegisteredHousehold(householdId: 'h3', alias: '상계동 G');
+      unawaited(router.push(Routes.voicePush, extra: tapped));
+      await tester.pumpAndSettle();
+      await recordStop(tester, 2);
+      shown = const RegisteredHousehold(householdId: 'h2', alias: '하계동 F');
+      c.invalidate(registeredHouseholdProvider);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('상계동 G 기기에서'), findsOneWidget);
+      repo.error = TimeoutException('slow');
+      await tap(tester, find.text('보내기'));
+      repo.error = null;
+      await tap(tester, find.text('보내기'));
+      expect({for (final s in repo.sent) s.householdId}, {'h3'});
+      expect(repo.sent.first.path, repo.sent.last.path);
+      expect(find.textContaining('상계동 G 기기가 받으면'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('가구를 받지 못하고 열렸으면 처음 보인 집으로 고정한다', (tester) async {
+      var shown = _home;
+      final c = container = ProviderContainer(
+        overrides: [
+          voiceRecorderProvider.overrideWithValue(() => mic),
+          voicePlayerProvider.overrideWithValue(() => speaker),
+          voicePushRepositoryProvider.overrideWithValue(repo),
+          voicePushClockProvider.overrideWithValue(() => now),
+          registeredHouseholdProvider.overrideWith((ref) async => shown),
+        ],
+      );
+      await pumpApp(tester, c, signedIn: true, location: Routes.voicePush);
+      await recordStop(tester, 2);
+      shown = const RegisteredHousehold(householdId: 'h2', alias: '하계동 F');
+      c.invalidate(registeredHouseholdProvider);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('보내기'));
+      expect(repo.sent.single.householdId, 'h1');
+      await close(tester);
+    });
+
+    testWidgets('보내지 않은 녹음은 뒤로 가기 전에 묻는다', (tester) async {
+      await open(tester);
+      await recordStop(tester, 2);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('녹음을 지우고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(find.text('보내기'), findsOneWidget);
+      await tap(tester, find.byTooltip('뒤로'));
+      await tap(tester, find.text('나가기'));
+      expect(find.text('전화 걸기'), findsOneWidget);
+      expect(repo.sent, isEmpty);
+    });
+
+    testWidgets('보내는 중에 나가려 하면 묻고, 그 사이 끝나면 전달 상태로 간다', (tester) async {
+      repo.sending = Completer<void>();
+      await open(tester);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('아직 보내고 있어요'), findsOneWidget);
+      repo.sending!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('아직 보내고 있어요'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(find.text('음성을 보내고 있어요'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('보내는 동안 연 알림을 바꾸지 않고, 돌아오면 전달 상태로 간다', (tester) async {
+      repo.sending = Completer<void>();
+      final router = await open(tester);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      unawaited(router.push(Routes.alertDetail('a-101')));
+      await tester.pumpAndSettle();
+      repo.sending!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('음성을 보내고 있어요'), findsOneWidget);
+      await close(tester);
+    });
+
+    Future<void> closeAlert(WidgetTester tester) async {
+      await tap(tester, find.text('외출·병원 등 답 고르고 알림 닫기'));
+      await tap(tester, find.text('이 답으로 알림 닫기'));
+    }
+
+    testWidgets('녹음 위에 연 알림을 닫아도 녹음이 남아 있다', (tester) async {
+      final router = await open(tester, location: Routes.home);
+      await tap(tester, find.text('음성 보내기'));
+      await recordStop(tester, 2);
+      pushAlertDetail(router, 'a-102');
+      await tester.pumpAndSettle();
+      await closeAlert(tester);
+      expect(find.byType(AlertDetailScreen), findsNothing);
+      expect(find.text('알림을 닫았어요.'), findsOneWidget);
+      expect(find.text('보내기'), findsOneWidget);
+    });
+
+    testWidgets('보내는 중에 연 알림을 닫으면 전달 상태로 간다', (tester) async {
+      repo.sending = Completer<void>();
+      final router = await open(tester, location: Routes.home);
+      await tap(tester, find.text('음성 보내기'));
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      pushAlertDetail(router, 'a-102');
+      await tester.pumpAndSettle();
+      repo.sending!.complete();
+      await tester.pumpAndSettle();
+      await closeAlert(tester);
+      expect(find.text('기기가 받기를 기다리는 중'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('보냈는지 모르면 나갈 때 보내지 않았다고 하지 않는다', (tester) async {
+      repo.error = TimeoutException('slow');
+      await open(tester);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      await closeMessage(tester);
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('보냈는지 확인하지 않고 나갈까요?'), findsOneWidget);
+      expect(find.textContaining('보내지 않은 목소리'), findsNothing);
+    });
+
+    testWidgets('재생을 확인하지 못했으면 전화를 걸 수 있다', (tester) async {
+      final id = await sent();
+      update(id, deliveredAt: now);
+      now = now.add(const Duration(hours: 25));
+      final router = await open(tester);
+      unawaited(router.push(Routes.voicePushSent(id), extra: _home));
+      await tester.pumpAndSettle();
+      expect(find.text('재생했는지 확인하지 못했어요'), findsOneWidget);
+      await tap(tester, find.text('전화 걸기'));
+      expect(find.textContaining('전화번호'), findsWidgets);
+    });
+
+    testWidgets('녹음 중에 다른 앱으로 가면 거기까지 녹음한다', (tester) async {
+      await open(tester);
+      await record(tester, 2);
+      leaveApp(tester);
+      returnToApp(tester);
+      await tester.pumpAndSettle();
+      expect(mic.stops, 1);
+      expect(find.text('보내기'), findsOneWidget);
+    });
+
+    testWidgets('마이크가 켜지는 사이에 앱을 떠나면 녹음하지 않는다', (tester) async {
+      await open(tester);
+      mic.opening = Completer<void>();
+      await press(tester, '녹음 시작하기');
+      leaveApp(tester);
+      mic.opening!.complete();
+      await tester.pump();
+      returnToApp(tester);
+      await tester.pumpAndSettle();
+      expect(mic.stops, 1);
+      expect(mic.input.hasListener, isFalse);
+      expect(find.text('눌러서 녹음하기'), findsOneWidget);
+    });
+
+    testWidgets('마이크가 끊기면 거기까지 쓰고, 짧은 새 녹음은 앞 녹음을 지우지 않는다', (tester) async {
+      await open(tester);
+      await record(tester, 3);
+      unawaited(mic.input.close());
+      await tester.pumpAndSettle();
+      expect(find.text('다 녹음했어요'), findsOneWidget);
+      await tap(tester, find.text('다시 녹음'));
+      mic.input.add(_pcm(0.3));
+      await tester.pumpAndSettle();
+      await press(tester, '녹음 멈추기');
+      expect(find.textContaining('앞서 녹음한 목소리는 그대로'), findsOneWidget);
+      await closeMessage(tester);
+      await tap(tester, find.text('보내기'));
+      expect(repo.sent.single.duration, const Duration(seconds: 3));
+      await close(tester);
+    });
+
+    testWidgets('고르는 사이 7시가 지나도 시트에 보인 아침으로 보낸다', (tester) async {
+      now = _kst(25, 6, 59);
+      await open(tester);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      now = _kst(25, 7, 0, 10);
+      await tap(tester, find.text('아침 7시에 틀기로 보내기'));
+      expect(repo.sent.single.playAfter, _kst(25, 7));
+      await close(tester);
+    });
+
+    testWidgets('앞서 누른 보내기가 이미 됐으면 그렇다고 알린다', (tester) async {
+      repo.already = true;
+      await open(tester);
+      await recordStop(tester, 2);
+      await tap(tester, find.text('보내기'));
+      expect(find.textContaining('이미 됐어요'), findsOneWidget);
+      await close(tester);
+    });
+
     testWidgets('마이크 권한이 없으면 위쪽에 알리고, 설정 열기로 앱 설정을 연다', (tester) async {
       final pages = <String>[];
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -769,35 +1081,6 @@ void main() {
       expect(find.text('기기를 먼저 등록해 주세요.'), findsOneWidget);
       expect(repo.sent, isEmpty);
     });
-
-    Future<String> sent() => repo.send(
-      householdId: 'h1',
-      path: 'h1/x.wav',
-      wav: Uint8List(0),
-      duration: const Duration(seconds: 12),
-    );
-
-    void update(
-      String id, {
-      DateTime? deliveredAt,
-      DateTime? playedAt,
-      DateTime? heardAt,
-      DateTime? failedAt,
-    }) {
-      final p = repo.pushes[id]!;
-      repo.pushes[id] = VoicePush(
-        id: id,
-        createdAt: p.createdAt,
-        playAfter: p.playAfter,
-        duration: p.duration,
-        deliveredAt: deliveredAt ?? p.deliveredAt,
-        playedAt: playedAt ?? p.playedAt,
-        heardAt: heardAt ?? p.heardAt,
-        failedAt: failedAt ?? p.failedAt,
-        attempts: deliveredAt == null ? p.attempts : p.attempts + 1,
-        by: p.by,
-      );
-    }
 
     testWidgets('1초마다 다시 읽어 받음 → 재생 → 들으셨어요를 보이고 거기서 멈춘다', (tester) async {
       final id = await sent();
@@ -833,7 +1116,7 @@ void main() {
       final id = await sent();
       await open(tester, location: Routes.voicePushSent(id));
       await tick(tester, 121);
-      expect(find.text('2분이 지나 자동으로 확인하지 않아요.'), findsOneWidget);
+      expect(find.textContaining('24시간 안에 연결되면 틀어요'), findsOneWidget);
       final reads = repo.fetches;
       await tick(tester, 3);
       expect(repo.fetches, reads);
@@ -841,24 +1124,24 @@ void main() {
       update(id, deliveredAt: now);
       await tap(tester, find.text('다시 확인하기'));
       expect(find.text('기기가 받았어요'), findsOneWidget);
-      expect(find.text('2분이 지나 자동으로 확인하지 않아요.'), findsNothing);
+      expect(find.textContaining('2분이 지나'), findsNothing);
       await tick(tester);
       expect(repo.fetches, greaterThan(reads + 1));
 
       await tick(tester, 121);
       final stopped = repo.fetches;
-      for (final s in [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.paused,
-        AppLifecycleState.hidden,
-        AppLifecycleState.inactive,
-        AppLifecycleState.resumed,
-      ]) {
-        tester.binding.handleAppLifecycleStateChanged(s);
-      }
+      leaveApp(tester);
+      returnToApp(tester);
       await tester.pumpAndSettle();
       expect(repo.fetches, stopped + 1);
+
+      // 지켜보던 중에 앱을 오래 떠났다 와도 처음부터 다시 본다
+      leaveApp(tester);
+      now = now.add(const Duration(minutes: 5));
+      returnToApp(tester);
+      await tester.pumpAndSettle();
+      await tick(tester, 2);
+      expect(find.textContaining('2분이 지나'), findsNothing);
       await close(tester);
     });
 
@@ -875,6 +1158,54 @@ void main() {
       expect(find.textContaining('새로 불러오지 못했어요'), findsNothing);
       expect(find.text('기기가 받았어요'), findsOneWidget);
       await close(tester);
+    });
+
+    testWidgets('읽지 못하는 동안에는 끝났다고 정하지 않고, 통신이 돌아오면 이어서 본다', (tester) async {
+      final id = await sent();
+      update(id, deliveredAt: now, playedAt: now);
+      await open(tester, location: Routes.voicePushSent(id));
+      repo.error = Exception('offline');
+      await tick(tester, 45);
+      expect(find.textContaining('새로 불러오지 못했어요'), findsOneWidget);
+      expect(find.text('버튼 소식을 확인하지 못했어요'), findsOneWidget);
+      expect(find.text('버튼은 누르지 않으셨어요'), findsNothing);
+      update(id, heardAt: now);
+      repo.error = null;
+      await tick(tester);
+      expect(find.text('어르신이 들으셨어요'), findsOneWidget);
+    });
+
+    testWidgets('앱으로 돌아온 첫 읽기가 실패해도 이어서 지켜본다', (tester) async {
+      final id = await sent();
+      await open(tester, location: Routes.voicePushSent(id));
+      repo.error = Exception('offline');
+      leaveApp(tester);
+      returnToApp(tester);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('음성을 보내고 있어요'), findsOneWidget);
+      repo.error = null;
+      update(id, deliveredAt: now);
+      await tick(tester);
+      expect(find.text('기기가 받았어요'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('아침 대기를 켜 둔 채 7시가 지나면 다시 확인할 수 있다', (tester) async {
+      now = _kst(25, 6, 58);
+      final id = (await repo.send(
+        householdId: 'h1',
+        path: 'h1/x.wav',
+        wav: Uint8List(0),
+        duration: const Duration(seconds: 12),
+        playAfter: _kst(25, 7),
+      )).id;
+      await open(tester, location: Routes.voicePushSent(id));
+      expect(find.text('아침 7시에 틀어 드려요'), findsOneWidget);
+      now = _kst(25, 7, 1);
+      update(id, deliveredAt: now, playedAt: now, heardAt: now);
+      await tap(tester, find.text('다시 확인하기'));
+      expect(find.text('어르신이 들으셨어요'), findsOneWidget);
     });
 
     testWidgets('처음 읽지 못하면 까닭과 다시 확인하기를 보인다', (tester) async {

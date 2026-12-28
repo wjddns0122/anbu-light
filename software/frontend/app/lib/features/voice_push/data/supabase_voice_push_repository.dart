@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/server_read.dart';
+import '../../voice/domain/voice_repository.dart' show voiceTransferTimeout;
 import '../domain/voice_push_models.dart';
 import '../domain/voice_push_repository.dart';
 
@@ -22,7 +24,7 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
   static const _notGuardian = '이 가구의 보호자만 음성을 보낼 수 있어요.';
 
   @override
-  Future<String> send({
+  Future<VoicePushSent> send({
     required String householdId,
     required String path,
     required Uint8List wav,
@@ -37,7 +39,9 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
             path,
             wav,
             fileOptions: const FileOptions(contentType: 'audio/wav'),
-          );
+          )
+          // 여기서 끊어야, 보내지 못했다고 알린 뒤에 늦게 올라간 음성을 이어서 보내지 않는다
+          .timeout(voiceTransferTimeout);
     } on StorageException catch (e) {
       // 같은 파일이 이미 있으면, 올라갔는데 응답만 못 받은 것이다.
       again = e.statusCode == '409' || e.error == 'Duplicate';
@@ -45,19 +49,23 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
     }
     // 앞서 보내기까지 됐으면 그 음성을 쓴다 (기기가 같은 음성을 두 번 틀지 않게).
     if (again) {
-      if (await _sentId(path) case final id?) return id;
+      if (await _sentId(path) case final id?) {
+        return (id: id, already: true);
+      }
     }
     try {
-      final id = await _client.rpc<dynamic>(
-        'send_voice_push',
-        params: {
-          'p_household_id': householdId,
-          'p_storage_path': path,
-          'p_duration_ms': duration.inMilliseconds,
-          'p_play_after': playAfter?.toUtc().toIso8601String(),
-        },
-      );
-      return id as String;
+      final id = await _client
+          .rpc<dynamic>(
+            'send_voice_push',
+            params: {
+              'p_household_id': householdId,
+              'p_storage_path': path,
+              'p_duration_ms': duration.inMilliseconds,
+              'p_play_after': playAfter?.toUtc().toIso8601String(),
+            },
+          )
+          .timeout(serverTimeout);
+      return (id: id as String, already: false);
     } on PostgrestException catch (e) {
       throw VoicePushException(switch (e.message) {
         'not_member' => _notGuardian,
@@ -75,7 +83,8 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
           .from(_table)
           .select('id')
           .eq('storage_path', path)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(serverTimeout);
       return row?['id'] as String?;
     } on PostgrestException {
       return null; // 찾지 못하면 보내기를 시도한다
@@ -92,13 +101,10 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
 
   @override
   Future<VoicePush> fetch(String id) async {
-    final Map<String, dynamic>? row;
+    final List<Map<String, dynamic>> rows;
     try {
-      row = await _client
-          .from(_table)
-          .select(_columns)
-          .eq('id', id)
-          .maybeSingle();
+      // maybeSingle()은 실패하면 오류 코드 자리에 HTTP 상태를 넣어 PGRST205를 알 수 없다. 목록으로 읽는다
+      rows = await _client.from(_table).select(_columns).eq('id', id).limit(1);
     } on PostgrestException catch (e) {
       // 표가 서버에 없다
       if (e.code == 'PGRST205' || e.code == '42P01') {
@@ -106,8 +112,8 @@ class SupabaseVoicePushRepository implements VoicePushRepository {
       }
       rethrow;
     }
-    if (row == null) throw const VoicePushException('보낸 음성을 찾지 못했어요.');
-    return voicePushFromRow(row);
+    if (rows.isEmpty) throw const VoicePushException('보낸 음성을 찾지 못했어요.');
+    return voicePushFromRow(rows.first);
   }
 }
 

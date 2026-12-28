@@ -28,18 +28,16 @@ class VoicePushView {
   final List<TimelineEntry> log;
 }
 
-/// 기기가 가져간 뒤 재생 소식이 없으면 서버가 다시 주는 시간
-const _redeliverAfter = Duration(seconds: 120);
-
 /// 0:12
 String clockText(Duration d) =>
     '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-/// [alias]는 보낸 가구의 별칭이다.
+/// [alias]는 보낸 가구의 별칭이다. [stale]이면 마지막 읽기가 실패해 [p]가 옛 값일 수 있다.
 VoicePushView presentVoicePush(
   VoicePush p, {
   required String alias,
   required DateTime now,
+  bool stale = false,
 }) {
   final status = p.statusAt(now);
   final morning = morningDay(p.playAfter, now);
@@ -49,12 +47,19 @@ VoicePushView presentVoicePush(
       '아침 7시에 틀어 드려요',
       '$alias 기기에서 $morning 아침 7시에 재생돼요',
     ),
-    VoicePushStatus.delivered => ('기기가 받았어요', '띵동 소리 뒤에 목소리를 틀어요'),
+    VoicePushStatus.delivered => (
+      '기기가 받았어요',
+      p.mayBePlayingAt(now) ? '띵동 소리 뒤에 목소리를 틀어요' : '재생했다는 소식을 기다리고 있어요',
+    ),
     VoicePushStatus.played => ('음성을 틀어 드렸어요', '$alias 기기에서 재생했어요'),
-    VoicePushStatus.heard => ('어르신이 들으셨어요', '재생이 끝나고 버튼을 누르셨어요'),
+    VoicePushStatus.heard => ('어르신이 들으셨어요', '음성을 듣고 버튼을 누르셨어요'),
     VoicePushStatus.failed => (
       '재생하지 못했어요',
       '기기에서 음성을 틀지 못했어요. 다시 녹음해서 보내 주세요.',
+    ),
+    VoicePushStatus.unconfirmed => (
+      '재생했는지 확인하지 못했어요',
+      '기기가 음성을 받았지만 재생했다는 소식이 없어요. 전화로 확인해 주세요.',
     ),
     VoicePushStatus.expired => (
       '못 틀었어요',
@@ -62,6 +67,9 @@ VoicePushView presentVoicePush(
     ),
   };
   final seconds = '${p.duration.inSeconds}초';
+
+  /// 보낸 날과 다른 날이면 날짜도 쓴다 (기록 카드의 날짜는 보낸 날이다)
+  String at(DateTime t) => when(t, p.createdAt, seconds: true);
 
   final log = <TimelineEntry>[
     TimelineEntry(
@@ -72,7 +80,7 @@ VoicePushView presentVoicePush(
     ),
     if (p.deliveredAt case final t?)
       TimelineEntry(
-        time: hms(t),
+        time: at(t),
         label: '기기가 받음',
         // 기기는 받으면서 바로 튼다 (스트리밍). 재생을 시작한 시각은 서버에 없다.
         detail: p.attempts > 1 ? '${p.attempts}번째로 받음' : '띵동 소리 뒤 바로 틀어요',
@@ -84,7 +92,7 @@ VoicePushView presentVoicePush(
           const TimelineEntry(
             time: '지금',
             label: '기기가 받기를 기다리는 중',
-            detail: '기기가 인터넷에 연결돼 있으면 몇 초 안에 받아요',
+            detail: '보통 몇 초 안에 받아요. 기기가 다른 소리를 내는 중이면 더 걸려요',
             tone: TimelineTone.closed,
           ),
         ],
@@ -98,7 +106,7 @@ VoicePushView presentVoicePush(
         ],
         VoicePushStatus.expired => [
           TimelineEntry(
-            time: hms(p.createdAt.add(voicePushExpiry)),
+            time: at(p.createdAt.add(voicePushExpiry)),
             label: '24시간이 지나 보내지 않음',
             detail: '기기가 꺼져 있었거나 인터넷이 끊겼을 수 있어요',
             tone: TimelineTone.emergency,
@@ -108,14 +116,14 @@ VoicePushView presentVoicePush(
       },
     if (p.failedAt case final t?)
       TimelineEntry(
-        time: hms(t),
+        time: at(t),
         label: '재생하지 못함',
-        detail: p.attempts >= 3 ? '${p.attempts}번 시도했어요' : '기기가 음성을 읽지 못했어요',
+        detail: '${p.attempts}번 시도했어요',
         tone: TimelineTone.emergency,
       )
     else if (p.playedAt case final t?)
       TimelineEntry(
-        time: hms(t),
+        time: at(t),
         label: '재생 끝',
         detail: '$seconds 동안',
         tone: p.heardAt == null
@@ -124,23 +132,32 @@ VoicePushView presentVoicePush(
       )
     else if (status == VoicePushStatus.delivered)
       // 받고 한참 지나도 재생 소식이 없으면 서버가 2분 뒤 다시 준다 (F12 약속)
-      now.isBefore(p.deliveredAt!.add(p.duration + _redeliverAfter))
+      p.mayBePlayingAt(now)
           ? const TimelineEntry(
               time: '지금',
               label: '재생하는 중',
               detail: '띵동 소리 뒤 목소리',
               tone: TimelineTone.closed,
             )
-          : const TimelineEntry(
+          : TimelineEntry(
               time: '지금',
               label: '재생 소식을 기다리는 중',
-              detail: '끝까지 틀지 못했으면 기기가 다시 받아요',
+              detail: p.attempts < voicePushMaxAttempts
+                  ? '끝까지 틀지 못했으면 기기가 다시 받아요'
+                  : '이번에도 소식이 없으면 다시 보내 주세요',
               tone: TimelineTone.closed,
             ),
+    if (status == VoicePushStatus.unconfirmed)
+      const TimelineEntry(
+        time: '지금',
+        label: '재생 소식 없음',
+        detail: '기기가 꺼졌거나 인터넷이 끊겼을 수 있어요',
+        tone: TimelineTone.emergency,
+      ),
     if (p.failedAt == null)
       if (p.heardAt case final t?)
         TimelineEntry(
-          time: hms(t),
+          time: at(t),
           label: '들으셨어요',
           detail: '어르신이 버튼을 누르셨어요',
           tone: TimelineTone.closed,
@@ -153,8 +170,15 @@ VoicePushView presentVoicePush(
                 detail: '30초 안에 누르시면 "들으셨어요"로 바뀌어요',
                 tone: TimelineTone.closed,
               )
+            : stale
+            ? const TimelineEntry(
+                time: '지금',
+                label: '버튼 소식을 확인하지 못했어요',
+                detail: '누르셨는지 아직 알 수 없어요',
+                tone: TimelineTone.neutral,
+              )
             : TimelineEntry(
-                time: hms(t.add(voicePushHeardWindow)),
+                time: at(t.add(voicePushHeardWindow)),
                 label: '버튼은 누르지 않으셨어요',
                 detail: '들으셨어도 누르지 않으실 수 있어요',
                 tone: TimelineTone.neutral,

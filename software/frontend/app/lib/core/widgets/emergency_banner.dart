@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'app_actions.dart';
+import 'app_button.dart';
 import 'app_icon.dart';
 
 /// Figma "배너/119" (F7 "위급하면 119"). 누르면 119 전화를 건다.
@@ -67,4 +68,22 @@ class EmergencyBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 비상(B6·B9)의 큰 "119에 전화하기"
+class EmergencyCallButton extends StatelessWidget {
+  const EmergencyCallButton({super.key});
+
+  /// 글자가 아주 크면 요약 카드가 길어 버튼이 첫 화면 밖으로 밀리므로 카드보다 위에 둔다.
+  static bool isFirst(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(16) > 16 * 1.5;
+
+  @override
+  Widget build(BuildContext context) => AppButton(
+    label: '119에 전화하기',
+    icon: AppIcons.phone,
+    variant: AppButtonVariant.danger,
+    size: AppButtonSize.xl,
+    onPressed: () => call119(context),
+  );
 }

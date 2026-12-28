@@ -15,6 +15,7 @@ import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../calls/presentation/call_elder.dart';
+import '../../../device_registration/domain/registration_models.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
 
@@ -101,7 +102,14 @@ class NormalHomeView extends StatelessWidget {
                 icon: AppIcons.mic,
                 size: AppButtonSize.sm,
                 variant: AppButtonVariant.outline,
-                onPressed: () => context.push(Routes.voicePush),
+                // 녹음하는 사이 더 급한 집이 생겨도 지금 보이는 집으로 보낸다
+                onPressed: () => context.push(
+                  Routes.voicePush,
+                  extra: RegisteredHousehold(
+                    householdId: state.householdId,
+                    alias: state.alias,
+                  ),
+                ),
               ),
             ),
           ],

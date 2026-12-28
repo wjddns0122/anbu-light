@@ -11,6 +11,13 @@ const voicePushPeak = 29491;
 /// 이 시간 안에 기기가 받지 못하면 서버가 더는 주지 않는다 (못 틀었어요).
 const voicePushExpiry = Duration(hours: 24);
 
+/// 기기가 가져간 뒤 재생 소식이 없으면 서버가 다시 주는 시간과, 주는 횟수
+const voicePushRedeliverAfter = Duration(seconds: 120);
+const voicePushMaxAttempts = 3;
+
+/// 기기가 가져간 뒤 틀기까지 걸릴 수 있는 시간 (연결과 띵동 소리)
+const voicePushStartMargin = Duration(seconds: 30);
+
 /// 재생이 끝난 뒤 어르신이 버튼을 누르면 "들으셨어요"가 되는 시간
 const voicePushHeardWindow = Duration(seconds: 30);
 
@@ -37,8 +44,11 @@ enum VoicePushStatus {
   /// 재생 뒤 30초 안에 어르신이 버튼을 눌렀다
   heard,
 
-  /// 기기가 틀지 못했다고 알렸다 (3번째 실패 또는 형식 오류)
+  /// 기기가 틀지 못했다고 알렸다 (3번째 실패)
   failed,
+
+  /// 기기가 가져갔지만 재생 소식이 없고, 서버도 더는 다시 주지 않는다
+  unconfirmed,
 
   /// 24시간 동안 기기가 가져가지 않았다
   expired,
@@ -79,18 +89,34 @@ class VoicePush {
   final String? by;
 
   /// 약속의 순서 그대로: 실패 > 들으셨어요 > 재생 > 받음 > 24시간 지남 > 보내는 중(아침 대기).
+  /// 받았는데 재생 소식 없이 서버가 다시 주기를 멈췄으면 "받음"으로 두지 않고 따로 알린다.
   VoicePushStatus statusAt(DateTime now) {
     if (failedAt != null) return VoicePushStatus.failed;
     if (heardAt != null) return VoicePushStatus.heard;
     if (playedAt != null) return VoicePushStatus.played;
-    if (deliveredAt != null) return VoicePushStatus.delivered;
-    if (now.difference(createdAt) > voicePushExpiry) {
-      return VoicePushStatus.expired;
+    final old = now.difference(createdAt) > voicePushExpiry;
+    if (deliveredAt != null) {
+      final gaveUp = old || attempts >= voicePushMaxAttempts;
+      return gaveUp && !_mayHearSoonAt(now)
+          ? VoicePushStatus.unconfirmed
+          : VoicePushStatus.delivered;
     }
-    return playAfter.isAfter(now)
+    if (old) return VoicePushStatus.expired;
+    // 바로 틀기는 서버가 두 시각을 같게 넣는다. 폰 시계가 늦어도 아침 대기로 보지 않는다.
+    return playAfter.isAfter(createdAt) && playAfter.isAfter(now)
         ? VoicePushStatus.scheduled
         : VoicePushStatus.sending;
   }
+
+  /// 받은 지 얼마 안 돼 지금 틀고 있을 수 있는지. 기기가 확인 질문 중이면 받고도 틀지 않으므로
+  /// 이 시간이 지나면 틀고 있다고 하지 않는다.
+  bool mayBePlayingAt(DateTime now) =>
+      deliveredAt != null &&
+      now.isBefore(deliveredAt!.add(duration + voicePushStartMargin));
+
+  /// 재생 소식이 아직 올 수 있는지 (서버가 다시 줄 때까지)
+  bool _mayHearSoonAt(DateTime now) =>
+      now.isBefore(deliveredAt!.add(duration + voicePushRedeliverAfter));
 
   /// 틀고 나서 어르신의 버튼을 기다리는 중인지
   bool waitingForButtonAt(DateTime now) =>
@@ -108,6 +134,7 @@ class VoicePush {
     VoicePushStatus.scheduled ||
     VoicePushStatus.heard ||
     VoicePushStatus.failed ||
+    VoicePushStatus.unconfirmed ||
     VoicePushStatus.expired => true,
   };
 }

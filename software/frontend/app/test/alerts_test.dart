@@ -44,6 +44,12 @@ class _FailingCloseRepository extends MockAlertRepository {
       throw Exception('offline');
 }
 
+/// 확인 요청이 실패하는 mock
+class _FailingAcknowledgeRepository extends MockAlertRepository {
+  @override
+  Future<void> acknowledge(String alertId) async => throw Exception('offline');
+}
+
 /// 확인 요청이 끝나지 않고 기다리는 mock
 class _SlowAcknowledgeRepository extends _RecordingAlertRepository {
   final ack = Completer<void>();
@@ -108,6 +114,25 @@ void main() {
     await tap(tester, find.text('확인했어요'));
     expect(repo.calls, ['acknowledge ${MockAlertRepository.emergencyId}']);
     expect(repo.closed, isEmpty);
+  });
+
+  testWidgets('B9 확인 요청이 실패하면 알리고 다시 누를 수 있다', (tester) async {
+    final c = ProviderContainer(
+      overrides: [
+        alertRepositoryProvider.overrideWithValue(
+          _FailingAcknowledgeRepository(),
+        ),
+      ],
+    );
+    await pumpApp(tester, c, signedIn: true);
+    c
+        .read(selectedHouseholdProvider.notifier)
+        .select(MockHomeRepository.emergencyId);
+    await goTo(tester, c, Routes.home);
+    await tap(tester, find.text('확인했어요'));
+    expect(find.text('처리하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'), findsOneWidget);
+    expect(find.text('확인했어요'), findsOneWidget);
+    expect(find.text('확인함'), findsNothing);
   });
 
   testWidgets('홈 · 알림은 이미 확인한 알림이면 확인 버튼 없이 상세로 보낸다', (tester) async {

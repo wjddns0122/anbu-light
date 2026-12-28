@@ -161,7 +161,9 @@ class _OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      button: true,
       selected: selected,
+      inMutuallyExclusiveGroup: true,
       child: Material(
         color: selected ? AppColors.muted : AppColors.background,
         shape: RoundedRectangleBorder(

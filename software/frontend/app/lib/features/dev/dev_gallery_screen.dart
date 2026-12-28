@@ -35,6 +35,7 @@ class DevGalleryScreen extends ConsumerWidget {
     }
 
     final items = <(String, VoidCallback)>[
+      ('A0 글자 크기', () => context.push(Routes.textSize)),
       ('A1 로그인 · 이메일', () => context.go(Routes.login)),
       ('A2 로그인 · 코드 입력', () => context.push(Routes.loginCode)),
       ('A3 알림 권한', () => context.push(Routes.notifications)),
@@ -47,7 +48,7 @@ class DevGalleryScreen extends ConsumerWidget {
       ('B2 홈 · 확인 중', () => home(MockHomeRepository.checkingId)),
       ('B3 홈 · 연결 끊김', () => home(MockHomeRepository.offlineId)),
       ('홈 · 알림 (Figma 없음)', () => home(MockHomeRepository.alertId)),
-      ('홈 · 비상 (Figma 없음)', () => home(MockHomeRepository.emergencyId)),
+      ('B9 홈 · 비상', () => home(MockHomeRepository.emergencyId)),
       ('B4 푸시 알림 (미리 보기)', () => context.push(Routes.devPush)),
       (
         'B5 알림 상세 · 대답 없음',
