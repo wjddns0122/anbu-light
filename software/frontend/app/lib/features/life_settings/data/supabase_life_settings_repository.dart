@@ -15,8 +15,9 @@ class SupabaseLifeSettingsRepository implements LifeSettingsRepository {
   static const _plain =
       'night_from, night_to, idle_limit_min, away_until, updated_at';
 
-  /// 바꾼 사람 이름 (`updated_by` → `members`)
-  static const _columns = '$_plain, member:members(display_name)';
+  /// 부재가 끝난 때와 바꾼 사람 이름 (`updated_by` → `members`)
+  static const _columns =
+      '$_plain, away_ended_at, member:members(display_name)';
 
   static const _notReady = '아직 준비 중인 기능이에요.';
 
@@ -41,8 +42,8 @@ class SupabaseLifeSettingsRepository implements LifeSettingsRepository {
       if (e.code == 'PGRST205' || e.code == '42P01') {
         return LifeSettings.notReady;
       }
-      // 바꾼 사람을 잇지 못하면 이름 없이 읽는다
-      if (e.code != 'PGRST200') rethrow;
+      // 바꾼 사람을 잇지 못하거나 부재가 끝난 때를 읽지 못하면 그것 없이 읽는다
+      if (e.code != 'PGRST200' && e.code != '42703') rethrow;
       row = await read(_plain);
     }
     // 행이 없으면 아직 정하지 않은 가구다
@@ -113,6 +114,7 @@ LifeSettings lifeSettingsFromRow(Map<String, dynamic> r) {
     nightTo: minute(r['night_to'], defaultNightTo),
     idleLimitMin: (r['idle_limit_min'] as num?)?.toInt() ?? defaultIdleLimitMin,
     awayUntil: at('away_until'),
+    awayEndedAt: at('away_ended_at'),
     updatedAt: at('updated_at'),
     updatedBy: name is String && name.trim().isNotEmpty ? name : null,
   );

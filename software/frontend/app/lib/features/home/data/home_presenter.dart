@@ -368,11 +368,17 @@ OfflineHome _offline(
   final everSeen = last != null && !before;
   final gone = seen == null ? null : now.difference(seen);
 
+  // 보호자·기관 알림까지의 시간은 부재가 끝난 때부터 센다 (B14 6절)
+  final back = settings.lastAwayEnd(now);
+  final counted = seen != null && back != null && back.isAfter(seen)
+      ? back
+      : seen;
+
   String clock(Duration d) =>
       '${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')}';
 
-  EscalationStep step(String label, Duration after) {
-    final at = seen!.add(after);
+  EscalationStep step(String label, Duration after, {DateTime? from}) {
+    final at = (from ?? seen!).add(after);
     final done = !now.isBefore(at);
     return EscalationStep(
       label: label,
@@ -384,7 +390,9 @@ OfflineHome _offline(
   // 6시간 단계는 이 끊김의 알림이 실제로 어디까지 갔는지로 정한다.
   // 닫은 알림은 기관으로 가지 않고, 방문을 요청하면 6시간 전에도 간다 (I3 5절).
   EscalationStep agencyStep() {
-    if (h.staffCount == 0) return step('6시간 · 아직 기관에 연결되지 않음', offlineAgency);
+    if (h.staffCount == 0) {
+      return step('6시간 · 아직 기관에 연결되지 않음', offlineAgency, from: counted);
+    }
     final current = h.openAlertOccurredAt == last;
     if (current && h.openAlertStage == 'agency') {
       return const EscalationStep(
@@ -395,14 +403,15 @@ OfflineHome _offline(
     }
     // 1시간 알림은 1분 작업이 만들므로 조금 기다렸다가 닫힌 것으로 본다
     if (h.openAlertCount == 0 &&
-        gone! > offlineGuardian + const Duration(minutes: 3)) {
+        now.difference(counted!) >
+            offlineGuardian + const Duration(minutes: 3)) {
       return const EscalationStep(
         label: '알림을 닫아 기관에는 알리지 않아요',
         time: '',
         done: false,
       );
     }
-    final at = seen!.add(offlineAgency);
+    final at = counted!.add(offlineAgency);
     return EscalationStep(
       label: '6시간 · 기관에도 표시',
       time: '${when(at, now)} 예정',
@@ -455,7 +464,7 @@ OfflineHome _offline(
           ]
         : [
             step('10분 · 끊김 표시', offlineShown),
-            step('1시간 · 보호자 알림', offlineGuardian),
+            step('1시간 · 보호자 알림', offlineGuardian, from: counted),
             agencyStep(),
           ],
     checklist: [

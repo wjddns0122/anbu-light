@@ -163,15 +163,15 @@ class _NotificationPermissionScreenState
                   onPressed: _busy ? null : () => _run(allowHere),
                 ),
                 _SetupRow(
-                  title: '중요 알림 채널',
-                  detail: '소리·진동, 잠금 화면에 바로 표시',
+                  title: '중요 알림 소리',
+                  detail: '"어르신 알림"이 소리로 와요',
                   on: s.channelOn,
                   action: '설정 열기',
                   onPressed: () => openNotificationSettings(context),
                 ),
                 _SetupRow(
                   title: '배터리 최적화 예외',
-                  detail: '앱이 꺼져 있어도 알림을 받아요',
+                  detail: '빼 두면 알림이 늦지 않게 와요',
                   on: s.batteryExempt,
                   action: '설정 열기',
                   onPressed: () => openBatterySettings(context),

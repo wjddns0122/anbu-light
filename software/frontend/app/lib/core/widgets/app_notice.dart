@@ -11,8 +11,9 @@ import '../theme/app_typography.dart';
 /// 119 띠를 위급할 때만 두면서(F7) 화면 맨 아래가 주 버튼 자리가 되었다. 아래에 뜨는
 /// SnackBar는 그 버튼을 4초 동안 가려 누를 수 없게 했으므로 위쪽에 띄운다.
 /// - 앱 맨 위의 Overlay에 올린다. 화면을 옮겨도 남고(SnackBar처럼), 안내 밖은 그대로 눌린다.
+/// - 비상 화면에서 글자를 키우면 119 버튼이 맨 위로 오므로, 그때만 [atBottom]으로 아래에 띄운다.
 /// - 새 안내가 오면 앞의 것을 바로 바꾼다.
-/// - 누르거나 위로 밀면 닫히고, 다 뜬 뒤 [duration]이 지나면 저절로 닫힌다. 단, 화면 읽기
+/// - 누르거나 바깥쪽으로 밀면 닫히고, 다 뜬 뒤 [duration]이 지나면 저절로 닫힌다. 단, 화면 읽기
 ///   (TalkBack)를 켜고 버튼이 있는 안내는 버튼까지 갈 수 있게 닫을 때까지 둔다 (SnackBar와 같다).
 /// - 글자를 키우면 줄을 바꿔 아래로 늘어난다. 화면 읽기는 뜰 때 읽어 준다 (liveRegion).
 class AppNotice extends StatefulWidget {
@@ -20,6 +21,7 @@ class AppNotice extends StatefulWidget {
     required this.message,
     required this.actionLabel,
     required this.onAction,
+    required this.atBottom,
     required this.onClosed,
     required this.onDisposed,
   });
@@ -27,6 +29,7 @@ class AppNotice extends StatefulWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool atBottom;
 
   /// 닫는 움직임이 끝났을 때. Overlay에서 뺀다.
   final VoidCallback onClosed;
@@ -50,8 +53,12 @@ class AppNotice extends StatefulWidget {
     String message, {
     String? actionLabel,
     VoidCallback? onAction,
+    bool atBottom = false,
   }) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    // 맨 위 Navigator의 context(callElder 등)는 Overlay보다 위라서 Navigator에서 찾는다
+    final overlay =
+        Overlay.maybeOf(context, rootOverlay: true) ??
+        Navigator.maybeOf(context, rootNavigator: true)?.overlay;
     if (overlay == null) return;
     hide();
     late final OverlayEntry entry;
@@ -60,6 +67,7 @@ class AppNotice extends StatefulWidget {
         message: message,
         actionLabel: actionLabel,
         onAction: onAction,
+        atBottom: atBottom,
         onClosed: () => _remove(entry),
         onDisposed: () {
           if (identical(_entry, entry)) _entry = null;
@@ -101,7 +109,7 @@ class _AppNoticeState extends State<AppNotice>
     reverseCurve: Curves.easeInCubic,
   );
   late final Animation<Offset> _slide = Tween(
-    begin: const Offset(0, -1),
+    begin: Offset(0, widget.atBottom ? 1 : -1),
     end: Offset.zero,
   ).animate(_curve);
   final _dismissKey = UniqueKey();
@@ -132,7 +140,7 @@ class _AppNoticeState extends State<AppNotice>
     _timer = Timer(AppNotice.duration, _close);
   }
 
-  /// 올려 보내며 닫는다.
+  /// 화면 밖으로 보내며 닫는다.
   void _close() {
     if (_closing) return;
     _closing = true;
@@ -140,7 +148,7 @@ class _AppNoticeState extends State<AppNotice>
     _controller.reverse();
   }
 
-  /// 위로 밀어 이미 화면 밖으로 나갔으면 움직임 없이 뺀다.
+  /// 밀어서 이미 화면 밖으로 나갔으면 움직임 없이 뺀다.
   void _swiped() {
     _closing = true;
     _timer?.cancel();
@@ -148,6 +156,7 @@ class _AppNoticeState extends State<AppNotice>
   }
 
   void _act() {
+    if (_closing) return; // 닫히는 동안 또 눌러도 한 번만
     _close();
     widget.onAction?.call();
   }
@@ -166,7 +175,8 @@ class _AppNoticeState extends State<AppNotice>
     final action = widget.actionLabel;
     final radius = BorderRadius.circular(AppRadius.xl);
     return Positioned(
-      top: 0,
+      top: widget.atBottom ? null : 0,
+      bottom: widget.atBottom ? 0 : null,
       left: 0,
       right: 0,
       child: SlideTransition(
@@ -174,23 +184,25 @@ class _AppNoticeState extends State<AppNotice>
         child: FadeTransition(
           opacity: _curve,
           child: SafeArea(
-            bottom: false,
+            top: !widget.atBottom,
+            bottom: widget.atBottom,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.s12,
-                AppSpace.s8,
-                AppSpace.s12,
-                0,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.s12,
+                vertical: AppSpace.s8,
               ),
               child: Align(
                 alignment: Alignment.topCenter,
+                heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     maxWidth: AppSize.noticeMaxWidth,
                   ),
                   child: Dismissible(
                     key: _dismissKey,
-                    direction: DismissDirection.up,
+                    direction: widget.atBottom
+                        ? DismissDirection.down
+                        : DismissDirection.up,
                     resizeDuration: null,
                     onDismissed: (_) => _swiped(),
                     child: Semantics(

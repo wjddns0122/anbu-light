@@ -22,16 +22,6 @@ final lifeSettingsProvider = FutureProvider.autoDispose
           .timeout(serverTimeout);
     }, retry: noRetry);
 
-/// C6: 보고 있는 가구(홈과 같은 가구)와 그 생활 시간
-final shownLifeSettingsProvider =
-    FutureProvider.autoDispose<(String, LifeSettings)>((ref) async {
-      final home = await ref.watch(homeStateProvider.future);
-      final settings = await ref.watch(
-        lifeSettingsProvider(home.householdId).future,
-      );
-      return (home.householdId, settings);
-    }, retry: noRetry);
-
 class LifeSettingsActions {
   LifeSettingsActions(this._ref);
 

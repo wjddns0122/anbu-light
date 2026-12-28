@@ -9,7 +9,7 @@ import '../../../../core/widgets/app_icon.dart';
 
 /// B12에서 고른 것
 enum NightPlay {
-  /// 다음 날 아침 7시에 튼다 (기본)
+  /// 다음 일어나시는 시각에 튼다 (기본)
   morning,
 
   /// 받자마자 튼다
@@ -18,11 +18,11 @@ enum NightPlay {
 
 /// B12 음성 보내기 · 밤에 보낼 때. 고른 것을 돌려준다 (닫으면 null, 보내지 않는다).
 /// [day]는 일어나시는 시각이 오는 날이다 ("오늘"은 자정 넘어 보낼 때, 그 전에는 "내일").
-/// [time]은 가구의 일어나시는 시각 글이다 (생활 시간 F14, 기본 "7시").
+/// [time]은 가구의 일어나시는 시각 글이다 (생활 시간 F14, 기본 "아침 7시").
 Future<NightPlay?> showNightPlaySheet(
   BuildContext context, {
   required String day,
-  String time = '7시',
+  required String time,
 }) {
   return showModalBottomSheet<NightPlay>(
     context: context,
@@ -60,12 +60,12 @@ class _Option {
 const _options = [
   _Option(
     NightPlay.morning,
-    '아침 {time}에 틀기',
-    '{day} 아침 {time}에 기기에서 재생돼요',
+    '{time}에 틀기',
+    '{day} {time}에 기기에서 재생돼요',
     AppIcons.moon,
     AppColors.green50,
     AppColors.green700,
-    '아침 {time}에 틀기로 보내기',
+    '{time}에 틀기로 보내기',
   ),
   _Option(
     NightPlay.now,
@@ -169,7 +169,9 @@ class _OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      button: true,
       selected: selected,
+      inMutuallyExclusiveGroup: true,
       child: Material(
         color: selected ? AppColors.muted : AppColors.background,
         shape: RoundedRectangleBorder(

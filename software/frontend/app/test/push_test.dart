@@ -12,6 +12,7 @@ import 'package:anbu_guardian/features/auth/presentation/auth_providers.dart';
 import 'package:anbu_guardian/features/auth/presentation/login_email_screen.dart';
 import 'package:anbu_guardian/features/push/domain/push_service.dart';
 import 'package:anbu_guardian/features/push/presentation/push_providers.dart';
+import 'package:anbu_guardian/features/voice_push/presentation/voice_push_record_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -338,6 +339,39 @@ void main() {
     expect(locationOf(router), Routes.home);
     expect(find.byType(AlertDetailScreen), findsNothing);
   });
+
+  for (final (name, button, screen) in [
+    ('녹음', '음성 보내기', VoicePushRecordScreen),
+    ('기기 등록', null, QrScanScreen),
+  ]) {
+    testWidgets('홈에서 연 $name 화면 위로 누른 알림이 보이고, 닫으면 보던 화면이다', (tester) async {
+      final messaging = FakePushMessaging();
+      final router = await pumpApp(
+        tester,
+        pushContainer(messaging: messaging, log: [], signedIn: true),
+      );
+      if (button != null) {
+        await tap(tester, find.text(button));
+      } else {
+        unawaited(router.push(Routes.registerQr));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(screen), findsOneWidget);
+      for (final id in ['a-102', 'a-101']) {
+        messaging.opened.add(id);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expectAlertDetail(tester, id);
+      }
+      await tap(tester, find.byTooltip('뒤로'));
+      expectAlertDetail(tester, 'a-102');
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(screen), findsOneWidget);
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('전화 걸기'), findsOneWidget);
+    });
+  }
 
   testWidgets('개발용 화면 목록에서 푸시 토큰을 복사한다 (Firebase 시험 메시지용)', (tester) async {
     String? copied;

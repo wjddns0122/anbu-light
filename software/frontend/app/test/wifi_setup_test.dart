@@ -330,6 +330,28 @@ void main() {
       expect(border().borderSide.color, AppColors.red700);
     });
 
+    testWidgets('비밀번호 탓이 아니면 까닭을 입력칸 위에 보인다', (tester) async {
+      final wifi = _Wifi()
+        ..statuses = [const DeviceWifiStatus(DeviceWifiState.fail, 201)];
+      await _open(tester, wifi);
+      await _toPassword(tester);
+      await _type(tester, 0, 'test-password');
+      await _press(tester, '연결하기');
+      await _wait(tester, 2);
+      expect(
+        tester.getRect(find.text('와이파이를 찾지 못했어요')).bottom,
+        lessThan(tester.getRect(find.text('와이파이 이름')).top),
+      );
+    });
+
+    testWidgets('비밀번호 없는 와이파이면 비밀번호를 넣으라고 하지 않는다', (tester) async {
+      await _open(tester, _Wifi());
+      await _press(tester, '기기와 연결하기');
+      await tap(tester, find.text('열린망'));
+      expect(find.text('이 와이파이에 연결할까요?'), findsOneWidget);
+      expect(find.text('비밀번호를 넣어 주세요'), findsNothing);
+    });
+
     testWidgets('기기가 바쁘면 알린다', (tester) async {
       await _open(tester, _Wifi()..sendError = 'busy');
       await _toPassword(tester);

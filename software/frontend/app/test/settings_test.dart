@@ -239,6 +239,23 @@ void main() {
       expect(find.byType(TextField), findsNothing);
     });
 
+    testWidgets('전화 앱을 열지 못하면 번호를 알려 준다', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(_launcher, (_) async => false);
+      addTearDown(() => messenger.setMockMethodCallHandler(_launcher, null));
+      final store = MemoryElderPhoneStore();
+      await store.write(MockHomeRepository.normalId, '01000000000');
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [elderPhoneStoreProvider.overrideWithValue(store)],
+        ),
+        signedIn: true,
+      );
+      await tap(tester, find.text('전화 걸기'));
+      expect(find.textContaining('01000000000에 직접 전화해'), findsOneWidget);
+    });
+
     testWidgets('번호를 넣는 동안 누른 푸시의 알림이 가려지지 않는다', (tester) async {
       final push = _Push();
       await pumpApp(
@@ -693,6 +710,8 @@ void main() {
       await open(tester, _Push(), status);
       await tap(tester, find.text('시험 알림 보내기'));
       expect(find.textContaining('"중요 알림 소리"를 먼저'), findsOneWidget);
+      // 켜라고 한 이름의 줄이 화면에 있다
+      expect(find.text('중요 알림 소리'), findsOneWidget);
     });
 
     testWidgets('시험 알림을 띄우고, 못 띄우면 그렇다고 한다', (tester) async {

@@ -792,6 +792,7 @@ void main() {
   group('서버 요청', () {
     late List<http.Request> requests;
     late List<Map<String, Object?>> households;
+    List<Map<String, Object?>> Function(Uri url)? alerts;
 
     SupabaseHomeRepository repo() => SupabaseHomeRepository(
       SupabaseClient(
@@ -827,6 +828,7 @@ void main() {
                 'alert_actions': [],
               },
             ];
+            if (alerts case final f?) body = f(req.url);
           }
           if (one && body is List) body = body.single;
           return http.Response(
@@ -861,7 +863,68 @@ void main() {
       'sensor_error_at': '2026-12-20T00:50:00+00:00',
     };
 
-    setUp(() => requests = []);
+    setUp(() {
+      requests = [];
+      alerts = null;
+    });
+
+    group('비상이 두 번 왔을 때', () {
+      Map<String, Object?> emergency(String id, String state) => {
+        'id': id,
+        'alert_no': 1,
+        'household_id': 'h2',
+        'kind': 'emergency',
+        'stage': 'agency',
+        'state': state,
+        'test_mode': false,
+        'occurred_at': null,
+        'created_at': '2026-12-20T00:30:00+00:00',
+        'alert_actions': [],
+      };
+      setUp(
+        () => households = [
+          row('h2', 'emergency', alertId: 'a1')..['open_alert_count'] = 2,
+        ],
+      );
+
+      test('첫 비상만 확인했으면 확인하지 않은 새 비상을 보인다', () async {
+        alerts = (url) => url.queryParameters.containsKey('id')
+            ? [emergency('a1', 'acknowledged')]
+            : [emergency('a2', 'open')];
+        final home = await repo().fetchHome(null) as AlertHome;
+        expect(home.alertId, 'a2');
+        expect(home.acknowledged, isFalse);
+        final q = requests.last.url.queryParameters;
+        expect(q['household_id'], 'eq.h2');
+        expect(q['kind'], 'eq.emergency');
+        expect(q['state'], 'eq.open');
+        expect(q['test_mode'], 'eq.false');
+        expect(q['limit'], '1');
+        expect(
+          q['order'],
+          'test_mode.asc.nullslast,created_at.desc.nullslast',
+        );
+      });
+
+      test('모두 확인했으면 대표 알림을 그대로 보인다', () async {
+        alerts = (url) => url.queryParameters.containsKey('id')
+            ? [emergency('a1', 'acknowledged')]
+            : [];
+        final home = await repo().fetchHome(null) as AlertHome;
+        expect(home.alertId, 'a1');
+        expect(home.acknowledged, isTrue);
+      });
+
+      test('대표 비상을 아직 확인하지 않았으면 더 읽지 않는다', () async {
+        alerts = (_) => [emergency('a1', 'open')];
+        final home = await repo().fetchHome(null) as AlertHome;
+        expect(home.alertId, 'a1');
+        expect(
+          requests.where((r) => r.url.path.endsWith('/alerts')),
+          hasLength(1),
+        );
+      });
+    });
 
     test('가구를 고르지 않았으면 가장 급한 가구를 보이고 그 알림을 읽는다', () async {
       households = [row('h2', 'alert', alertId: 'a1'), row('h1', 'normal')];

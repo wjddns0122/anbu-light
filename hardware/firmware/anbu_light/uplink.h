@@ -52,6 +52,17 @@ static volatile bool authFault = false;  // 401·403·404가 이어지는 중 (�
 static uint32_t bootId = 0;
 static bool uplinkTestMode = true;
 static SemaphoreHandle_t queueLock = nullptr;
+
+// TLS는 한 번에 하나만 연다. 연결 하나에 45~50 KB가 들고(코어의 mbedTLS 버퍼가 16 KB×2로 고정), 둘은 힙에 들어가지 않는다
+// (12.27 실측: 쉴 때 빈 힙 115 KB, 둘째 TLS는 PSA_ERROR_INSUFFICIENT_MEMORY -141).
+// 보내기(가족 음성 내려받기 포함)와 음성 바로 보내기(H13)가 이 잠금을 나눠 쓴다.
+// 음성 바로 보내기의 롱 폴링(최대 25초 대기)은 netWanted를 보면 바로 끊고 물러나므로, 보내기는 기다리지 않는다.
+// 음성을 받으면서 트는 동안(최대 32초)은 보내기가 기다린다. 알림이 시작되면 재생을 멈추므로(pushAbort) 곧 풀린다.
+static SemaphoreHandle_t netLock = nullptr;
+static volatile bool netWanted = false;
+const uint32_t NET_WAIT_MS = 40000;
+static bool netTake(uint32_t waitMs) { return xSemaphoreTake(netLock, pdMS_TO_TICKS(waitMs)) == pdTRUE; }
+static void netGive() { xSemaphoreGive(netLock); }
 static volatile bool sendSoon = false;  // 알림 기록은 10초를 기다리지 않고 바로 보낸다
 
 // 서버 응답에서 읽은 것. 보내기 태스크가 넣고 메인 루프가 꺼낸다.
@@ -297,6 +308,7 @@ static int sendBatch() {
   bool cloud = CLOUD_URL[0] != '\0';
   NetworkClientSecure secure;  // http보다 오래 살아야 하므로 먼저 만든다
   HTTPClient http;
+  http.setReuse(false);  // end()에서 TLS를 바로 닫는다. 기본값(재사용)이면 연결이 남아 다음 TLS를 열 메모리가 모자란다
   http.setConnectTimeout(8000);
   http.setTimeout(10000);
   if (cloud) {
@@ -308,8 +320,14 @@ static int sendBatch() {
   }
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Token", DEVICE_TOKEN);
+  uint32_t maxAlloc = ESP.getMaxAllocHeap();
   int code = http.POST(json);
   String body = code == 200 ? http.getString() : String();
+  if (code < 0 && cloud) {  // 연결 실패 진단: TLS 오류 번호와 보내기 전 가장 큰 빈 메모리
+    char why[2];
+    Serial.printf("uplink fail tls=%d max_alloc=%lu rssi=%d\n", secure.lastError(why, sizeof why),
+                  (unsigned long)maxAlloc, WiFi.RSSI());
+  }
   http.end();
   uint32_t voiceVersion = 0;
   bool voiceHasUrl = false;
@@ -367,9 +385,23 @@ static void uplinkTask(void *) {
     } else if (!more && !sendSoon && now - lastTry < SEND_PERIOD_MS && pendingCount() < BATCH_SIZE) {
       continue;
     }
+    if (pendingCount() == 0) {  // 보낼 것이 없으면 망을 잡지 않는다 (음성 바로 보내기의 대기를 끊지 않게)
+      more = false;
+      continue;
+    }
+    bool soon = sendSoon;
     sendSoon = false;
     lastTry = now;
+    netWanted = true;
+    bool got = netTake(NET_WAIT_MS);
+    netWanted = false;
+    if (!got) {
+      sendSoon = soon;
+      Serial.println("uplink net_busy");
+      continue;
+    }
     int code = sendBatch();
+    netGive();
     if (code == 0) {  // 보낼 것이 없음
       more = false;
       continue;
@@ -405,6 +437,7 @@ static void uplinkTask(void *) {
 void uplinkBegin(bool testMode) {
   uplinkTestMode = testMode;
   queueLock = xSemaphoreCreateMutex();
+  netLock = xSemaphoreCreateMutex();
   noteQueue = xQueueCreate(16, sizeof(UplinkNote));
   bootId = esp_random() & 0x7fffffff;  // 무선을 켠 뒤라야 난수가 고르다
   configTime(9 * 3600, 0, "kr.pool.ntp.org", "time.google.com");

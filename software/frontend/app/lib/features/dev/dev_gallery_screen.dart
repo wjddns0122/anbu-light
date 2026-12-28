@@ -38,6 +38,7 @@ class DevGalleryScreen extends ConsumerWidget {
     }
 
     final items = <(String, VoidCallback)>[
+      ('A0 글자 크기', () => context.push(Routes.textSize)),
       ('A1 로그인 · 이메일', () => context.go(Routes.login)),
       ('A2 로그인 · 코드 입력', () => context.push(Routes.loginCode)),
       ('A3 알림 권한', () => context.push(Routes.notifications)),
@@ -59,8 +60,9 @@ class DevGalleryScreen extends ConsumerWidget {
             final now = DateTime.now();
             await repo.save(
               id,
-              (await repo.fetch(id))
-                  .copyWith(awayUntil: AwayChoice.threeDays.untilFrom(now)),
+              (await repo.fetch(
+                id,
+              )).copyWith(awayUntil: AwayChoice.threeDays.untilFrom(now)),
             );
             ref.invalidate(lifeSettingsProvider(id));
           }
@@ -68,7 +70,7 @@ class DevGalleryScreen extends ConsumerWidget {
         },
       ),
       ('홈 · 알림 (Figma 없음)', () => home(MockHomeRepository.alertId)),
-      ('홈 · 비상 (Figma 없음)', () => home(MockHomeRepository.emergencyId)),
+      ('B9 홈 · 비상', () => home(MockHomeRepository.emergencyId)),
       ('B4 푸시 알림 (미리 보기)', () => context.push(Routes.devPush)),
       (
         'B5 알림 상세 · 대답 없음',
@@ -86,7 +88,7 @@ class DevGalleryScreen extends ConsumerWidget {
         'B8 처리 완료',
         () => context.go(Routes.alertClosed(MockAlertRepository.noResponseId)),
       ),
-      ('B10·B12 음성 보내기 (B12는 밤 22~7시에만)', () => context.push(Routes.voicePush)),
+      ('B10·B12 음성 보내기 (B12는 주무시는 시간에만)', () => context.push(Routes.voicePush)),
       (
         'B11 음성 보내기 · 전달 상태',
         () => context.push(

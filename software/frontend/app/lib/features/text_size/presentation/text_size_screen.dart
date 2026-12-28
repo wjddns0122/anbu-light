@@ -61,6 +61,10 @@ class _TextSizeScreenState extends ConsumerState<TextSizeScreen> {
   @override
   Widget build(BuildContext context) {
     final settings = widget.fromSettings;
+    // 휴대폰 글자가 이미 크면 배율이 2배에서 멈춰, 다르게 골라도 같은 크기일 수 있다
+    double scaleOf(TextSize size) =>
+        TextSizeScope.previewOf(context, size).scale(16);
+    final max = scaleOf(TextSize.extraLarge);
     return AppPage(
       header: settings ? const BackTitleBar(title: '글자 크기') : null,
       body: ScrollBody(
@@ -96,7 +100,14 @@ class _TextSizeScreenState extends ConsumerState<TextSizeScreen> {
             Text('글자 크기를 골라 주세요', style: AppText.title24),
             const SizedBox(height: AppSpace.s6),
           ],
-          Text('고른 크기로 앱의 모든 글자가 바뀌어요.', style: AppText.body15.muted.paragraph),
+          Text(
+            scaleOf(TextSize.normal) == max
+                ? '휴대폰 글자가 이미 커서 여기서는 더 커지지 않아요.'
+                : scaleOf(TextSize.large) == max
+                ? '휴대폰 글자가 이미 커서 "크게"와 "아주 크게"가 같아요.'
+                : '고른 크기로 앱의 모든 글자가 바뀌어요.',
+            style: AppText.body15.muted.paragraph,
+          ),
           const SizedBox(height: AppSpace.s20),
           _Preview(size: _selected),
           const SizedBox(height: AppSpace.s16),
@@ -134,8 +145,9 @@ class _Preview extends StatelessWidget {
   Widget build(BuildContext context) {
     const normal = HouseholdStatus.normal;
     return MediaQuery(
-      data: MediaQuery.of(context)
-          .copyWith(textScaler: TextSizeScope.previewOf(context, size)),
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextSizeScope.previewOf(context, size)),
       child: AppCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

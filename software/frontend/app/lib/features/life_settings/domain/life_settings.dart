@@ -69,6 +69,7 @@ class LifeSettings {
     this.nightTo = defaultNightTo,
     this.idleLimitMin = defaultIdleLimitMin,
     this.awayUntil,
+    this.awayEndedAt,
     this.updatedAt,
     this.updatedBy,
     this.ready = true,
@@ -90,6 +91,9 @@ class LifeSettings {
   /// 외출·부재가 끝나는 순간. null이면 집에 계신다.
   final DateTime? awayUntil;
 
+  /// 앱에서 일찍 끝냈거나 다른 값을 바꾸며 옮겨 적은, 지난 부재가 끝난 때 (서버가 적는다)
+  final DateTime? awayEndedAt;
+
   /// 마지막으로 바꾼 때와 사람 이름. 바꾼 적이 없으면 null.
   final DateTime? updatedAt;
   final String? updatedBy;
@@ -103,6 +107,15 @@ class LifeSettings {
   int get nightLength => nightLengthOf(nightFrom, nightTo);
 
   bool isAway(DateTime now) => awayUntil != null && awayUntil!.isAfter(now);
+
+  /// 마지막 부재가 끝난 때. 부재를 쓴 적이 없거나 아직 부재 중이면 null.
+  /// 서버는 연결 끊김을 이때부터 다시 센다 (B14 6절).
+  DateTime? lastAwayEnd(DateTime now) {
+    if (isAway(now)) return null;
+    final (until, ended) = (awayUntil, awayEndedAt);
+    if (until == null || ended == null) return until ?? ended;
+    return until.isAfter(ended) ? until : ended;
+  }
 
   /// [now]가 주무시는 시간인지
   bool isNightAt(DateTime now) =>
@@ -147,6 +160,7 @@ class LifeSettings {
     nightTo: nightTo ?? this.nightTo,
     idleLimitMin: idleLimitMin ?? this.idleLimitMin,
     awayUntil: clearAway ? null : awayUntil ?? this.awayUntil,
+    awayEndedAt: awayEndedAt,
     updatedAt: updatedAt,
     updatedBy: updatedBy,
     ready: ready,

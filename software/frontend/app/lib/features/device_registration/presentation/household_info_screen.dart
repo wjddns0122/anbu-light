@@ -37,6 +37,17 @@ class _HouseholdInfoScreenState extends ConsumerState<HouseholdInfoScreen> {
   final _name = TextEditingController();
   bool _busy = false;
 
+  /// 등록을 마쳤는지, 그리고 위에 다른 화면(누른 알림)이 없는지
+  bool _registered = false;
+  bool _visible = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = ModalRoute.of(context)?.isCurrent ?? true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _next());
+  }
+
   @override
   void dispose() {
     _deviceId.dispose();
@@ -62,8 +73,16 @@ class _HouseholdInfoScreenState extends ConsumerState<HouseholdInfoScreen> {
       }
       return;
     }
+    _registered = true;
+    _next();
+  }
+
+  /// 등록을 마쳤으면 다음으로 간다. 알림이 위에 있으면 그것을 닫고 돌아왔을 때 간다.
+  void _next() {
+    if (!mounted || !_registered || !_visible) return;
+    _registered = false;
     // 등록 코드는 한 번만 쓰므로 뒤로 가도 이 화면으로 돌아오지 않게 한다.
-    if (mounted) context.go(Routes.registerWifi);
+    context.go(Routes.registerWifi);
   }
 
   void _changed(String _) => setState(() {});

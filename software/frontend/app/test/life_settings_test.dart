@@ -1,5 +1,6 @@
 // 생활 시간 (F14): 값 검사·자정 넘김·10분 단위, 외출 빠른 선택의 날짜 계산(한국 시간),
 // 서버 값 읽기·저장, 홈·활동에 반영, C5 요약 줄, C6 화면, B13 외출 중 홈, 글자 2배
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:anbu_guardian/core/router/routes.dart';
@@ -43,6 +44,9 @@ class _Repo extends MockLifeSettingsRepository {
   Object? saveError;
   final saves = <(String, LifeSettings)>[];
 
+  /// 있으면 저장이 이것을 기다린다 (느린 인터넷)
+  Completer<void>? saving;
+
   @override
   Future<LifeSettings> fetch(String householdId) async =>
       notReady ? LifeSettings.notReady : super.fetch(householdId);
@@ -50,6 +54,7 @@ class _Repo extends MockLifeSettingsRepository {
   @override
   Future<void> save(String householdId, LifeSettings value) async {
     saves.add((householdId, value));
+    await saving?.future;
     if (saveError case final e?) throw e;
     await super.save(householdId, value);
   }
@@ -62,6 +67,14 @@ class _Activity extends MockActivityRepository {
 
   @override
   Future<TodayActivity> fetchToday(String? householdId) async => data;
+}
+
+/// 여러 집을 맡아 1분마다 보이는 가구가 바뀔 수 있는 홈
+class _ChangingHome extends MockHomeRepository {
+  String id = MockHomeRepository.normalId;
+
+  @override
+  Future<HomeState> fetchHome(String? householdId) => super.fetchHome(id);
 }
 
 class _FixedHome extends MockHomeRepository {
@@ -273,6 +286,7 @@ void main() {
           'night_to': '06:30:00',
           'idle_limit_min': 720,
           'away_until': '2026-12-28T09:00:00+00:00',
+          'away_ended_at': '2026-12-20T03:00:00+00:00',
           'updated_at': '2026-12-25T01:05:00+00:00',
           'member': {'display_name': '보호자5'},
         },
@@ -286,6 +300,7 @@ void main() {
         (hm(23), hm(6, 30), 720),
       );
       expect(s.awayUntil, kstAt(2026, 12, 28, 18));
+      expect(s.awayEndedAt, kstAt(2026, 12, 20, 12));
       expect(s.updatedBy, '보호자5');
       expect(s.ready, isTrue);
       final q = sent.single.url;
@@ -331,6 +346,10 @@ void main() {
       final plain = await repo.fetch('h1');
       expect((plain.nightFrom, plain.nightTo), (hm(21, 30), hm(5, 30)));
       expect(plain.updatedBy, isNull);
+
+      // 부재가 끝난 때를 읽지 못해도 나머지는 읽는다
+      code = '42703';
+      expect((await repo.fetch('h1')).nightFrom, hm(21, 30));
 
       // 홈·활동은 읽지 못해도 기본값으로 보인다
       code = '42501';
@@ -400,10 +419,11 @@ void main() {
     );
     NormalHome at(DateTime now, DateTime lastMotion, [LifeSettings? s]) =>
         presentHome(
-          _household(lastMotionAt: lastMotion, lastSeenAt: now),
-          now: now,
-          settings: s ?? custom,
-        ) as NormalHome;
+              _household(lastMotionAt: lastMotion, lastSeenAt: now),
+              now: now,
+              settings: s ?? custom,
+            )
+            as NormalHome;
 
     test('확인 시작·주무시는 시간·일어나시는 시간', () {
       final night = at(kstAt(2026, 12, 25, 23, 30), kstAt(2026, 12, 25, 21));
@@ -439,16 +459,57 @@ void main() {
         at(now, kstAt(2026, 12, 25, 9), LifeSettings(awayUntil: now)).quietNote,
         '8시간이 되면 확인을 시작해요',
       );
-      final offline = presentHome(
-        _household(status: 'offline', lastSeenAt: kstAt(2026, 12, 25, 7)),
-        now: now,
-        settings: away,
-      ) as OfflineHome;
+      final offline =
+          presentHome(
+                _household(
+                  status: 'offline',
+                  lastSeenAt: kstAt(2026, 12, 25, 7),
+                ),
+                now: now,
+                settings: away,
+              )
+              as OfflineHome;
       expect(offline.escalation.map((s) => s.label), [
         '10분 · 끊김 표시',
         '외출 중이라 보호자·기관 알림은 쉬어요',
       ]);
       expect(offline.escalation.last.time, '12.28 18:00까지');
+    });
+
+    test('부재가 끝난 뒤에도 끊겨 있으면 보호자·기관 알림은 끝난 때부터 센다 (B14 6절)', () {
+      final now = kstAt(2026, 12, 25, 10);
+      OfflineHome off(LifeSettings s) =>
+          presentHome(
+                _household(
+                  status: 'offline',
+                  lastSeenAt: kstAt(2026, 12, 23, 9),
+                ),
+                now: now,
+                settings: s,
+              )
+              as OfflineHome;
+      for (final s in [
+        // 끝 시각이 지남
+        LifeSettings(awayUntil: kstAt(2026, 12, 25, 9, 30)),
+        // 앱에서 일찍 끝냄
+        LifeSettings(awayEndedAt: kstAt(2026, 12, 25, 9, 30)),
+        LifeSettings(
+          awayUntil: kstAt(2026, 12, 25, 9, 30),
+          awayEndedAt: kstAt(2026, 12, 1, 9),
+        ),
+      ]) {
+        final home = off(s);
+        expect(home.escalation.map((e) => (e.time, e.done)).skip(1), [
+          ('10:30 예정', false),
+          ('15:30 예정', false),
+        ]);
+        expect(home.escalation.last.label, isNot(contains('알림을 닫아')));
+        // 끊긴 시간 자체는 그대로다
+        expect(home.offlineLabel, '49:00');
+      }
+      // 끊기기 전에 끝난 부재는 세는 데 넣지 않는다
+      final before = off(LifeSettings(awayEndedAt: kstAt(2026, 12, 20, 9)));
+      expect(before.escalation[1].done, isTrue);
     });
 
     test('활동: 밤 띠와 "밤 포함"은 가구의 주무시는 시간이다', () {
@@ -503,7 +564,10 @@ void main() {
       expect(find.text('생활 시간'), findsOneWidget);
       expect(find.text('22:00~07:00 · 8시간'), findsOneWidget);
       await tap(tester, find.text('생활 시간'));
-      expect(find.text('어르신 생활에 맞춰 두면 잘못 울리는 알림이 줄어요.'), findsOneWidget);
+      expect(
+        find.textContaining('어르신 생활에 맞춰 두면 잘못 울리는 알림이 줄어요.'),
+        findsOneWidget,
+      );
       expect(find.text('22:00'), findsOneWidget);
       expect(find.text('07:00'), findsOneWidget);
       expect(find.text('아직 바꾸지 않은 기본값이에요.'), findsOneWidget);
@@ -558,6 +622,95 @@ void main() {
       await tap(tester, find.text('생활 시간'));
       expect(find.text(awayUntilText(until)), findsOneWidget);
       expect(find.textContaining('보호자5가 '), findsOneWidget);
+    });
+
+    testWidgets('고치는 동안 홈의 가구가 바뀌어도 열 때의 가구와 고친 값을 지킨다', (tester) async {
+      final home = _ChangingHome();
+      final c = container(
+        more: [homeRepositoryProvider.overrideWithValue(home)],
+      );
+      await pumpApp(tester, c, signedIn: true, location: Routes.settingsLife);
+      final alias = (await const MockHomeRepository().fetchHome(home.id)).alias;
+      await tap(tester, find.text('4시간'));
+      home.id = MockHomeRepository.alertId;
+      c.invalidate(homeStateProvider);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('$alias 어르신 생활에 맞춰'), findsOneWidget);
+      await tap(tester, find.text('저장'));
+      final (id, saved) = repo.saves.single;
+      expect(id, MockHomeRepository.normalId);
+      expect(saved.idleLimitMin, 240);
+    });
+
+    testWidgets('고치는 동안 다른 가족이 바꾼 값은 따르고, 내가 고친 칸은 지킨다', (tester) async {
+      final c = container();
+      await pumpApp(tester, c, signedIn: true, location: Routes.settingsLife);
+      await tap(tester, find.text('4시간'));
+      final until = AwayChoice.threeDays.untilFrom(DateTime.now())!;
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(nightFrom: hm(23), idleLimitMin: 720, awayUntil: until),
+      );
+      repo.saves.clear();
+      c.invalidate(lifeSettingsProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('23:00'), findsOneWidget);
+      expect(find.text(awayUntilText(until)), findsOneWidget);
+      await tap(tester, find.text('저장'));
+      final saved = repo.saves.single.$2;
+      expect(
+        (saved.nightFrom, saved.idleLimitMin, saved.awayUntil),
+        (hm(23), 240, until),
+      );
+    });
+
+    testWidgets('내가 끈 외출은 다시 읽어도 꺼져 있다', (tester) async {
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(awayUntil: AwayChoice.threeDays.untilFrom(DateTime.now())),
+      );
+      repo.saves.clear();
+      final c = container();
+      await pumpApp(tester, c, signedIn: true, location: Routes.settingsLife);
+      await tap(tester, find.byType(Switch));
+      c.invalidate(lifeSettingsProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('3일'), findsNothing);
+      await tap(tester, find.text('저장'));
+      expect(repo.saves.single.$2.awayUntil, isNull);
+    });
+
+    testWidgets('저장하는 동안 다른 탭으로 가면 끝나도 그 화면을 바꾸지 않는다', (tester) async {
+      repo.saving = Completer<void>();
+      final c = container();
+      final router = await pumpApp(
+        tester,
+        c,
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.text('홈'));
+      expect(locationOf(router), Routes.home);
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(locationOf(router), Routes.home);
+      expect(find.textContaining('저장했어요.'), findsOneWidget);
+    });
+
+    testWidgets('가족 음성의 "언제 들려주나요?"도 가구의 값을 따른다', (tester) async {
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(nightTo: hm(6, 30), idleLimitMin: 720),
+      );
+      await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.voice,
+      );
+      expect(find.text('낮에 12시간 움직임이 없을 때'), findsOneWidget);
+      expect(find.textContaining('아침 6시 30분부터 다시 세요'), findsOneWidget);
     });
 
     testWidgets('날짜 고르기는 30일 안의 날짜와 시각을 고른다', (tester) async {
@@ -657,7 +810,10 @@ void main() {
       await tap(tester, find.text('6시간'));
       await tap(tester, find.text('저장'));
       expect(find.text('이 가구의 보호자나 담당자만 바꿀 수 있어요.'), findsOneWidget);
-      expect(find.text('어르신 생활에 맞춰 두면 잘못 울리는 알림이 줄어요.'), findsOneWidget);
+      expect(
+        find.textContaining('어르신 생활에 맞춰 두면 잘못 울리는 알림이 줄어요.'),
+        findsOneWidget,
+      );
       repo.saveError = null;
       await tap(tester, find.text('저장'));
       expect(repo.saves.length, 2);

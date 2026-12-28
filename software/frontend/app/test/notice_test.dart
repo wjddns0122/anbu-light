@@ -119,6 +119,8 @@ void main() {
       onAction: () => opened++,
     );
     await tester.tap(find.text('설정 열기'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('설정 열기')); // 닫히는 동안 한 번 더
     await tester.pumpAndSettle();
     expect(opened, 1);
     expect(find.byType(AppNotice), findsNothing);
@@ -165,11 +167,7 @@ void main() {
     await _show(tester, '저장했어요.');
     expect(
       tester.getSemantics(find.text('저장했어요.')),
-      isSemantics(
-        label: '저장했어요.',
-        isLiveRegion: true,
-        hasDismissAction: true,
-      ),
+      isSemantics(label: '저장했어요.', isLiveRegion: true, hasDismissAction: true),
     );
     semantics.dispose();
   });

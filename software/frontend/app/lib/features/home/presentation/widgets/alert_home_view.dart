@@ -10,6 +10,7 @@ import '../../../../core/widgets/alert_notice_card.dart';
 import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_icon.dart';
+import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../alerts/domain/alert_models.dart';
 import '../../../alerts/presentation/alert_providers.dart';
@@ -41,7 +42,15 @@ class _AlertHomeViewState extends ConsumerState<AlertHomeView> {
       // 홈·알림 목록·상세를 다시 읽는다 (AlertActions)
       await ref.read(alertActionsProvider).acknowledge(widget.state.alertId);
     } catch (e) {
-      if (mounted) showAppMessage(context, actionErrorText(e));
+      if (mounted) {
+        showAppMessage(
+          context,
+          actionErrorText(e),
+          // 맨 위에 있는 119 버튼을 가리지 않게 한다
+          atBottom:
+              widget.state.emergency && EmergencyCallButton.isFirst(context),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -51,6 +60,7 @@ class _AlertHomeViewState extends ConsumerState<AlertHomeView> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final emergency = state.emergency;
+    final callFirst = EmergencyCallButton.isFirst(context);
     void openAlert() => context.go(Routes.alertDetail(state.alertId));
     final progress = Text(
       state.progressText,
@@ -63,6 +73,7 @@ class _AlertHomeViewState extends ConsumerState<AlertHomeView> {
         header: widget.header,
         spacing: AppSpace.s10,
         children: [
+          if (emergency && callFirst) const EmergencyCallButton(),
           AlertNoticeCard(
             icon: emergency ? AppIcons.siren : AppIcons.triangleAlert,
             title: state.title,
@@ -71,13 +82,7 @@ class _AlertHomeViewState extends ConsumerState<AlertHomeView> {
             strong: emergency,
           ),
           if (emergency) ...[
-            AppButton(
-              label: '119에 전화하기',
-              icon: AppIcons.phone,
-              variant: AppButtonVariant.danger,
-              size: AppButtonSize.xl,
-              onPressed: () => call119(context),
-            ),
+            if (!callFirst) const EmergencyCallButton(),
             Row(
               spacing: AppSpace.s8,
               children: [
