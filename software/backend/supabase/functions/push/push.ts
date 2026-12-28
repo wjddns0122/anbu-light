@@ -12,6 +12,11 @@ export const SEND_TEST_MODE_ALERTS = true;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_RETRY_WAIT_MS = 10_000;
+// FCM 응답을 기다리는 시간. 지나면 실패로 본다 (FCM이 받았는지는 알 수 없다).
+const FCM_TIMEOUT_MS = 10_000;
+// 알림 푸시는 토큰을 잡기 전부터 이 시간 안에만 FCM에 보낸다. DB가 토큰을 잡아 두는 50초(claim_alert_push)보다
+// 짧아야 다음 호출과 겹쳐 같은 휴대폰에 두 번 보내지 않는다.
+export const SEND_BUDGET_MS = 40_000;
 
 export type Alert = {
   id: string;
@@ -45,20 +50,34 @@ export type PushDeps = {
   releaseVisitResultPush(alertId: string): Promise<void>;
   // 그 가구에 연결된 보호자(members.role = 'guardian')의 토큰. 담당자는 대시보드로 본다.
   loadGuardianTokens(householdId: string): Promise<string[]>;
+  // 알림 푸시를 보낼 토큰을 잡는다. 이미 보냈거나 다른 호출이 보내는 중인 토큰은 빠진다.
+  // retry이면 누가 확인했거나 만든 지 1시간이 지난 알림의 토큰도 주지 않는다.
+  claimAlertPush(alertId: string, retry: boolean): Promise<string[]>;
+  // FCM이 받은 토큰을 적는다. 그 알림에서 처음이면 notified_guardian 처리 기록도 남긴다. 다시 불러도 결과가 같다.
+  markAlertPushSent(alertId: string, token: string): Promise<void>;
   deleteTokens(tokens: string[]): Promise<void>;
   recordAction(alertId: string, type: string): Promise<void>;
   // FCM 설정이 없으면 null. 토큰이 하나도 없으면 설정 없이도 끝낸다.
   fcm: { projectId: string; accessToken(): Promise<string> } | null;
   fetch: typeof fetch;
   sleep(ms: number): Promise<void>;
+  now(): number;
   // 기본값은 SEND_TEST_MODE_ALERTS. 시험에서 두 경우를 모두 보려고 받는다.
   sendTestModeAlerts?: boolean;
 };
 
 export type PushResult = {
   alert_id: string;
-  // not_requested·already_sent는 방문 결과 푸시에만 있다.
-  skipped?: "closed" | "test_mode" | "no_tokens" | "not_requested" | "already_sent";
+  // not_requested·already_sent는 방문 결과 푸시에만, acknowledged·nothing_to_send는 알림 푸시에만 있다.
+  // nothing_to_send: 이미 다 보냈거나, 다른 호출이 보내는 중이거나, 다시 보낼 때가 지났다.
+  skipped?:
+    | "closed"
+    | "acknowledged"
+    | "test_mode"
+    | "no_tokens"
+    | "nothing_to_send"
+    | "not_requested"
+    | "already_sent";
   sent: number;
   removed: number;
   failed: number;
@@ -98,9 +117,10 @@ export function parseServiceAccount(json: string | undefined): ServiceAccount | 
 }
 
 // 데이터베이스 웹훅 모양의 본문({type, table, record: {id}})에서 알림 ID를 꺼낸다.
+// type은 새 알림이면 INSERT, 예약 작업(private.retry_alert_pushes)이 다시 부르면 RETRY다.
 export function parseAlertId(body: unknown): string | null {
   const b = body as { type?: unknown; table?: unknown; record?: { id?: unknown } } | null;
-  if (b?.type !== "INSERT" || b?.table !== "alerts") return null;
+  if ((b?.type !== "INSERT" && b?.type !== "RETRY") || b?.table !== "alerts") return null;
   const id = b.record?.id;
   return typeof id === "string" && UUID.test(id) ? id : null;
 }
@@ -202,7 +222,14 @@ function retryWait(res: Response): number {
 
 type Build = (token: string) => unknown;
 
-async function sendOne(deps: PushDeps, build: Build, token: string): Promise<Outcome> {
+type SendOptions = {
+  // 이 시각(deps.now)이 지나면 FCM에 보내지 않는다.
+  deadline?: number;
+  // FCM이 받은 직후에 부른다. 다른 토큰을 기다리지 않으므로, 함수가 도중에 멈춰도 받은 휴대폰은 기록에 남는다.
+  onSent?: (token: string) => Promise<void>;
+};
+
+async function sendOne(deps: PushDeps, build: Build, token: string, deadline = Infinity): Promise<Outcome> {
   const fcm = deps.fcm!;
   const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(fcm.projectId)}/messages:send`;
   const body = JSON.stringify(build(token));
@@ -210,10 +237,14 @@ async function sendOne(deps: PushDeps, build: Build, token: string): Promise<Out
   for (let attempt = 1; attempt <= 2; attempt++) {
     let res: Response;
     try {
+      const accessToken = await fcm.accessToken();
+      const left = deadline - deps.now();
+      if (left <= 0) return "failed";
       res = await deps.fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${await fcm.accessToken()}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
         body,
+        signal: AbortSignal.timeout(Math.min(FCM_TIMEOUT_MS, left)),
       });
     } catch (e) {
       console.error("fcm request error", (e as Error).name);
@@ -222,7 +253,7 @@ async function sendOne(deps: PushDeps, build: Build, token: string): Promise<Out
       continue;
     }
     if (res.ok) {
-      await res.body?.cancel();
+      await res.body?.cancel().catch(() => {});
       return "sent";
     }
     const json = await res.json().catch(() => null);
@@ -236,18 +267,42 @@ async function sendOne(deps: PushDeps, build: Build, token: string): Promise<Out
   return "failed";
 }
 
-export async function pushAlert(deps: PushDeps, alert: Alert): Promise<PushResult> {
+// 새 알림의 첫 푸시와 다시 보내기(retry). 어느 휴대폰에 보낼지는 DB가 정한다 (claimAlertPush).
+// 실패는 따로 적지 않는다. 잡아 둔 시간이 지나면 예약 작업이 다시 부른다.
+export async function pushAlert(deps: PushDeps, alert: Alert, retry = false): Promise<PushResult> {
   const result: PushResult = { alert_id: alert.id, sent: 0, removed: 0, failed: 0 };
   if (alert.state === "closed") return { ...result, skipped: "closed" };
+  if (retry && alert.state !== "open") return { ...result, skipped: "acknowledged" };
   if (alert.test_mode && !(deps.sendTestModeAlerts ?? SEND_TEST_MODE_ALERTS)) return { ...result, skipped: "test_mode" };
 
   const tokens = await guardianTokens(deps, alert.household_id);
   if (tokens.length === 0) return { ...result, skipped: "no_tokens" };
 
-  Object.assign(result, await sendAll(deps, tokens, (t) => buildMessage(alert, t)));
-  // 한 명에게라도 보냈으면 처리 기록을 남긴다 (I3 제안 5절의 notified_guardian, member_id 없음).
-  if (result.sent > 0) await deps.recordAction(alert.id, NOTIFIED_GUARDIAN);
-  return result;
+  // 잡기 전에 잰다. DB가 잡은 시각보다 늘 이르므로 잡아 둔 시간을 넘겨 보내지 않는다.
+  const deadline = deps.now() + SEND_BUDGET_MS;
+  const claimed = await deps.claimAlertPush(alert.id, retry);
+  if (claimed.length === 0) return { ...result, skipped: "nothing_to_send" };
+
+  // 한 명에게라도 보냈으면 markAlertPushSent가 처리 기록을 남긴다 (I3 제안 5절의 notified_guardian, member_id 없음).
+  return {
+    ...result,
+    ...await sendAll(deps, claimed, (t) => buildMessage(alert, t), {
+      deadline,
+      onSent: (t) => markSent(deps, alert.id, t),
+    }),
+  };
+}
+
+// 보냄을 적지 못하면 다음 호출이 같은 휴대폰에 다시 보내므로 두 번 더 시도한다.
+async function markSent(deps: PushDeps, alertId: string, token: string): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await deps.markAlertPushSent(alertId, token);
+    } catch (e) {
+      console.error("mark_alert_push_sent failed", alertId, (e as Error).message);
+      if (attempt < 3) await deps.sleep(500);
+    }
+  }
 }
 
 // 받는 사람은 알림 푸시와 방문 결과 푸시가 같다: 그 가구의 보호자 토큰 모두.
@@ -257,8 +312,12 @@ async function guardianTokens(deps: PushDeps, householdId: string): Promise<stri
   return tokens;
 }
 
-async function sendAll(deps: PushDeps, tokens: string[], build: Build) {
-  const outcomes = await Promise.all(tokens.map((t) => sendOne(deps, build, t)));
+async function sendAll(deps: PushDeps, tokens: string[], build: Build, options: SendOptions = {}) {
+  const outcomes = await Promise.all(tokens.map(async (t) => {
+    const outcome = await sendOne(deps, build, t, options.deadline);
+    if (outcome === "sent") await options.onSent?.(t);
+    return outcome;
+  }));
   const invalid = tokens.filter((_, i) => outcomes[i] === "invalid_token");
   if (invalid.length) await deps.deleteTokens(invalid);
   return {
@@ -313,7 +372,7 @@ export async function handle(req: Request, deps: PushDeps, webhookSecret: string
     }
     const alert = await deps.loadAlert(alertId);
     if (!alert) return reply(404, { error: "alert_not_found" });
-    return reply(200, await pushAlert(deps, alert));
+    return reply(200, await pushAlert(deps, alert, (body as { type?: unknown }).type === "RETRY"));
   } catch (e) {
     const message = (e as Error).message === "fcm_config" ? "fcm_config" : "internal";
     console.error("push failed", alertId, message);

@@ -241,6 +241,7 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 |---|---|---|
 | `b4-escalate-no-response` | 1분 | `private.escalate_no_response_alerts()` |
 | `b5-refresh-device-status` | 1분 | `private.refresh_device_status()` |
+| `b6-retry-alert-pushes` | 1분 | `private.retry_alert_pushes()` (못 간 푸시가 있을 때만 Edge Function `push`를 부른다, B6) |
 | `b10-escalate-temperature` | 1분 | `private.escalate_temperature_alerts()` |
 | `b10-fetch-weather-warnings` | 10분 | `private.request_weather_fetch()` (Edge Function `weather`를 부른다) |
 
@@ -270,6 +271,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] 그 가구의 보호자 토큰마다 보내고, 무효 토큰을 지우고, 보냈으면 `notified_guardian` 처리 기록을 남긴다
 - [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
 - [x] 방문 결과 푸시 (2026-12-22): "보호자에게 알림"을 켠 방문 결과가 저장되면 트리거(`visit_results_request_push`)가 같은 함수를 부른다. 보낸 기록 `visit_result_pushes`로 한 결과에 한 번만 보내고, 한 명에게도 못 보냈으면 다시 저장할 때 다시 시도한다 (지금 대시보드 화면에서는 다시 저장할 수 없다. B6 문서 7절). 메시지는 `data.type`(`alert`·`visit_result`)으로 가른다 (B6 문서 2.1절)
+- [x] 못 간 알림 푸시 다시 보내기 (2026-12-28): 1분 예약 작업(`b6-retry-alert-pushes`)이 못 간 휴대폰에만 다시 보낸다. 간격은 1·2·4·8분, 최대 15분이고 1시간이 지나거나 누가 확인하면 그만둔다. 보낼 것이 없으면 함수를 부르지 않는다. 보낸 기록은 `alert_push_deliveries`, 다음 시각은 `alert_pushes`에 두고 앱에 열지 않는다 (B6 문서 2.2절. 시험 `b6_push_retry.test.sql`, `push-test.ts`)
 - [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
 
 트리거 함수 `private.request_alert_push`와 `private.request_visit_result_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.

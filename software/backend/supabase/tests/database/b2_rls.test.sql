@@ -81,7 +81,7 @@ insert into b2_tables values
   ('public.household_status'), ('public.visit_results'), ('public.visit_result_pushes'),
   ('public.weather_warnings'), ('public.weather_fetch_status'), ('public.household_warning_regions'),
   ('public.voice_pushes'), ('public.household_settings'), ('public.household_settings_changes'),
-  ('public.household_settings_effective');
+  ('public.household_settings_effective'), ('public.alert_pushes'), ('public.alert_push_deliveries');
 
 -- authenticated에 실행을 여는 public 함수(B7 RPC 등). 함수를 열면 여기에 넣는다. anon에는 열지 않는다.
 create temp table b2_rpc (fn regprocedure primary key);
@@ -101,7 +101,8 @@ create temp table b2_service_rpc (fn regprocedure primary key);
 insert into b2_service_rpc values
   ('public.ingest_response(text, bigint, bigint[], integer)'),
   ('public.save_weather_warnings(jsonb)'),
-  ('public.claim_voice_push(text)'), ('public.ack_voice_push(text, uuid, text)');
+  ('public.claim_voice_push(text)'), ('public.ack_voice_push(text, uuid, text)'),
+  ('public.claim_alert_push(uuid, boolean)'), ('public.mark_alert_push_sent(uuid, text)');
 
 -- 표·뷰·시퀀스 규칙 위반.
 -- public의 뷰는 security_invoker로 만들어야 RLS를 따른다 (없거나 꺼져 있으면 뷰 소유자 권한으로 RLS를 건너뛴다).
