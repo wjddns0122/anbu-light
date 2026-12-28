@@ -11,6 +11,8 @@ import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_providers.dart';
 import 'package:anbu_guardian/features/auth/domain/auth_repository.dart';
 import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
+import 'package:anbu_guardian/features/home/domain/home_repository.dart';
+import 'package:anbu_guardian/features/home/domain/home_state.dart';
 import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
 import 'package:anbu_guardian/core/widgets/app_logo.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +35,16 @@ class _Unreachable extends MockAlertRepository {
   @override
   Future<AlertDetail> fetchDetail(String alertId) async =>
       throw Exception('offline');
+}
+
+/// 홈을 읽지 못함
+class _HomeFails extends MockHomeRepository {
+  const _HomeFails(this.error);
+
+  final Object error;
+
+  @override
+  Future<HomeState> fetchHome(String? householdId) async => throw error;
 }
 
 /// [household]를 고른 뒤 [path]를 연다 (로그인하면 고른 가구가 지워지므로 그 뒤에 고른다)
@@ -180,6 +192,26 @@ void main() {
     );
     expect(find.text('119에 전화하기'), findsNothing);
     expect(find.byType(EmergencyBanner), findsOneWidget);
+  });
+
+  testWidgets('홈을 읽지 못하면 119 띠를 보이고, 가구가 없으면 두지 않는다', (tester) async {
+    for (final (error, banner) in [
+      (Exception('offline'), findsOneWidget),
+      (const NoHouseholdException(), findsNothing),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(
+        tester,
+        ProviderContainer(
+          overrides: [
+            homeRepositoryProvider.overrideWithValue(_HomeFails(error)),
+          ],
+        ),
+        signedIn: true,
+        location: Routes.home,
+      );
+      expect(find.byType(EmergencyBanner), banner, reason: '$error');
+    }
   });
 
   testWidgets('닫힌 알림의 상세에는 119 띠가 없다', (tester) async {

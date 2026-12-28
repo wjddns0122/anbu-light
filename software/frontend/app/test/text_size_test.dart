@@ -54,6 +54,11 @@ void main() {
     expect(find.textContaining('모든 글자가 바뀌어요'), findsNothing);
   });
 
+  testWidgets('두 크기가 2배에서 멈춰 같아지면 같다고 알린다', (tester) async {
+    await pumpApp(tester, _container(MemoryTextSizeStore()), textScale: 1.8);
+    expect(find.textContaining('"크게"와 "아주 크게"가 같아요'), findsOneWidget);
+  });
+
   testWidgets('로그인해 있는 폰이면 고른 뒤 홈으로 간다', (tester) async {
     final store = MemoryTextSizeStore();
     final container = _container(store);

@@ -61,10 +61,10 @@ class _TextSizeScreenState extends ConsumerState<TextSizeScreen> {
   @override
   Widget build(BuildContext context) {
     final settings = widget.fromSettings;
-    // 휴대폰 글자가 이미 가장 크면 무엇을 골라도 같은 크기다
-    final maxed =
-        TextSizeScope.previewOf(context, TextSize.normal).scale(16) ==
-        TextSizeScope.previewOf(context, TextSize.extraLarge).scale(16);
+    // 휴대폰 글자가 이미 크면 배율이 2배에서 멈춰, 다르게 골라도 같은 크기일 수 있다
+    double scaleOf(TextSize size) =>
+        TextSizeScope.previewOf(context, size).scale(16);
+    final max = scaleOf(TextSize.extraLarge);
     return AppPage(
       header: settings ? const BackTitleBar(title: '글자 크기') : null,
       body: ScrollBody(
@@ -101,7 +101,11 @@ class _TextSizeScreenState extends ConsumerState<TextSizeScreen> {
             const SizedBox(height: AppSpace.s6),
           ],
           Text(
-            maxed ? '휴대폰 글자가 이미 커서 여기서는 더 커지지 않아요.' : '고른 크기로 앱의 모든 글자가 바뀌어요.',
+            scaleOf(TextSize.normal) == max
+                ? '휴대폰 글자가 이미 커서 여기서는 더 커지지 않아요.'
+                : scaleOf(TextSize.large) == max
+                ? '휴대폰 글자가 이미 커서 "크게"와 "아주 크게"가 같아요.'
+                : '고른 크기로 앱의 모든 글자가 바뀌어요.',
             style: AppText.body15.muted.paragraph,
           ),
           const SizedBox(height: AppSpace.s20),
