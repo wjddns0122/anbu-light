@@ -9,7 +9,7 @@ final textSizeStoreProvider = Provider<TextSizeStore>(
 );
 
 /// 앱을 켤 때 읽어 둔 값 (`main.dart`). null이면 처음이라 A0를 먼저 보인다.
-/// 개발용 실행과 시험은 이미 "보통"을 고른 것으로 친다 (A0를 건너뛴다).
+/// 시험은 이미 "보통"을 고른 것으로 친다 (A0를 건너뛴다).
 final savedTextSizeProvider = Provider<TextSize?>((ref) => TextSize.normal);
 
 /// 지금 고른 글자 크기. null이면 아직 고르지 않았다.

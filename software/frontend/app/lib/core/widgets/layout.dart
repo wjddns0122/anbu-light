@@ -60,7 +60,8 @@ class AppPage extends StatelessWidget {
   final Widget body;
   final Color backgroundColor;
 
-  /// 위급할 때만 켠다 (F7): 진행 중인 알림의 상세. 홈은 [EmergencyFooter]를 직접 쓴다.
+  /// 위급할 때만 켠다 (F7): 진행 중인 알림의 상세, 상태를 읽지 못한 상세·홈.
+  /// 알림 상태의 홈은 [EmergencyFooter]를 직접 쓴다.
   final bool emergencyBanner;
 
   /// 119 띠 좌우 여백. 본문 좌우 여백과 맞춘다.

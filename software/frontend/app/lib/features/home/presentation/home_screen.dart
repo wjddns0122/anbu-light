@@ -22,6 +22,11 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final home = ref.watch(homeStateProvider);
     return AppPage(
+      // 읽지 못해 받아 둔 화면도 없으면 비상인지 모르므로 119 띠를 보인다 (알림 상세와 같게)
+      emergencyBanner:
+          home.hasError &&
+          !home.hasValue &&
+          home.error is! NoHouseholdException,
       body: AsyncBody(
         value: home,
         errorText: (e) => e is NoHouseholdException

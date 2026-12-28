@@ -294,6 +294,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
         children: [
           Text(switch (step) {
             _Step.password when _picked == null => '와이파이 이름과 비밀번호를 넣어 주세요',
+            _Step.password when _picked!.open => '이 와이파이에 연결할까요?',
             _Step.password => '비밀번호를 넣어 주세요',
             _ => '기기를 집 와이파이에 연결해요',
           }, style: AppText.title22),
@@ -492,6 +493,11 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
       const SizedBox(height: AppSpace.s6),
       Text('기기가 먼저 붙어 보고, 맞을 때만 저장해요.', style: AppText.body14.muted.paragraph),
       const SizedBox(height: AppSpace.s18),
+      // 비밀번호 탓이 아니면 표시할 칸이 없으므로 위에서 먼저 알린다
+      if (error != null && !error.password) ...[
+        _ProblemCard(problem: error),
+        const SizedBox(height: AppSpace.s14),
+      ],
       if (picked == null)
         LabeledField(
           label: '와이파이 이름',
@@ -536,7 +542,7 @@ class _WifiSetupScreenState extends ConsumerState<WifiSetupScreen> {
           help: picked == null ? '8~63자예요. 비밀번호가 없으면 비워 두세요' : '8~63자예요',
           helpIcon: AppIcons.info,
         ),
-      if (error != null) ...[
+      if (error != null && error.password) ...[
         const SizedBox(height: AppSpace.s14),
         _ProblemCard(problem: error),
       ],
@@ -608,7 +614,7 @@ class _JoinedCard extends StatelessWidget {
               spacing: AppSpace.s2,
               children: [
                 Text('$deviceId 기기와 연결됐어요', style: AppText.body15.semibold),
-                Text('휴대폰 확인 창에서 "연결"을 눌렀어요', style: AppText.caption12.muted),
+                Text('이제 집 와이파이를 보낼 수 있어요', style: AppText.caption12.muted),
               ],
             ),
           ),
@@ -627,37 +633,41 @@ class _ProblemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const fg = AppColors.red700;
-    return AppCard(
-      color: AppColors.red50,
-      borderColor: AppColors.red200,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.s14,
-        vertical: AppSpace.s12,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpace.s10,
-        children: [
-          const AppIcon(
-            AppIcons.triangleAlert,
-            size: AppIconSize.lg,
-            color: fg,
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpace.s2,
-              children: [
-                Text(
-                  problem.title,
-                  style: AppText.body15.semibold.withColor(fg),
-                ),
-                if (problem.detail case final detail?)
-                  Text(detail, style: AppText.body13.paragraph.withColor(fg)),
-              ],
+    // 20초쯤 기다린 뒤 나오므로 화면을 보지 않아도 알게 읽어 준다
+    return Semantics(
+      liveRegion: true,
+      child: AppCard(
+        color: AppColors.red50,
+        borderColor: AppColors.red200,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.s14,
+          vertical: AppSpace.s12,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpace.s10,
+          children: [
+            const AppIcon(
+              AppIcons.triangleAlert,
+              size: AppIconSize.lg,
+              color: fg,
             ),
-          ),
-        ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpace.s2,
+                children: [
+                  Text(
+                    problem.title,
+                    style: AppText.body15.semibold.withColor(fg),
+                  ),
+                  if (problem.detail case final detail?)
+                    Text(detail, style: AppText.body13.paragraph.withColor(fg)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
