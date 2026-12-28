@@ -17,7 +17,6 @@ export type ProblemCode =
 
 export type Problem = { code: ProblemCode; message: string };
 
-export const MAX_SENTENCES = 3;
 const MAX_LENGTH = 400;
 
 // ---------- 낱말 ----------
@@ -107,34 +106,25 @@ function numbers(text: string): Num[] {
   ];
 }
 
-// ---------- 문장을 가구별 토막으로 ----------
+// ---------- 집마다 한 문장 ----------
 
 const LABEL = /가구\s?([A-Z]+)(?![A-Za-z])/g;
-// "가구 A와 가구 B는", "가구 A, 가구 B는"처럼 이름만 이어진 것은 한 묶음이다.
-const JOINER = /^(?:와|과|,|·|및|그리고|또|\s)*$/;
-// 이름 뒤에는 그 집을 풀이하는 말이 온다. "확인이 필요한 집은 가구 A입니다", "가구 A만"은 다른 집까지 말하는 것이라 막는다.
-const AFTER_LABEL = /^(?:은|는|이|가|도|의|에서|에서는|에는|에)?[\s,:]/;
-const LEAD = /^(?:그리고|또|또한|한편|현재|지금|\s|,)*$/;
+// 문장은 집 이름으로 시작한다. "확인이 필요한 집은 가구 A입니다", "가구 A만"은 다른 집까지 말하는 것이라 막는다.
+const START = /^가구\s?([A-Z]+)(?![A-Za-z])(?=(?:은|는|이|가|도|의|에서|에서는|에는|에)?[\s,:])/;
+const isOneSentence = (text: string) => !/[.!?]\s+\S/.test(text);
 
-type Group = { labels: string[]; text: string };
-
-function splitGroups(text: string): { lead: string; groups: Group[] } {
-  const groups: { labels: string[]; from: number; to: number }[] = [];
-  for (const m of text.matchAll(LABEL)) {
-    const last = groups.at(-1);
-    const to = m.index + m[0].length;
-    if (last && JOINER.test(text.slice(last.to, m.index))) {
-      last.labels.push(`가구 ${m[1]}`);
-      last.to = to;
-    } else groups.push({ labels: [`가구 ${m[1]}`], from: m.index, to });
-  }
-  return {
-    lead: text.slice(0, groups[0]?.from ?? text.length),
-    groups: groups.map((g, i) => ({ labels: g.labels, text: text.slice(g.to, groups[i + 1]?.from ?? text.length) })),
-  };
+/** 문장이 말하는 집 ("가구 A"). 집 이름으로 시작하지 않으면 null. */
+export function homeOf(sentence: SummarySentence): string | null {
+  const name = START.exec(sentence.text)?.[1];
+  return name ? `가구 ${name}` : null;
 }
 
-const splitSentences = (text: string) => text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+/** AI가 어떤 순서로 쓰든 사실 문장의 순서대로 놓는다. 먼저 볼 집은 서버가 정한다. */
+export function inFactOrder(sentences: SummarySentence[], facts: Fact[], labelOf: (id: string) => string): SummarySentence[] {
+  const order = [...new Set(facts.map((f) => labelOf(f.householdId ?? "")))];
+  const at = (s: SummarySentence) => order.indexOf(homeOf(s) ?? "");
+  return sentences.slice().sort((a, b) => at(a) - at(b));
+}
 
 // ---------- 검사 ----------
 
@@ -150,17 +140,16 @@ export function checkSummary(sentences: SummarySentence[], facts: Fact[], labelO
   const add = (code: ProblemCode, message: string) => {
     if (!problems.some((p) => p.message === message)) problems.push({ code, message });
   };
+  const nameOf = (fact: Fact) => labelOf(fact.householdId ?? "");
+  const homes = new Set(facts.map(nameOf)).size;
+  if (sentences.length === 0) add("shape", "요약이 비어 있습니다.");
+  if (sentences.length > homes) add("shape", `집마다 한 문장씩, 모두 ${homes}문장까지 씁니다.`);
   // 너무 긴 글에는 다른 규칙을 돌리지 않는다. 정규식은 중간에 멈출 수 없어 시간 한도를 넘길 수 있다.
-  if (sentences.length > MAX_SENTENCES) add("shape", `모두 합쳐 ${MAX_SENTENCES}문장을 넘었습니다.`);
   if (sentences.some((s) => s.text.length > MAX_LENGTH)) add("shape", `한 문장은 ${MAX_LENGTH}자 안으로 씁니다.`);
-  if (problems.length > 0) return problems;
-  const count = sentences.reduce((n, s) => n + splitSentences(s.text).length, 0);
-  if (count === 0) add("shape", "요약이 비어 있습니다.");
-  if (count > MAX_SENTENCES) add("shape", `모두 합쳐 ${MAX_SENTENCES}문장을 넘었습니다.`);
+  if (problems.some((p) => p.code === "shape")) return problems;
 
   const byId = new Map(facts.map((f) => [f.id, f]));
-  const nameOf = (fact: Fact) => labelOf(fact.householdId ?? "");
-  /** 가구마다 그 가구를 말한 글을 모은다. */
+  /** 가구마다 그 가구를 말한 글. */
   const said = new Map<string, string>();
 
   for (const sentence of sentences) {
@@ -180,19 +169,19 @@ export function checkSummary(sentences: SummarySentence[], facts: Fact[], labelO
       add("household", '집 이름은 하나하나 "가구 A"처럼 씁니다.');
     }
 
-    for (const text of splitSentences(sentence.text)) {
-      const { lead, groups } = splitGroups(text);
-      if (groups.length === 0 || !LEAD.test(lead)) add("whole_group", "문장은 집 이름으로 시작하고, 그 집의 상황만 씁니다.");
-      for (const group of groups) {
-        if (!AFTER_LABEL.test(group.text)) add("whole_group", `${group.labels.at(-1)} 뒤에는 "은"이나 "는"을 붙이고 그 집의 상황을 씁니다.`);
-        for (const label of group.labels) {
-          const list = evidence.filter((f) => nameOf(f) === label);
-          if (list.length === 0) add("household", `${label}: 근거로 적은 사실에 없는 집입니다.`);
-          else checkText(group.text, list);
-          said.set(label, `${said.get(label) ?? ""} ${group.text}`);
-        }
-      }
+    const label = homeOf(sentence);
+    if (label === null) {
+      add("whole_group", '문장은 "가구 A는"처럼 집 이름 하나로 시작하고, 그 집의 상황만 씁니다.');
+      continue;
     }
+    const text = sentence.text.replace(START, "");
+    const others = [...text.matchAll(LABEL)].map((m) => `가구 ${m[1]}`).filter((name) => name !== label);
+    if (others.length > 0) add("whole_group", `${label} 문장에 ${others[0]}를 함께 쓰지 않습니다. 집마다 따로 씁니다.`);
+    if (!isOneSentence(sentence.text) || said.has(label)) add("shape", `${label}: 한 집은 한 문장으로 씁니다.`);
+    const list = evidence.filter((f) => nameOf(f) === label);
+    if (list.length === 0) add("household", `${label}: 근거로 적은 사실에 없는 집입니다.`);
+    else checkText(text, list);
+    said.set(label, `${said.get(label) ?? ""} ${text}`);
   }
 
   /** 한 집을 말한 글을 그 집의 사실과 견준다. */

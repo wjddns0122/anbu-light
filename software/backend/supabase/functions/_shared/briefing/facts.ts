@@ -55,7 +55,7 @@ export type FactDraft = {
 
 export type Fact = FactDraft & {
   id: number;
-  /** AI로 보내는 문장인지: 설정에 적힌 가구 가운데 할 일이 남은 집의 알림과 기기 문장. */
+  /** AI로 보내는 문장인지: 설정에 적힌 가구 가운데 할 일이 남은 집(앞에서 다섯 곳까지)의 알림과 기기 문장. */
   sendable: boolean;
   /** 서버가 요약의 첫머리에 그대로 쓰는 문장인지 (여러 집을 센 것). AI로 보내지 않는다. */
   headline: boolean;
@@ -66,6 +66,8 @@ export type BriefingKind = "daily" | "weekly";
 /** 움직임을 견주거나 하루 평균을 말하려면 기록이 있어야 하는 비율. */
 export const MIN_COVERAGE = 0.8;
 const SERVER_DELAY_MINUTES = 3; // I3 3절 "서버 갱신 지연"
+/** AI로 보내는 집의 수. 넘는 집은 서버가 요약 옆에 이름을 적는다. */
+export const MAX_AI_HOMES = 5;
 const WEEK_DAYS = 7;
 const OFFLINE_MINUTES = 10; // PRD D5
 /** 두 주를 견줄 때 한 시간의 기록이 이만큼(분)은 있어야 그 시간을 쓴다. */
@@ -136,17 +138,22 @@ const urgentAlerts = (row: HouseholdRow, data: BriefingData) =>
 export const needsAttention = (row: HouseholdRow, data: BriefingData) =>
   row.agency_alert_count > 0 || urgentAlerts(row, data).length > 0;
 
-/** I3 10절 12번: status_rank, 그다음 기관 단계 알림이 많은 가구. 같으면 받은 순서다. 상태가 늦으면 알림을 따른다. */
+/**
+ * I3 10절 12번: status_rank, 그다음 기관 단계 알림이 많은 가구. 같으면 받은 순서다. 상태가 늦으면 알림을 따른다.
+ * 시험 비상도 status_rank가 1이라, 진짜 비상이 열린 집을 그보다 앞에 둔다.
+ */
 export function sortHouseholds(rows: HouseholdRow[], data: BriefingData): HouseholdRow[] {
   const keys = new Map(rows.map((row) => {
     const open = data.alerts.filter((a) => a.household_id === row.household_id && a.state !== "closed");
     const byAlert = open.some((a) => a.kind === "emergency") ? 1 : open.some((a) => a.kind !== "offline") ? 2 : 5;
     return [row, {
+      calm: open.some((a) => a.kind === "emergency" && !a.test_mode) ? 0 : 1,
       rank: Math.min(row.status_rank, byAlert),
       agency: Math.max(row.agency_alert_count, urgentAlerts(row, data).length),
     }] as const;
   }));
-  return rows.slice().sort((a, b) => keys.get(a)!.rank - keys.get(b)!.rank || keys.get(b)!.agency - keys.get(a)!.agency);
+  return rows.slice().sort((a, b) =>
+    keys.get(a)!.calm - keys.get(b)!.calm || keys.get(a)!.rank - keys.get(b)!.rank || keys.get(b)!.agency - keys.get(a)!.agency);
 }
 
 const isConnected = (row: HouseholdRow, now: Date) =>
@@ -608,11 +615,13 @@ function pastFacts(kind: BriefingKind, row: HouseholdRow, data: BriefingData, no
 /** 브리핑의 사실 문장. 가구를 센 문장이 먼저 오고, 가구별 문장이 I3의 정렬 순서로 온다. */
 export function briefingFacts(kind: BriefingKind, data: BriefingData, now: Date, allowed: ReadonlySet<string>): Fact[] {
   const rows = sortHouseholds(data.households, data);
+  let homes = 0;
   return [
     ...groupFacts(kind, rows, data, now).map((f) => ({ ...f, sendable: false })),
     ...rows.flatMap((row) => {
       const current = [...currentAlertFacts(row, data, now), ...deviceFacts(row, now)];
-      const sendable = allowed.has(row.household_id) && current.some((f) => f.todo);
+      const sendable = allowed.has(row.household_id) && current.some((f) => f.todo) && homes < MAX_AI_HOMES;
+      if (sendable) homes += 1;
       return [
         ...current.map((f) => ({ ...f, sendable, headline: false })),
         ...pastFacts(kind, row, data, now).map((f) => ({ ...f, sendable: false, headline: false })),

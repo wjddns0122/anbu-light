@@ -27,7 +27,7 @@ function cases(): Case[] {
     make("여덟 곳 모두", "weekly", pick(...ALL_HOMES)),
     make("무응답, 이른 끊김, 기록 없음", "daily", pick("noResponse", "offlineEarly", "noRecord", "quiet")),
     make("열린 비상과 처리된 집", "daily", pick("emergency", "handled", "quiet")),
-    make("한 집에 무응답과 비상", "daily", pick("twoAlerts", "offline")),
+    make("할 일 남은 여섯 곳", "daily", pick("visitPending", "test", "noResponse", "offline", "emergency", "twoAlerts")),
     make("한 집에 무응답과 비상", "weekly", pick("twoAlerts", "visitPending", "handled")),
     make("비상과 기록 없음", "daily", pick("emergency", "noRecord")),
     make("방문 결과 없음과 기록 없음", "weekly", pick("visitPending", "noRecord")),
@@ -151,6 +151,17 @@ async function main() {
       }
       lines.push("", `판정: [ ] 뜻이 같음  [ ] 뜻이 바뀜 (어디: )  · ${ms}ms, 호출 ${trace.calls}번`);
     });
+    // 요약에서 집이 사실 문장의 순서대로 나오는지, 진짜 비상이 열린 집이 AI가 쓴 부분의 맨 앞인지 센다.
+    const wrong = done.flatMap(({ result }, i) => {
+      const { households, alerts } = list[i].data;
+      const idByAlias = (text: string) => households.find((h) => text.startsWith(`${h.alias}는 `) || text.startsWith(`${h.alias}은 `))?.household_id;
+      const said = (result.summary ?? []).map((s) => idByAlias(s.text)).filter((id) => id !== undefined);
+      const order = [...new Set(result.facts.map((f) => f.household_id))].filter((id) => id !== null && said.includes(id));
+      const urgent = (id: string) => alerts.some((a) => a.household_id === id && a.kind === "emergency" && a.state !== "closed" && !a.test_mode);
+      const late = said.some((id, n) => urgent(id) && said.slice(0, n).some((before) => !urgent(before)));
+      return said.join() !== order.join() || late ? [i + 1] : [];
+    });
+    console.log(`순서가 어긋난 요약 ${wrong.length}개${wrong.length > 0 ? ` (${wrong.join(", ")}번)` : ""}`);
     Deno.writeTextFileSync(`${out}/요약_읽기.md`, lines.join("\n") + "\n");
     const shown = done.filter((d) => d.result.summary);
     console.log(`요약 ${done.length}개: 화면에 나갈 것 ${shown.length}, 서버 문장만 ${done.length - shown.length}`);
