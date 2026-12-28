@@ -6,7 +6,7 @@ abstract interface class LifeSettingsRepository {
   /// [LifeSettings.notReady].
   Future<LifeSettings> fetch(String householdId);
 
-  /// 세 값을 함께 저장한다. 외출을 끝내려면 `awayUntil`을 null로.
+  /// 주무시는 시간·확인 시작·외출을 함께 저장한다. 외출을 끝내려면 `awayUntil`을 null로.
   /// 실패하면 [LifeSettingsException].
   Future<void> save(String householdId, LifeSettings value);
 }

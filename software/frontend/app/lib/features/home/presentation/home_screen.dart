@@ -8,7 +8,6 @@ import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/layout.dart';
-import '../../life_settings/domain/life_settings.dart';
 import '../../life_settings/presentation/life_settings_providers.dart';
 import '../../life_settings/presentation/widgets/away_banner.dart';
 import '../domain/home_repository.dart';
@@ -57,7 +56,11 @@ class HomeScreen extends ConsumerWidget {
           // 알림·비상 중에는 처리할 일이 먼저라 외출 줄을 두지 않는다
           final header = state is AlertHome
               ? household
-              : _AwayHeader(householdId: state.householdId, header: household);
+              : _AwayHeader(
+                  householdId: state.householdId,
+                  header: household,
+                  checking: state is CheckingHome,
+                );
           return switch (state) {
             NormalHome() => NormalHomeView(state: state, header: header),
             CheckingHome() => CheckingHomeView(state: state, header: header),
@@ -72,10 +75,15 @@ class HomeScreen extends ConsumerWidget {
 
 /// 가구 이름 + 외출 중이면 B13 줄. 생활 시간을 읽지 못하면 이름만 보인다.
 class _AwayHeader extends ConsumerStatefulWidget {
-  const _AwayHeader({required this.householdId, required this.header});
+  const _AwayHeader({
+    required this.householdId,
+    required this.header,
+    required this.checking,
+  });
 
   final String householdId;
   final Widget header;
+  final bool checking;
 
   @override
   ConsumerState<_AwayHeader> createState() => _AwayHeaderState();
@@ -84,12 +92,10 @@ class _AwayHeader extends ConsumerStatefulWidget {
 class _AwayHeaderState extends ConsumerState<_AwayHeader> {
   bool _busy = false;
 
-  Future<void> _end(LifeSettings current) async {
+  Future<void> _end() async {
     setState(() => _busy = true);
     try {
-      await ref
-          .read(lifeSettingsActionsProvider)
-          .endAway(widget.householdId, current);
+      await ref.read(lifeSettingsActionsProvider).endAway(widget.householdId);
       if (mounted) {
         showAppMessage(context, '부재를 끝냈어요. 기기는 다음 소식을 보낼 때부터 다시 살펴요.');
       }
@@ -119,7 +125,12 @@ class _AwayHeaderState extends ConsumerState<_AwayHeader> {
             AppSpace.s16,
             AppSpace.s6,
           ),
-          child: AwayBanner(until: until, busy: _busy, onEnd: () => _end(s)),
+          child: AwayBanner(
+            until: until,
+            busy: _busy,
+            onEnd: _end,
+            checking: widget.checking,
+          ),
         ),
       ],
     );

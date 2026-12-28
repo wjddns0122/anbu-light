@@ -291,7 +291,10 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
     try {
       return await read().timeout(const Duration(seconds: 3));
     } catch (_) {
-      return LifeSettings.defaults;
+      // 다시 읽기가 늦거나 실패해도 받아 둔 값이 있으면 그것으로 정한다
+      final id = _home?.householdId;
+      if (!mounted || id == null) return LifeSettings.defaults;
+      return ref.read(lifeSettingsProvider(id)).value ?? LifeSettings.defaults;
     }
   }
 

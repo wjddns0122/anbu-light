@@ -42,8 +42,14 @@ class LifeSettingsActions {
   }
 
   /// 홈 "집에 오셨어요 · 부재 끝내기". 다른 값은 그대로 두고 외출만 끝낸다.
-  Future<void> endAway(String householdId, LifeSettings current) =>
-      save(householdId, current.copyWith(clearAway: true));
+  /// 다섯 값을 함께 저장하므로, 화면의 옛 값이 남이 방금 바꾼 것을 되돌리지 않게 다시 읽는다.
+  Future<void> endAway(String householdId) async {
+    final current = await _ref
+        .read(lifeSettingsRepositoryProvider)
+        .fetch(householdId)
+        .timeout(serverTimeout);
+    await save(householdId, current.copyWith(clearAway: true));
+  }
 }
 
 final lifeSettingsActionsProvider = Provider<LifeSettingsActions>(

@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../alerts/data/alert_rows.dart';
 import '../../life_settings/data/supabase_life_settings_repository.dart';
+import '../../life_settings/domain/life_settings.dart';
 import '../domain/home_repository.dart';
 import '../domain/home_state.dart';
 import 'home_presenter.dart';
@@ -63,6 +64,30 @@ class SupabaseHomeRepository implements HomeRepository {
       'alert_actions(actor, type, created_at, member_id, '
       'member:members(display_name, role))';
 
+  /// 끊긴 뒤에 외출·부재가 끼었으면, 이 끊김으로 이미 만든 알림(닫은 것 포함)을 읽는다.
+  /// 그렇지 않은 끊김은 시각만으로 단계를 알 수 있다. 읽지 못하면 없는 것으로 본다.
+  Future<AlertRow?> _offlineAlert(HouseholdRow h, LifeSettings settings) async {
+    final seen = h.lastSeenAt;
+    if (seen == null) return null;
+    final away = [
+      settings.awayUntil,
+      settings.awayEndedAt,
+    ].any((t) => t != null && t.isAfter(seen));
+    if (!away) return null;
+    try {
+      final rows = await _client
+          .from('alerts')
+          .select(_alertColumns)
+          .eq('household_id', h.householdId)
+          .eq('kind', 'offline')
+          .eq('occurred_at', seen.toUtc().toIso8601String())
+          .limit(1);
+      return rows.isEmpty ? null : AlertRow.fromJson(rows.first);
+    } on PostgrestException {
+      return null;
+    }
+  }
+
   @override
   Future<HomeState> fetchHome(String? householdId) async {
     final now = _now();
@@ -122,6 +147,7 @@ class SupabaseHomeRepository implements HomeRepository {
         now: now,
         testMode: testMode,
         installedAt: installedAt,
+        alert: await _offlineAlert(h, settings),
         settings: settings,
       );
     }

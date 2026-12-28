@@ -48,7 +48,7 @@ HomeState presentHome(
 }) {
   return switch (h.status) {
     'emergency' || 'alert' => _alert(h, alert, now, testMode),
-    'offline' => _offline(h, now, testMode, installedAt, settings),
+    'offline' => _offline(h, alert, now, testMode, installedAt, settings),
     'checking' => _checking(
       h,
       now,
@@ -180,16 +180,19 @@ NormalHome _normal(
   final morning = settings.lastWake(now);
   final overnight =
       !testMode && !night && lastMotion != null && lastMotion.isBefore(morning);
-  final counted = night
+  // 외출·부재가 끝나면 그때부터 다시 센다 (펌웨어 checkIdle). 외출 중에는 세지 않는다.
+  final away = settings.isAway(now);
+  final back = settings.lastAwayEnd(now);
+  final awake = overnight ? morning : lastMotion;
+  final afterAway =
+      !night && awake != null && back != null && back.isAfter(awake);
+  final from = afterAway ? back : awake;
+  final counted = night || away || from == null
       ? Duration.zero
-      : overnight
-      ? now.difference(morning)
-      : quiet;
+      : now.difference(from);
   // 주무실 때까지 확인 시작 시간이 차지 않으면 오늘은 확인을 시작하지 않는다
-  final from = overnight ? morning : lastMotion;
   final tooLate =
       from != null && !from.add(threshold).isBefore(settings.nextNight(now));
-  final away = settings.isAway(now);
   final n = hourOf(now).difference(start).inHours + 1;
   final today = [
     for (final x in hours)
@@ -211,14 +214,18 @@ NormalHome _normal(
     deviceLabel: _device(h, now, testMode),
     checkedAt: _checked(h, now),
     quietLabel: quiet == null ? '-' : span(quiet),
-    quietFraction: quiet == null || counted == null
+    quietFraction: quiet == null
         ? 0
         : (counted.inSeconds / threshold.inSeconds).clamp(0, 1),
     // 시험 모드면 실제 판정값 대신 시험 모드임을 보인다 (I3 7절 끝)
     thresholdLabel: testMode
         ? '시험 모드'
+        : away
+        ? '외출 중'
         : night
         ? '밤 시간'
+        : afterAway
+        ? '외출 포함'
         : overnight
         ? '밤 포함'
         : '/ ${span(threshold)}',
@@ -266,12 +273,14 @@ NormalHome _normal(
         ? '시험 모드라 더 빨리 확인을 시작해요'
         : night
         ? '밤에는 쉬고 $wake부터 다시 세요'
-        : counted != null && counted >= threshold
+        : counted >= threshold
         // 버튼을 눌렀거나, 알림을 닫았지만 기기는 아직 알림 상태일 수 있다.
         // 서버가 가르쳐 주지 않으므로 확인을 시작한다고 약속하지 않는다.
         ? '${span(threshold)}이 지났어요. 전화로 확인해 보세요'
         : tooLate
         ? '$sleep부터 쉬고 $wake부터 다시 세요'
+        : afterAway
+        ? '외출이 끝난 때부터 ${span(threshold)}이 되면 확인을 시작해요'
         : overnight
         ? '$wake부터 ${span(threshold)}이 되면 확인을 시작해요'
         : '${span(threshold)}이 되면 확인을 시작해요',
@@ -352,8 +361,11 @@ CheckingHome _checking(
   );
 }
 
+/// [alert]는 외출·부재가 끼었을 때만 받는, 이 끊김으로 이미 만든 알림이다. 서버는 끊김마다 알림을
+/// 한 번만 만들므로, 외출 전에 갔으면 외출이 끝나도 다시 가지 않는다 (B14 6절).
 OfflineHome _offline(
   HouseholdRow h,
+  AlertRow? alert,
   DateTime now,
   bool testMode,
   DateTime? installedAt,
@@ -387,6 +399,14 @@ OfflineHome _offline(
     );
   }
 
+  EscalationStep guardianStep() => alert == null
+      ? step('1시간 · 보호자 알림', offlineGuardian, from: counted)
+      : EscalationStep(
+          label: '1시간 · 보호자 알림',
+          time: when(alert.createdAt, now),
+          done: true,
+        );
+
   // 6시간 단계는 이 끊김의 알림이 실제로 어디까지 갔는지로 정한다.
   // 닫은 알림은 기관으로 가지 않고, 방문을 요청하면 6시간 전에도 간다 (I3 5절).
   EscalationStep agencyStep() {
@@ -394,7 +414,7 @@ OfflineHome _offline(
       return step('6시간 · 아직 기관에 연결되지 않음', offlineAgency, from: counted);
     }
     final current = h.openAlertOccurredAt == last;
-    if (current && h.openAlertStage == 'agency') {
+    if (current && h.openAlertStage == 'agency' || alert?.stage == 'agency') {
       return const EscalationStep(
         label: '6시간 · 기관에도 표시',
         time: '표시됨',
@@ -402,9 +422,10 @@ OfflineHome _offline(
       );
     }
     // 1시간 알림은 1분 작업이 만들므로 조금 기다렸다가 닫힌 것으로 본다
-    if (h.openAlertCount == 0 &&
-        now.difference(counted!) >
-            offlineGuardian + const Duration(minutes: 3)) {
+    if (alert?.state == 'closed' ||
+        h.openAlertCount == 0 &&
+            now.difference(counted!) >
+                offlineGuardian + const Duration(minutes: 3)) {
       return const EscalationStep(
         label: '알림을 닫아 기관에는 알리지 않아요',
         time: '',
@@ -453,20 +474,20 @@ OfflineHome _offline(
     escalation: seen == null
         ? const []
         : settings.isAway(now)
-        // 외출 중에는 보호자·기관 알림을 보내지 않는다 (B14). 끊김 표시는 그대로다.
+        // 외출 중에는 보호자·기관 알림을 새로 보내지 않는다 (B14). 이미 간 것은 그대로 보인다.
         ? [
             step('10분 · 끊김 표시', offlineShown),
+            if (alert != null) guardianStep(),
+            if (alert?.stage == 'agency') agencyStep(),
             EscalationStep(
-              label: '외출 중이라 보호자·기관 알림은 쉬어요',
+              label: alert == null
+                  ? '외출 중이라 보호자·기관 알림은 쉬어요'
+                  : '외출 중이라 새 알림은 쉬어요',
               time: '${when(settings.awayUntil!, now)}까지',
               done: false,
             ),
           ]
-        : [
-            step('10분 · 끊김 표시', offlineShown),
-            step('1시간 · 보호자 알림', offlineGuardian, from: counted),
-            agencyStep(),
-          ],
+        : [step('10분 · 끊김 표시', offlineShown), guardianStep(), agencyStep()],
     checklist: [
       if (everSeen) '어르신께 전화해 보세요',
       if (h.deviceId != null) ...['기기 플러그가 꽂혀 있나요?', '집 와이파이 공유기가 켜져 있나요?'],

@@ -3,11 +3,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:anbu_guardian/core/router/app_router.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/activity/data/activity_presenter.dart';
 import 'package:anbu_guardian/features/activity/data/mock_activity_repository.dart';
 import 'package:anbu_guardian/features/activity/domain/activity_models.dart';
 import 'package:anbu_guardian/features/activity/presentation/activity_providers.dart';
+import 'package:anbu_guardian/features/alerts/data/alert_rows.dart';
+import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/home/data/home_presenter.dart';
 import 'package:anbu_guardian/features/home/data/home_rows.dart';
 import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
@@ -206,7 +209,7 @@ void main() {
   });
 
   group('외출 빠른 선택 (한국 시간 18시)', () {
-    test('오늘 저녁까지는 18시가 지나면 내일 18시다', () {
+    test('오늘 저녁까지는 18시가 지나면 고를 수 없고, 가장 짧은 것은 내일까지다', () {
       final before = kstAt(2026, 12, 25, 17, 59);
       expect(AwayChoice.tonight.untilFrom(before), kstAt(2026, 12, 25, 18));
       expect(AwayChoice.tomorrow.untilFrom(before), kstAt(2026, 12, 26, 18));
@@ -214,7 +217,15 @@ void main() {
       expect(AwayChoice.pick.untilFrom(before), isNull);
 
       final six = kstAt(2026, 12, 25, 18);
-      expect(AwayChoice.tonight.untilFrom(six), kstAt(2026, 12, 26, 18));
+      expect(AwayChoice.at(before), AwayChoice.values);
+      expect(AwayChoice.tonight.untilFrom(six), isNull);
+      expect(AwayChoice.at(six), [
+        AwayChoice.tomorrow,
+        AwayChoice.threeDays,
+        AwayChoice.pick,
+      ]);
+      // 저녁에 저장한 "내일까지"를 다시 열어도 "내일까지"다
+      expect(AwayChoice.of(kstAt(2026, 12, 26, 18), six), AwayChoice.tomorrow);
     });
 
     test('UTC와 날짜가 다른 한국 새벽에도 한국 날짜로 센다', () {
@@ -226,7 +237,7 @@ void main() {
       expect(AwayChoice.threeDays.untilFrom(newYear), kstAt(2027, 1, 4, 18));
       // 한국 12월 31일 23:59 = UTC 14:59, 달과 해를 넘긴다
       final lastMinute = kstAt(2026, 12, 31, 23, 59);
-      expect(AwayChoice.tonight.untilFrom(lastMinute), kstAt(2027, 1, 1, 18));
+      expect(AwayChoice.tomorrow.untilFrom(lastMinute), kstAt(2027, 1, 1, 18));
       expect(AwayChoice.threeDays.untilFrom(lastMinute), kstAt(2027, 1, 3, 18));
     });
 
@@ -454,9 +465,13 @@ void main() {
       final now = kstAt(2026, 12, 25, 10);
       final away = LifeSettings(awayUntil: kstAt(2026, 12, 28, 18));
       expect(at(now, kstAt(2026, 12, 25, 9), away).quietNote, '외출 중이라 확인을 쉬어요');
-      // 끝난 외출은 그대로
+      // 마지막 움직임보다 먼저 끝난 외출은 상관없다
       expect(
-        at(now, kstAt(2026, 12, 25, 9), LifeSettings(awayUntil: now)).quietNote,
+        at(
+          now,
+          kstAt(2026, 12, 25, 9),
+          LifeSettings(awayUntil: kstAt(2026, 12, 25, 8)),
+        ).quietNote,
         '8시간이 되면 확인을 시작해요',
       );
       final offline =
@@ -474,6 +489,99 @@ void main() {
         '외출 중이라 보호자·기관 알림은 쉬어요',
       ]);
       expect(offline.escalation.last.time, '12.28 18:00까지');
+    });
+
+    test('외출이 끝나면 정상 홈도 끝난 때부터 다시 센다 (펌웨어 checkIdle)', () {
+      final end = LifeSettings(awayUntil: kstAt(2026, 12, 25, 18));
+      // 마지막 움직임 09:00, 18:00에 외출이 끝났고 아직 안 오셨다
+      final evening = at(
+        kstAt(2026, 12, 25, 18, 5),
+        kstAt(2026, 12, 25, 9),
+        end,
+      );
+      expect(evening.quietFraction, closeTo(5 / 480, 0.001));
+      expect(evening.thresholdLabel, '외출 포함');
+      expect(evening.quietNote, '밤 10시부터 쉬고 아침 7시부터 다시 세요');
+
+      // 앱에서 일찍 끝냈고, 밤이 되기 전에 확인 시작이 찬다
+      final early = at(
+        kstAt(2026, 12, 25, 11),
+        kstAt(2026, 12, 23, 9),
+        LifeSettings(awayEndedAt: kstAt(2026, 12, 25, 10)),
+      );
+      expect(early.quietFraction, closeTo(1 / 8, 0.001));
+      expect(early.quietNote, '외출이 끝난 때부터 8시간이 되면 확인을 시작해요');
+
+      // 돌아와 움직이셨으면 그 움직임부터다
+      final home = at(
+        kstAt(2026, 12, 25, 12),
+        kstAt(2026, 12, 25, 11),
+        LifeSettings(awayEndedAt: kstAt(2026, 12, 25, 10)),
+      );
+      expect(home.thresholdLabel, '/ 8시간');
+      expect(home.quietNote, '8시간이 되면 확인을 시작해요');
+
+      // 다음 날에는 일어나시는 시각부터다
+      final next = at(kstAt(2026, 12, 26, 9), kstAt(2026, 12, 25, 9), end);
+      expect(next.thresholdLabel, '밤 포함');
+      expect(next.quietFraction, closeTo(2 / 8, 0.001));
+
+      // 외출 중에는 세지 않는다
+      final away = at(kstAt(2026, 12, 25, 17), kstAt(2026, 12, 25, 8), end);
+      expect((away.quietFraction, away.thresholdLabel), (0, '외출 중'));
+    });
+
+    test('외출 전에 이미 간 끊김 알림은 다시 간다고 하지 않는다', () {
+      AlertRow alert({String state = 'open', String stage = 'guardian'}) =>
+          AlertRow(
+            id: 'a1',
+            alertNo: 1,
+            householdId: 'h1',
+            alias: null,
+            kind: 'offline',
+            stage: stage,
+            state: state,
+            testMode: false,
+            createdAt: kstAt(2026, 12, 25, 11),
+          );
+      List<(String, String, bool)> steps(
+        AlertRow? a,
+        LifeSettings s, {
+        int hour = 18,
+        int minute = 30,
+      }) =>
+          (presentHome(
+                    _household(
+                      status: 'offline',
+                      lastSeenAt: kstAt(2026, 12, 25, 10),
+                    ),
+                    now: kstAt(2026, 12, 25, hour, minute),
+                    settings: s,
+                    alert: a,
+                  )
+                  as OfflineHome)
+              .escalation
+              .skip(1)
+              .map((e) => (e.label, e.time, e.done))
+              .toList();
+      final ended = LifeSettings(awayUntil: kstAt(2026, 12, 25, 18));
+      expect(steps(alert(state: 'closed'), ended), [
+        ('1시간 · 보호자 알림', '11:00', true),
+        ('알림을 닫아 기관에는 알리지 않아요', '', false),
+      ]);
+      expect(steps(alert(), ended).first, ('1시간 · 보호자 알림', '11:00', true));
+      expect(steps(alert(), ended).last.$1, '6시간 · 기관에도 표시');
+      expect(steps(alert(), ended).last.$3, isFalse);
+
+      // 외출 중에도 이미 간 것은 보인다
+      expect(steps(alert(stage: 'agency'), ended, hour: 17), [
+        ('1시간 · 보호자 알림', '11:00', true),
+        ('6시간 · 기관에도 표시', '표시됨', true),
+        ('외출 중이라 새 알림은 쉬어요', '18:00까지', false),
+      ]);
+      expect(steps(null, ended, hour: 17), [
+        ('외출 중이라 보호자·기관 알림은 쉬어요', '18:00까지', false),
+      ]);
     });
 
     test('부재가 끝난 뒤에도 끊겨 있으면 보호자·기관 알림은 끝난 때부터 센다 (B14 6절)', () {
@@ -595,12 +703,12 @@ void main() {
 
       await tap(tester, find.text('12시간'));
 
-      // 외출을 켜면 가장 짧은 "오늘 저녁까지"가 골라진다
+      // 외출을 켜면 가장 짧은 것("오늘 저녁까지", 18시 뒤에는 "내일까지")이 골라진다
       expect(find.text('3일'), findsNothing);
       await tap(tester, find.byType(Switch));
       final now = DateTime.now();
       expect(
-        find.text(awayUntilText(AwayChoice.tonight.untilFrom(now)!)),
+        find.text(awayUntilText(AwayChoice.at(now).first.untilFrom(now)!)),
         findsOneWidget,
       );
       await tap(tester, find.text('3일'));
@@ -696,6 +804,166 @@ void main() {
       await tester.pumpAndSettle();
       expect(locationOf(router), Routes.home);
       expect(find.textContaining('저장했어요.'), findsOneWidget);
+    });
+
+    testWidgets('저장하는 동안 열린 알림을 바꾸지 않는다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('저장'));
+      pushAlertDetail(router, 'a-102');
+      await tester.pumpAndSettle();
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+    });
+
+    testWidgets('고치고 저장하지 않았으면 나가기 전에 묻는다', (tester) async {
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.byType(Switch));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(find.text('3일'), findsOneWidget); // 켠 채로 있다
+      await tap(tester, find.byTooltip('뒤로'));
+      await tap(tester, find.text('나가기'));
+      expect(locationOf(router), Routes.settings);
+      expect(repo.saves, isEmpty);
+    });
+
+    testWidgets('고치지 않았거나 되돌렸으면 묻지 않고 나간다', (tester) async {
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.byType(Switch));
+      await tap(tester, find.byType(Switch));
+      await tap(tester, find.text('4시간'));
+      await tap(tester, find.text('8시간'));
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
+      expect(locationOf(router), Routes.settings);
+    });
+
+    testWidgets('저장하는 동안에는 고칠 수 없고, 나가려 하면 묻는다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('4시간'));
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.byType(Switch));
+      expect(find.text('3일'), findsNothing);
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('아직 저장하고 있어요'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(locationOf(router), Routes.settings);
+      expect(repo.saves.single.$2.idleLimitMin, 240);
+    });
+
+    testWidgets('확인 중 홈의 "외출 중이에요"는 그 집의 생활 시간을 연다', (tester) async {
+      final home = _ChangingHome();
+      final c = container(
+        more: [homeRepositoryProvider.overrideWithValue(home)],
+      );
+      // 설정 탭에 다른 집의 C6가 열려 있어도 이어 쓰지 않는다
+      await pumpApp(tester, c, signedIn: true, location: Routes.settings);
+      await tap(tester, find.text('생활 시간'));
+      await tap(tester, find.text('홈'));
+      home.id = MockHomeRepository.checkingId;
+      c.invalidate(homeStateProvider);
+      await tester.pumpAndSettle();
+      final alias = (await const MockHomeRepository().fetchHome(home.id)).alias;
+      await tap(tester, find.text('외출 중이에요'));
+      expect(find.textContaining('$alias 어르신 생활에 맞춰'), findsOneWidget);
+      await tap(tester, find.byType(Switch));
+      await tap(tester, find.text('저장'));
+      final (id, saved) = repo.saves.single;
+      expect(id, MockHomeRepository.checkingId);
+      expect(saved.awayUntil, isNotNull);
+
+      // 이미 시작한 확인은 계속된다고 알린다
+      await goTo(tester, c, Routes.home);
+      expect(find.textContaining('이미 여쭤보기 시작한 확인은 끝까지 해요'), findsOneWidget);
+      expect(find.textContaining('이 동안은 여쭤보지 않고'), findsNothing);
+    });
+
+    testWidgets('끊김 홈에도 외출 줄을 보인다', (tester) async {
+      await repo.save(
+        MockHomeRepository.offlineId,
+        LifeSettings(awayUntil: AwayChoice.threeDays.untilFrom(DateTime.now())),
+      );
+      await pumpApp(
+        tester,
+        container(
+          more: [
+            homeRepositoryProvider.overrideWithValue(
+              const _FixedHome(MockHomeRepository.offlineId),
+            ),
+          ],
+        ),
+        signedIn: true,
+        location: Routes.home,
+      );
+      expect(find.textContaining('외출 중 ·'), findsOneWidget);
+    });
+
+    testWidgets('부재 끝내기는 방금 남이 바꾼 값을 지키고, 실패하면 까닭을 알린다', (tester) async {
+      final until = AwayChoice.threeDays.untilFrom(DateTime.now())!;
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(awayUntil: until),
+      );
+      await pumpApp(tester, container(), signedIn: true, location: Routes.home);
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(nightFrom: hm(23), awayUntil: until),
+      );
+      repo.saves.clear();
+      repo.saveError = Exception('offline');
+      await tap(tester, find.text('집에 오셨어요 · 부재 끝내기'));
+      expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
+      expect(find.textContaining('외출 중 ·'), findsOneWidget);
+      repo.saveError = null;
+      await tap(tester, find.text('집에 오셨어요 · 부재 끝내기'));
+      final saved = repo.saves.last.$2;
+      expect((saved.awayUntil, saved.nightFrom), (null, hm(23)));
+    });
+
+    testWidgets('작은 폰(320×568)에서 글자 2배여도 C6가 넘치지 않는다', (tester) async {
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(awayUntil: AwayChoice.threeDays.untilFrom(DateTime.now())),
+      );
+      final c = container();
+      await pumpApp(tester, c, signedIn: true, textScale: 2);
+      tester.view.physicalSize = const Size(320, 568);
+      await goTo(tester, c, Routes.settingsLife);
+      expect(find.text('날짜 고르기'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.text('날짜 고르기'));
+      expect(find.text('이때까지 외출'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await goTo(tester, c, Routes.home);
+      expect(find.textContaining('외출 중 ·'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('가족 음성의 "언제 들려주나요?"도 가구의 값을 따른다', (tester) async {

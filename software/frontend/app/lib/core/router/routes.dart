@@ -31,7 +31,7 @@ abstract final class Routes {
   static const settingsTextSize = '/settings/text-size';
   static const settingsNotifications = '/settings/notifications';
 
-  /// C6 생활 시간 (F14)
+  /// C6 생활 시간 (F14). 고칠 가구(`RegisteredHousehold`)를 `extra`로 넘긴다.
   static const settingsLife = '/settings/life';
 
   /// 음성 바로 보내기 (F12): B10 녹음, B11 전달 상태. 하단 탭 없이 홈 위에 연다.

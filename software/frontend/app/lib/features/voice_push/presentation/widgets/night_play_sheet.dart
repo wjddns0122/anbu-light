@@ -121,7 +121,7 @@ class _NightPlaySheetState extends State<_NightPlaySheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpace.s4,
               children: [
-                Text('밤이에요. 언제 틀까요?', style: AppText.title20),
+                Text('주무시는 시간이에요. 언제 틀까요?', style: AppText.title20),
                 Text('어르신이 주무시고 계실 수 있어요.', style: AppText.body13.muted),
               ],
             ),

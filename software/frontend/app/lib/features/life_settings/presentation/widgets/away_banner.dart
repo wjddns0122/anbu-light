@@ -13,6 +13,7 @@ class AwayBanner extends StatelessWidget {
     required this.until,
     required this.onEnd,
     this.busy = false,
+    this.checking = false,
   });
 
   final DateTime until;
@@ -20,6 +21,9 @@ class AwayBanner extends StatelessWidget {
 
   /// 끝내는 중이면 버튼을 끈다
   final bool busy;
+
+  /// 외출을 켜기 전에 시작한 본인 확인이 아직 도는 중인지. 기기는 그것을 끝까지 한다 (H14).
+  final bool checking;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +53,12 @@ class AwayBanner extends StatelessWidget {
                   '외출 중 · ${awayUntilText(until)}',
                   style: AppText.body15.semibold.withColor(AppColors.blue700),
                 ),
-                Text('이 동안은 여쭤보지 않고 끊김 알림도 쉬어요. 비상 버튼은 그대로예요.', style: blue),
+                Text(
+                  checking
+                      ? '이미 여쭤보기 시작한 확인은 끝까지 해요. 버튼을 누르지 않으시면 알림이 가요.'
+                      : '이 동안은 여쭤보지 않고 끊김 알림도 쉬어요. 비상 버튼은 그대로예요.',
+                  style: blue,
+                ),
                 _EndButton(
                   onPressed: busy ? null : onEnd,
                   style: blue.semibold,

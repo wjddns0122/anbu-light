@@ -748,7 +748,7 @@ void main() {
       await tap(tester, find.text('그만 듣기'));
 
       await tap(tester, find.text('보내기'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsNothing);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
       final s = repo.sent.single;
       expect(s.householdId, 'h1');
       expect(
@@ -798,7 +798,7 @@ void main() {
       await open(tester);
       await recordStop(tester, 2);
       await tap(tester, find.text('보내기'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsOneWidget);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsOneWidget);
       expect(find.text('내일 아침 7시에 기기에서 재생돼요'), findsOneWidget);
       await tap(tester, find.text('아침 7시에 틀기로 보내기'));
       expect(repo.sent.single.playAfter, _kst(25, 7));
@@ -819,7 +819,7 @@ void main() {
       await open(tester, life: late);
       await recordStop(tester, 2);
       await tap(tester, find.text('보내기'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsNothing);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
       expect(repo.sent.single.playAfter, isNull);
       await close(tester);
     });
@@ -861,7 +861,7 @@ void main() {
       await recordStop(tester, 2);
       await tap(tester, find.text('보내기'));
       expect(asked, contains('h3'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsNothing);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
       expect(repo.sent.single.householdId, 'h3');
       await close(tester);
     });
@@ -899,7 +899,7 @@ void main() {
       );
       fail = false;
       await tap(tester, find.text('보내기'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsNothing);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
       expect(repo.sent, hasLength(1));
       await close(tester);
     });
@@ -908,11 +908,27 @@ void main() {
       now = _kst(24, 22, 30);
       await recordWith(tester, () => Completer<LifeSettings>().future);
       await tap(tester, find.text('보내기'));
-      expect(find.text('밤이에요. 언제 틀까요?'), findsNothing);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
-      expect(find.text('밤이에요. 언제 틀까요?'), findsOneWidget);
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsOneWidget);
       expect(repo.sent, isEmpty);
+    });
+
+    testWidgets('다시 읽기가 실패해도 받아 둔 생활 시간으로 정한다', (tester) async {
+      now = _kst(24, 22, 30); // 기본으로는 밤, 이 집은 아직 아니다
+      var fail = false;
+      await recordWith(
+        tester,
+        () async => fail ? throw Exception('offline') : late,
+      );
+      fail = true;
+      container.invalidate(lifeSettingsProvider);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('보내기'));
+      expect(find.text('주무시는 시간이에요. 언제 틀까요?'), findsNothing);
+      expect(repo.sent, hasLength(1));
+      await close(tester);
     });
 
     testWidgets('생활 시간을 읽는 동안 나가려 하면 보내지 않는다', (tester) async {

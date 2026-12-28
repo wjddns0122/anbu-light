@@ -14,6 +14,7 @@ import '../../../core/widgets/badges.dart';
 import '../../../core/widgets/layout.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../calls/presentation/call_elder.dart';
+import '../../device_registration/domain/registration_models.dart';
 import '../../home/domain/home_repository.dart';
 import '../../home/domain/home_state.dart';
 import '../../home/presentation/home_providers.dart';
@@ -81,7 +82,12 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => context.go(Routes.settingsWifi),
               ),
               if (household != null)
-                _LifeRow(householdId: household.householdId),
+                _LifeRow(
+                  home: RegisteredHousehold(
+                    householdId: household.householdId,
+                    alias: household.alias,
+                  ),
+                ),
             ],
           ),
           const SectionLabel('알림'),
@@ -176,13 +182,13 @@ class SettingsScreen extends ConsumerWidget {
 
 /// 생활 시간 (F14): 지금 값 요약 → C6
 class _LifeRow extends ConsumerWidget {
-  const _LifeRow({required this.householdId});
+  const _LifeRow({required this.home});
 
-  final String householdId;
+  final RegisteredHousehold home;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(lifeSettingsProvider(householdId)).value;
+    final settings = ref.watch(lifeSettingsProvider(home.householdId)).value;
     return SettingsRow(
       icon: AppIcons.clock,
       label: '생활 시간',
@@ -202,7 +208,7 @@ class _LifeRow extends ConsumerWidget {
                   ),
               ],
             ),
-      onTap: () => context.go(Routes.settingsLife),
+      onTap: () => context.go(Routes.settingsLife, extra: home),
     );
   }
 }

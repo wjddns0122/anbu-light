@@ -169,7 +169,7 @@ class LifeSettings {
 
 /// 외출·부재 빠른 선택 (C6)
 enum AwayChoice {
-  /// 오늘 18시. 이미 지났으면 내일 18시.
+  /// 오늘 18시. 지났으면 고를 수 없다.
   tonight('오늘 저녁까지'),
 
   /// 내일 18시
@@ -185,11 +185,17 @@ enum AwayChoice {
 
   final String label;
 
-  /// 이 선택의 끝 시각. [pick]은 고른 값을 따로 쓰므로 null.
+  /// [now]에 고를 수 있는 것. 18시가 지나면 "오늘 저녁까지"는 없다.
+  static List<AwayChoice> at(DateTime now) => [
+    for (final c in values)
+      if (c == pick || c.untilFrom(now) != null) c,
+  ];
+
+  /// 이 선택의 끝 시각. [pick]은 고른 값을 따로 쓰므로, 지난 [tonight]은 고를 수 없으므로 null.
   DateTime? untilFrom(DateTime now) => switch (this) {
     tonight => switch (kstDayAt(now, minute: awayEndHour * 60)) {
       final today when today.isAfter(now) => today,
-      _ => kstDayAt(now, days: 1, minute: awayEndHour * 60),
+      _ => null,
     },
     tomorrow => kstDayAt(now, days: 1, minute: awayEndHour * 60),
     threeDays => kstDayAt(now, days: 3, minute: awayEndHour * 60),
