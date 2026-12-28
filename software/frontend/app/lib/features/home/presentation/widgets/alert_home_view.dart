@@ -42,7 +42,15 @@ class _AlertHomeViewState extends ConsumerState<AlertHomeView> {
       // 홈·알림 목록·상세를 다시 읽는다 (AlertActions)
       await ref.read(alertActionsProvider).acknowledge(widget.state.alertId);
     } catch (e) {
-      if (mounted) showAppMessage(context, actionErrorText(e));
+      if (mounted) {
+        showAppMessage(
+          context,
+          actionErrorText(e),
+          // 맨 위에 있는 119 버튼을 가리지 않게 한다
+          atBottom:
+              widget.state.emergency && EmergencyCallButton.isFirst(context),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

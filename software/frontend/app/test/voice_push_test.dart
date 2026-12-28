@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:anbu_guardian/core/platform/system_settings.dart';
 import 'package:anbu_guardian/core/router/app_router.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/domain/alert_models.dart';
@@ -973,6 +974,7 @@ void main() {
       await open(tester);
       await recordStop(tester, 2);
       await tap(tester, find.text('보내기'));
+      await closeMessage(tester);
       await tap(tester, find.byTooltip('뒤로'));
       expect(find.text('보냈는지 확인하지 않고 나갈까요?'), findsOneWidget);
       expect(find.textContaining('보내지 않은 목소리'), findsNothing);
@@ -1025,7 +1027,6 @@ void main() {
       await tester.pumpAndSettle();
       await press(tester, '녹음 멈추기');
       expect(find.textContaining('앞서 녹음한 목소리는 그대로'), findsOneWidget);
-      await closeMessage(tester);
       await tap(tester, find.text('보내기'));
       expect(repo.sent.single.duration, const Duration(seconds: 3));
       await close(tester);
@@ -1051,12 +1052,25 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('마이크 권한이 없으면 알린다', (tester) async {
+    testWidgets('마이크 권한이 없으면 위쪽에 알리고, 설정 열기로 앱 설정을 연다', (tester) async {
+      final pages = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(systemSettingsChannel, (call) async {
+        pages.add(call.method);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(systemSettingsChannel, null),
+      );
       mic.allowed = false;
       await open(tester);
       await press(tester, '녹음 시작하기');
-      expect(find.textContaining('마이크 권한'), findsOneWidget);
-      expect(find.text('설정 열기'), findsOneWidget);
+      final notice = find.textContaining('마이크 권한');
+      expect(notice, findsOneWidget);
+      expect(tester.getRect(notice).bottom, lessThan(800 / 4));
+      await tap(tester, find.text('설정 열기'));
+      expect(pages, ['app']);
+      expect(notice, findsNothing);
     });
 
     testWidgets('가구가 없으면 보내지 않고 등록하라고 한다', (tester) async {

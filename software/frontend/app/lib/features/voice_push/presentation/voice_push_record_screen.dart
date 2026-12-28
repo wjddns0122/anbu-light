@@ -171,20 +171,16 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
   /// 시작하지 못했을 때 돌아갈 상태 (앞서 녹음한 것이 있으면 그대로 둔다)
   _Step get _back => _wav.isEmpty ? _Step.ready : _Step.recorded;
 
-  void _askPermission() => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          '마이크 권한을 켜야 녹음할 수 있어요.',
-          style: AppText.body15.withColor(AppColors.white),
-        ),
-        action: SnackBarAction(
-          label: '설정 열기',
-          onPressed: () => openAppSettings(context),
-        ),
-      ),
+  void _askPermission() {
+    // 화면을 나간 뒤에도 안내가 남아 있을 수 있다. State.context는 그때 쓸 수 없다
+    final context = Navigator.of(this.context, rootNavigator: true).context;
+    showAppMessage(
+      context,
+      '마이크 권한을 켜야 녹음할 수 있어요.',
+      actionLabel: '설정 열기',
+      onAction: () => openAppSettings(context),
     );
+  }
 
   Future<void> _stop() async {
     if (_step != _Step.recording) return;
@@ -329,7 +325,7 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
           sending
               ? '지금 나가면 보냈는지 알려 드리지 못해요.'
               : _unsure
-              ? '이미 갔으면 기기가 틀어요. 보내기를 다시 누르면 확인할 수 있어요.'
+              ? '나가면 이 녹음은 사라져요. 이미 갔으면 기기가 틀어요. 보내기를 다시 누르면 확인할 수 있어요.'
               : '보내지 않은 목소리는 사라져요.',
           style: AppText.body15,
         ),

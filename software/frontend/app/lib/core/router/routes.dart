@@ -1,6 +1,6 @@
 /// 화면 경로. 화면 코드는 문자열 대신 이 값을 쓴다.
 abstract final class Routes {
-  /// A0 글자 크기 (처음 켤 때 로그인 전에 한 번)
+  /// A0 글자 크기 (F13, 처음 켤 때 로그인 전에 한 번)
   static const textSize = '/onboarding/text-size';
 
   static const login = '/login';

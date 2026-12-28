@@ -174,7 +174,7 @@ VoicePushView presentVoicePush(
             ? const TimelineEntry(
                 time: '지금',
                 label: '버튼 소식을 확인하지 못했어요',
-                detail: '연결되면 다시 확인해요',
+                detail: '누르셨는지 아직 알 수 없어요',
                 tone: TimelineTone.neutral,
               )
             : TimelineEntry(

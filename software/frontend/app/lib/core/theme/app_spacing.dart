@@ -89,6 +89,9 @@ abstract final class AppSize {
   /// 줄 오른쪽 끝 시각의 최대 폭 (넘으면 줄을 바꾼다)
   static const double trailingTime = 130;
 
+  /// 위쪽 안내(AppNotice)의 최대 폭 (넓은 화면에서 한 줄이 너무 길어지지 않게)
+  static const double noticeMaxWidth = 560;
+
   /// A7 녹음 멈춤 버튼과 안쪽 네모
   static const double recordButton = 80;
   static const double recordStop = 26;

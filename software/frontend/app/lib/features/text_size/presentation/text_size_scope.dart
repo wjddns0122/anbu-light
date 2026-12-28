@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/text_size.dart';
 import 'text_size_providers.dart';
 
-/// 고른 글자 크기(A0)를 앱 전체에 적용한다. `MaterialApp.builder`에 둔다.
+/// 고른 글자 크기(F13, A0)를 앱 전체에 적용한다. `MaterialApp.builder`에 둔다.
 /// 휴대폰의 글자 크기에 곱하고, 화면이 넘치지 않게 [maxScale]에서 멈춘다.
 class TextSizeScope extends ConsumerWidget {
   const TextSizeScope({super.key, required this.child});
