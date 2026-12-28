@@ -693,6 +693,8 @@ void main() {
       await open(tester, _Push(), status);
       await tap(tester, find.text('시험 알림 보내기'));
       expect(find.textContaining('"중요 알림 소리"를 먼저'), findsOneWidget);
+      // 켜라고 한 이름의 줄이 화면에 있다
+      expect(find.text('중요 알림 소리'), findsOneWidget);
     });
 
     testWidgets('시험 알림을 띄우고, 못 띄우면 그렇다고 한다', (tester) async {

@@ -2,11 +2,11 @@
 
 담당: 김용현. 디자인 기준: Figma "R2 shadcn 차트 · 전체 화면" 페이지의 A0~A8, B1~B9, C1~C5.
 
-글자 크기(A0)는 처음 켤 때 로그인 전에 한 번 묻는다 (보통 1.0 · 크게 1.15 · 아주 크게 1.3). 고른 배율을 휴대폰의 글자 크기에 곱해 앱 전체(`MaterialApp.builder`의 `TextSizeScope`)에 적용하고, 2배에서 멈춘다. 고른 값은 이 폰에만 둔다(`SharedPreferences`). 설정 → 글자 크기에서 바꾼다. 개발용 실행과 시험은 "보통"을 고른 것으로 친다.
+글자 크기(A0)는 처음 켤 때 로그인 전에 한 번 묻는다 (보통 1.0 · 크게 1.15 · 아주 크게 1.3). 고른 배율을 휴대폰의 글자 크기에 곱해 앱 전체(`MaterialApp.builder`의 `TextSizeScope`)에 적용하고, 2배에서 멈춘다. 고른 값은 이 폰에만 둔다(`SharedPreferences`). 설정 → 글자 크기에서 바꾼다. 시험은 "보통"을 고른 것으로 친다.
 
 로그인(F2)은 Supabase Auth 이메일 6자리 코드로, 알림(F4: 목록·상세·확인·방문 요청·닫기·처리 완료)은 I3의 `alerts`·`alert_actions`·`device_status`·`hourly_activity`와 함수로 연결했다 (`features/alerts/data/supabase_alert_repository.dart`, 서버 값 → 화면 글자는 `alert_presenter.dart`). 홈(F3)은 `household_status`·`hourly_activity`·`device_status`로 연결했다 (`features/home/data/supabase_home_repository.dart`, `home_presenter.dart`). 가구를 고르지 않았으면 가장 급한 가구(`status_rank` 순서)를 보이고, 연결된 가구가 없으면 "연결된 가구가 없어요"를 보인다. 로그인해 있는 동안 홈·알림·활동은 1분마다, 앱으로 돌아올 때, 푸시를 눌러 열 때, 알림을 처리한 뒤 서버에서 다시 읽는다. 켜져 있는 동안 푸시가 와도 바로 다시 읽는다. 다시 읽기가 실패하면 받아 둔 화면을 두고 옛 값일 수 있다고 알린다. 판정값(무동작 8시간, 3번 여쭤봄, 15℃·33℃)은 I3 7절대로 앱 상수다. 활동(F8)은 `hourly_activity`·`alerts`·`device_status`로 연결했다 (`features/activity/data/supabase_activity_repository.dart`, `activity_presenter.dart`). 기록이 없는 시간은 0이 아니라 빈 칸으로 보이고(I3 7절), 서버가 시험 모드 기록을 집계에서 빼므로 시험 모드 기기는 0회 대신 "시험 모드라 … 넣지 않았어요"를 보인다. 알림 이유는 지난 30일의 시험이 아닌 알림만 센다. 개발용 화면과 시험은 기능마다 `data/mock_*_repository.dart`의 가짜 데이터를 쓴다. 기기 등록(F10)은 `register_device`로 연결했다 (`features/device_registration/data/supabase_registration_repository.dart`). 카메라(`mobile_scanner`)로 QR을 읽거나 번호와 등록 코드를 직접 넣는다. 카메라가 없는 곳(시험, Chrome)은 카메라 칸을 누르면 개발용 QR을 읽은 것으로 친다. 이미 가구가 있으면 로그인 뒤 등록을 건너뛴다. 등록 코드는 화면·경로·로그에 남기지 않는다. 푸시(F5)는 FCM으로 받는다. 가족 음성(F9)은 폰에서 16 kHz 모노 WAV로 녹음해(`record`) Storage 버킷 `voice`에 올리고 `add_voice_message`로 남긴다 (`features/voice/data/supabase_voice_repository.dart`). 폰이 16 kHz를 주지 않으면 44.1 kHz로 녹음해 앱에서 바꾼다. 녹음한 소리는 저장하기 전까지 메모리에만 있고 파일로 남기지 않는다. 카메라처럼 마이크·스피커도 시험과 Chrome에서는 가짜를 쓴다.
 와이파이 설정(A6)은 앱이 `WifiNetworkSpecifier`(Android 10 이상)로 기기의 설정용 AP에 붙어 기기의 HTTP API(`http://192.168.4.1/api/...`)로 집 와이파이를 보낸다 (`features/device_registration/data/platform_device_wifi_client.dart`, `MainActivity.kt`). 붙지 못하거나 낮은 버전이면 휴대폰 설정으로 직접 연결하는 안내를 보인다. 시험과 Chrome은 가짜 기기를 쓴다.
-아직 연결하지 않은 버튼은 누르면 "아직 준비 중인 기능이에요"가 뜬다 (`notReady(` 로 찾는다). 119 전화는 실제 전화 앱을 연다. "위급하면 119"는 위급할 때만 보인다 (팀장 결정 12.24): 진행 중인 알림의 상세(B5·온도·끊김)와 알림 상태의 홈은 화면 아래에 띠를 고정하고, 비상(B6 상세, B9 홈)은 띠 대신 큰 "119에 전화하기" 버튼이 먼저 있다. 로그인·등록·정상 홈·목록·활동·설정에는 두지 않는다.
+아직 연결하지 않은 버튼은 누르면 "아직 준비 중인 기능이에요"가 뜬다 (`notReady(` 로 찾는다). 119 전화는 실제 전화 앱을 연다. "위급하면 119"는 위급할 때만 보인다 (팀장 결정 12.24): 진행 중인 알림의 상세(B5·온도·끊김)와 알림 상태의 홈은 화면 아래에 띠를 고정하고, 비상(B6 상세, B9 홈)은 띠 대신 큰 "119에 전화하기" 버튼이 먼저 있다. 상세나 홈을 읽지 못했으면 비상일 수 있으므로 띠를 보인다. 로그인·등록·정상 홈·목록·활동·설정에는 두지 않는다.
 나중에 Supabase(I3)로 바꿀 때는 `domain/*_repository.dart` 인터페이스의 새 구현을 만들고 `presentation/*_providers.dart`의 Provider만 바꾸면 된다.
 
 ## 실행
@@ -51,7 +51,7 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 
 - 저장소 경로에 한글이 있으면(`C:\Users\김용현\...`) `flutter analyze`의 분석 서버가 멈춘다. `subst A: <저장소 경로>`로 영문 드라이브를 만들어 그 안에서 돌린다.
 - CI는 APK를 만들지 않는다 (analyze·test만). 폰에 설치해 볼 APK는 `flutter build apk --debug --dart-define-from-file=config/supabase.json`으로 직접 빌드한다. 설정 파일을 빼면 가짜 로그인으로 빌드된다.
-- 디버그 빌드에서 첫 화면(A1)의 로고를 길게 누르면 **화면 목록(`/dev`)**이 열린다. 21장을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다. B4 푸시 알림은 여기서만 본다.
+- 디버그 빌드에서 첫 화면(A1)의 로고를 길게 누르면 **화면 목록(`/dev`)**이 열린다. 화면을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다. B4 푸시 알림은 여기서만 본다.
 
 ## 구조
 
@@ -88,6 +88,8 @@ test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서�
 | B5·B6 "확인했어요" | 답 고르기(B7)를 엶 | 확인함만 남기고 알림은 열어 둠 | PRD 5장 `발생 → 확인함 → (방문 요청) → 종료` |
 | B7 답 | 방문 요청 포함 5개 | 정상·외출·병원·119 이송·기기 문제·오작동 6개. 방문 요청은 B5·B6의 따로 버튼 | PRD 5장 종료 사유, DB `close_reason` |
 | 홈 알림 상태 | 없음 | 알림 요약 + 상세로 가기 + 119 띠 | PRD F3 "알림" 상태 |
+| A3 채널·배터리 설명 | "중요 알림 채널 · 소리·진동, 잠금 화면에 바로 표시", "앱이 꺼져 있어도 알림을 받아요" | "중요 알림 소리 · "어르신 알림"이 소리로 와요", "빼 두면 알림이 늦지 않게 와요" | 휴대폰 설정에 보이는 채널 이름을 적음. 앱은 소리만 확인하고, 예외로 두지 않아도 알림은 옴 |
+| B6·B9 119 버튼 | 요약 카드 아래 | 같음. 글자가 1.5배보다 크면 요약 카드 위 | 큰 글자에서 첫 화면 밖으로 밀림 |
 | B9 홈 · 비상 | 오늘 시간대별 움직임 카드 | 움직임 카드 대신 처리 상황 글과 "알림 열고 처리하기" | 알림 상태의 홈은 시간별 움직임을 읽지 않음, 닫기는 상세에서 |
 | B1 정상 시각 | "10:05" | "10:05 기준" | 디자인 규칙 "시각을 같이 쓴다" |
 | 작은 버튼 | 28~44 | 모양은 그대로, 누르는 곳은 48 이상 | Android 접근성 48dp |
