@@ -46,6 +46,7 @@ void _screens(double scale, TextSize size, String name) {
     Routes.voice,
     Routes.voiceRecord,
     Routes.settingsWifi,
+    Routes.settingsNotifications,
     Routes.settingsProfile,
     Routes.settingsTextSize,
     Routes.settingsLife,

@@ -11,6 +11,7 @@ class SettingsRow extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
+    this.detail,
     this.trailing,
     this.onTap,
     this.showChevron = true,
@@ -21,6 +22,9 @@ class SettingsRow extends StatelessWidget {
 
   final AppIcons icon;
   final String label;
+
+  /// 이름 아래 작은 글
+  final String? detail;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool showChevron;
@@ -67,11 +71,18 @@ class SettingsRow extends StatelessWidget {
                 )
               else ...[
                 Expanded(
-                  child: Text(
-                    label,
-                    style: danger
-                        ? AppText.body15.withColor(AppColors.red700)
-                        : AppText.body15,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: danger
+                            ? AppText.body15.withColor(AppColors.red700)
+                            : AppText.body15,
+                      ),
+                      if (detail case final d?)
+                        Text(d, style: AppText.caption12.muted),
+                    ],
                   ),
                 ),
                 ?trailing,

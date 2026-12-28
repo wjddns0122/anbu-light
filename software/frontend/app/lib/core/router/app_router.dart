@@ -150,6 +150,11 @@ final _routes = <RouteBase>[
                 builder: (_, _) => const LifeSettingsScreen(),
               ),
               GoRoute(
+                path: 'notifications',
+                builder: (_, _) =>
+                    const NotificationPermissionScreen(fromSettings: true),
+              ),
+              GoRoute(
                 path: 'voice',
                 builder: (_, _) => const FamilyVoiceScreen(),
                 routes: [

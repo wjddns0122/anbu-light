@@ -26,6 +26,7 @@ abstract final class Routes {
   static const voiceRecord = '/settings/voice/record';
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
+  static const settingsNotifications = '/settings/notifications';
 
   /// C6 생활 시간 (F14)
   static const settingsLife = '/settings/life';

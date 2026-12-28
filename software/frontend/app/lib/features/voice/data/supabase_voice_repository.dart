@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/server_read.dart';
 import '../domain/voice_models.dart';
 import '../domain/voice_repository.dart';
 
@@ -62,7 +63,9 @@ class SupabaseVoiceRepository implements VoiceRepository {
             path,
             wav,
             fileOptions: const FileOptions(contentType: 'audio/wav'),
-          );
+          )
+          // 여기서 끊어야, 늦게 올라간 옛 목소리가 새 목소리를 덮지 않는다
+          .timeout(voiceTransferTimeout);
     } on StorageException catch (e) {
       // 같은 파일이 이미 있으면, 올라갔는데 응답만 못 받은 것이다. 이어서 남긴다.
       final uploaded = e.statusCode == '409' || e.error == 'Duplicate';
@@ -71,14 +74,16 @@ class SupabaseVoiceRepository implements VoiceRepository {
       }
     }
     try {
-      await _client.rpc<void>(
-        'add_voice_message',
-        params: {
-          'p_household_id': householdId,
-          'p_storage_path': path,
-          'p_duration_ms': duration.inMilliseconds,
-        },
-      );
+      await _client
+          .rpc<void>(
+            'add_voice_message',
+            params: {
+              'p_household_id': householdId,
+              'p_storage_path': path,
+              'p_duration_ms': duration.inMilliseconds,
+            },
+          )
+          .timeout(serverTimeout);
     } on PostgrestException catch (e) {
       throw VoiceException(switch (e.message) {
         'not_guardian' => '이 가구의 보호자만 목소리를 바꿀 수 있어요.',
