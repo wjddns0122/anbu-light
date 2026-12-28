@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:anbu_guardian/core/router/app_router.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
+import 'package:anbu_guardian/core/widgets/charts/app_bar_chart.dart';
 import 'package:anbu_guardian/features/activity/data/activity_presenter.dart';
 import 'package:anbu_guardian/features/activity/data/mock_activity_repository.dart';
 import 'package:anbu_guardian/features/activity/domain/activity_models.dart';
@@ -48,6 +49,9 @@ class _Repo extends MockLifeSettingsRepository {
   final bool notReady;
   Object? saveError;
   Object? fetchError;
+
+  /// 서버는 저장했지만 답이 오지 않는다
+  bool lostReply = false;
   final saves = <(String, LifeSettings)>[];
 
   /// 있으면 저장이 이것을 기다린다 (느린 인터넷)
@@ -65,6 +69,7 @@ class _Repo extends MockLifeSettingsRepository {
     await saving?.future;
     if (saveError case final e?) throw e;
     await super.save(householdId, value);
+    if (lostReply) throw TimeoutException('늦은 답');
   }
 }
 
@@ -386,7 +391,7 @@ void main() {
       expect(fallback.nightFrom, defaultNightFrom);
     });
 
-    test('저장 함수에 세 값을 보내고, 오류를 읽을 수 있는 글로 바꾼다', () async {
+    test('저장 함수에 가구와 네 값을 보내고, 오류를 읽을 수 있는 글로 바꾼다', () async {
       final sent = <http.Request>[];
       Object? error;
       final repo = SupabaseLifeSettingsRepository(
@@ -973,6 +978,60 @@ void main() {
       expect(find.text(awayUntilText(tomorrow)), findsOneWidget);
     });
 
+    testWidgets('고치지 않은 외출이 방금 끝났어도 다른 값을 저장한다', (tester) async {
+      var now = DateTime.now();
+      final end = now.add(const Duration(hours: 1));
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(awayUntil: end),
+      );
+      await pumpApp(
+        tester,
+        container(
+          more: [lifeSettingsClockProvider.overrideWithValue(() => now)],
+        ),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      expect(find.text('3일'), findsOneWidget); // 외출 중으로 열렸다
+      now = end.add(const Duration(seconds: 20));
+      await tap(tester, find.text('4시간'));
+      await tap(tester, find.text('저장'));
+      final saved = repo.saves.last.$2;
+      expect((saved.idleLimitMin, saved.awayUntil), (240, null));
+    });
+
+    testWidgets('답은 오지 않았지만 저장됐으면 못 했다는 글을 지운다', (tester) async {
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('4시간'));
+      repo.saveError = Exception('offline');
+      await tap(tester, find.text('저장'));
+      expect(find.textContaining('저장하지 못했어요'), findsOneWidget);
+      repo.saveError = null;
+      repo.lostReply = true;
+      await tap(tester, find.text('저장'));
+      expect(find.textContaining('저장하지 못했어요'), findsNothing);
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(locationOf(router), Routes.settings);
+    });
+
+    testWidgets('다른 가족이 켠 외출은 1분 안에 홈에 보인다', (tester) async {
+      await pumpApp(tester, container(), signedIn: true, location: Routes.home);
+      expect(find.textContaining('외출 중 ·'), findsNothing);
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(awayUntil: AwayChoice.threeDays.untilFrom(DateTime.now())),
+      );
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('외출 중 ·'), findsOneWidget);
+    });
+
     testWidgets('고치지 않았거나 되돌렸으면 묻지 않고 나간다', (tester) async {
       final router = await pumpApp(
         tester,
@@ -1435,6 +1494,11 @@ void main() {
         location: Routes.activity,
       );
       expect(find.text('주무시는 시간 23:00~06:30'), findsOneWidget);
+      final bands = tester
+          .widgetList<AppBarChart>(find.byType(AppBarChart))
+          .expand((c) => c.bands)
+          .map((b) => (b.from, b.to));
+      expect(bands, [(0, 6.5), (23, 24)]);
       expect(find.textContaining('22~7시'), findsNothing);
     });
 

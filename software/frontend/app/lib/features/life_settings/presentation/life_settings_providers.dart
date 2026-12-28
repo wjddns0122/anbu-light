@@ -41,7 +41,7 @@ class LifeSettingsActions {
     }
   }
 
-  /// 방금 읽은 값에서 [change]한 것을 저장하고 돌려준다. 다섯 값을 함께 저장하므로,
+  /// 방금 읽은 값에서 [change]한 것을 저장하고 돌려준다. 네 값을 함께 저장하므로,
   /// 화면의 옛 값이 남이 방금 바꾼 것(외출 등)을 되돌리지 않게 다시 읽는다.
   Future<LifeSettings> edit(
     String householdId,

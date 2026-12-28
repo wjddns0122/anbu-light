@@ -134,14 +134,13 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   bool get _open => _ready && !_busy;
 
   /// 고치고 저장하지 않은 것이 있는지
-  bool get _unsaved {
-    final s = _base;
-    return _busy ||
-        _from != s.nightFrom ||
-        _to != s.nightTo ||
-        _idle != _idleOf(s) ||
-        _awayEdited && _awayDiffers(s);
-  }
+  bool get _unsaved => _busy || _differs(_base);
+
+  bool _differs(LifeSettings s) =>
+      _from != s.nightFrom ||
+      _to != s.nightTo ||
+      _idle != _idleOf(s) ||
+      _awayEdited && _awayDiffers(s);
 
   bool _awayDiffers(LifeSettings s) =>
       _away != s.isAway(_now()) || _away && _until != s.awayUntil;
@@ -244,7 +243,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   }
 
   /// 다시 읽은 값(다른 가족이나 기관이 바꾼 것)이 오면 고치지 않은 칸은 그것을 따른다.
-  /// 다섯 값을 함께 저장하므로, 옛 값을 두면 남이 정한 외출 등을 되돌리게 된다.
+  /// 네 값을 함께 저장하므로, 옛 값을 두면 남이 정한 외출 등을 되돌리게 된다.
   @override
   void didUpdateWidget(_LifeForm old) {
     super.didUpdateWidget(old);
@@ -252,6 +251,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     if (identical(old.settings, now)) return;
     final was = _savedValue ?? old.settings;
     _savedValue = null;
+    final edited = _differs(was);
     if (_from == was.nightFrom) _from = now.nightFrom;
     if (_to == was.nightTo) _to = now.nightTo;
     if (_idle == _idleOf(was)) _idle = _idleOf(now);
@@ -260,6 +260,8 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
       _awayEdited = false;
       _readAway();
     }
+    // 답이 늦어 실패로 보았지만 저장된 것이었다
+    if (edited && !_differs(now)) _error = null;
   }
 
   Future<void> _pickNight({required bool start}) async {
@@ -311,6 +313,12 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     });
   }
 
+  /// 고른 외출 끝 시각의 문제. 고치지 않은 외출이 방금 끝난 것은 문제가 아니다.
+  String? _awayProblem(DateTime now) => switch (_until) {
+    final until? when _away && _awayEdited => awayError(until, now),
+    _ => null,
+  };
+
   Future<void> _save() async {
     if (_busy) return;
     if (!_ready) {
@@ -322,7 +330,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     final problem =
         nightError(_from, _to) ??
         idleError(_from, _to, _idle) ??
-        (until == null ? null : awayError(until, now));
+        _awayProblem(now);
     if (problem != null) {
       showAppMessage(context, problem);
       return;
@@ -379,9 +387,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     final nightProblem = nightError(_from, _to);
     final idleProblem = idleError(_from, _to, _idle);
     final until = _until;
-    final awayProblem = _away && until != null
-        ? awayError(until, _now())
-        : null;
+    final awayProblem = _awayProblem(_now());
     final red = AppText.body14.withColor(AppColors.red700);
     Widget value(int minute) => Text(
       clockText(minute),
