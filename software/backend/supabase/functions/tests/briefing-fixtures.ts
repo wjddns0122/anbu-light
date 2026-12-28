@@ -102,6 +102,15 @@ export const HOMES = {
     motion: [null, null],
     testMode: true,
   },
+  /** 한 집에 열린 무응답과 비상이 함께 있다. */
+  twoAlerts: {
+    row: row(10, "공릉 10호", { status: "emergency", status_rank: 1, agency_alert_count: 2 }),
+    alerts: [
+      alert(10, "no_response", "28 05:40", { stage: "agency" }),
+      alert(10, "emergency", "28 13:00", { stage: "agency" }),
+    ],
+    motion: [3, 3],
+  },
   /** 조용한 주. */
   quiet: { row: row(6, "상계 11호"), motion: [2, 2] },
   /** 기기는 있지만 기록이 한 번도 없다. */
@@ -130,7 +139,8 @@ export const HOMES = {
 } satisfies Record<string, Home>;
 
 export type HomeName = keyof typeof HOMES;
-export const ALL_HOMES = Object.keys(HOMES) as HomeName[];
+/** 여덟 곳. twoAlerts는 따로 쓴다. */
+export const ALL_HOMES = (Object.keys(HOMES) as HomeName[]).filter((name) => name !== "twoAlerts");
 
 function activity(home: Home): ActivityRow[] {
   const household_id = home.row.household_id;

@@ -15,6 +15,8 @@ export type MaskedQuestion = {
   text: string;
   /** 질문에 나온 등록된 가구 (나온 순서, 겹치지 않게). */
   householdIds: string[];
+  /** 집 이름처럼 쓴, 등록되지 않은 말 ("상계 9호"). 글에서는 "어느 집"으로 바꾼다. */
+  unknownNames: string[];
 };
 
 export type Mask = {
@@ -27,17 +29,51 @@ export type Mask = {
 };
 
 const LABEL = /가구\s*([A-Z]+)(?![A-Za-z])(으로|로|은|는|이|가|을|를|과|와)?(?![가-힣])|가구\s*([A-Z]+)(?![A-Za-z])/g;
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
 
-// 숫자가 8개 이상 이어지거나(사이의 띄어쓰기·줄표·점·괄호는 넘긴다) 1234-5678 꼴인 것. 한글로 읽은 번호도 본다.
-const PHONES = [
-  /\+?\d(?:[\s().\-–—]{0,3}\d){7,}/g,
-  /\d{3,4}[\s.\-–—]\d{4}(?!\d)/g,
-  /[공영일이삼사오육륙칠팔구](?:[\s\-]?[공영일이삼사오육륙칠팔구]){7,}/g,
-];
+// 숫자가 8개 이상 이어지거나 1234-5678 꼴인 것. 숫자 사이에는 글자와 숫자가 아닌 것이면 무엇이든 세 개까지 넘긴다.
+// 자판의 ㅡ(U+3161)는 글자로 분류되고 NFKC를 거치면 U+1173이 되므로 따로 적는다. 한글로 읽은 번호도 본다.
+const SEP = "(?:[^\\p{L}\\p{N}]|[\\u3161\\u1173])";
+const SPOKEN = "[공영일이삼사오육륙칠팔구]";
+const PHONE = `\\+?\\d(?:${SEP}{0,3}\\d){7,}|\\d{3,4}${SEP}{1,3}\\d{4}(?!\\d)|${SPOKEN}(?:${SEP}?${SPOKEN}){7,}`;
 
 export function maskPhones(text: string): string {
-  return PHONES.reduce((result, pattern) => result.replace(pattern, "(번호)"), text);
+  return text.replace(new RegExp(PHONE, "gu"), "(번호)");
+}
+
+// 별칭 바로 뒤에 붙을 수 있는 말. 이 밖의 한글이 붙으면 다른 낱말의 일부로 본다 ("상계동 가" + "구").
+const SUFFIX =
+  "(?:은|는|이|가|을|를|의|에|도|만|과|와|랑|이랑|로|으로|께|께서|께서는|에서|에게|한테|하고|부터|까지|보다|처럼|마다|네|님|댁|집|쪽|어르신|할머니|할아버지|요|이요|야|이야|인데|인가|인가요|이에요|예요|입니다|라고|이라고|이나|나)";
+const PUNCT = "[\\s\\p{P}\\p{S}]*";
+
+/** 띄어쓰기, 문장 부호, 대소문자를 뺀 별칭. 이것이 같으면 같은 이름으로 본다. */
+const aliasKey = (alias: string) => alias.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const script = (char: string) => /[0-9]/.test(char) ? "digit" : /[a-z]/i.test(char) ? "latin" : "other";
+
+function aliasPattern(alias: string): string {
+  const parts = alias.normalize("NFKC").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  // 별칭에 띄어쓰기나 부호가 있던 곳과, 한글과 숫자·영문이 바뀌는 곳에서만 사이를 벌려 쓴 것을 받아들인다.
+  const body = parts.map((part) =>
+    [...part].map((c, i, all) => (i > 0 && script(all[i - 1]) !== script(c) ? PUNCT : "") + escape(c)).join("")
+  ).join(PUNCT);
+  const first = script(parts[0][0]);
+  const last = script(parts.at(-1)!.at(-1)!);
+  const start = first === "digit" ? "(?<![0-9])" : first === "latin" ? "(?<![A-Za-z])" : "(?<![가-힣])";
+  // "상계 1호"의 "호"처럼 숫자 뒤의 글자로 끝나면 다른 낱말과 섞이지 않으므로 "상계 1호어때"도 받아들인다.
+  const afterDigit = /\d[가-힣]$/.test(parts.at(-1)!);
+  const end = afterDigit ? "" : last === "digit" ? "(?![0-9])" : last === "latin" ? "(?![A-Za-z])" : `(?=${SUFFIX}{0,2}(?![가-힣]))`;
+  return start + body + end;
+}
+
+// 집 이름처럼 보이는 말: "상계 9호", "공릉동 C". 등록된 별칭과 앞 글자가 같으면 "호"가 없어도 본다 ("상계 9").
+const COUNTED = "\\s*(?:일|건|월|분|시|곳|번|개|명|주|층|도|회)";
+function namePattern(rows: HouseholdRow[]): string {
+  const heads = new Set(rows.flatMap((r) => /^([가-힣]{2,})[\s\p{P}]*[0-9]/u.exec(r.alias.normalize("NFKC"))?.[1] ?? []));
+  return [
+    `(?<![가-힣])[가-힣]{2,10}[\\s\\p{P}]{0,2}\\d{1,4}\\s*호`,
+    `(?<![가-힣])[가-힣]{1,9}동\\s*[A-Za-z](?![A-Za-z])`,
+    ...[...heads].map((head) => `(?<![가-힣])${head}${PUNCT}\\d{1,4}(?!\\d|${COUNTED})`),
+  ].join("|");
 }
 
 export function createMask(rows: HouseholdRow[]): Mask {
@@ -45,18 +81,20 @@ export function createMask(rows: HouseholdRow[]): Mask {
   const aliasOf = new Map(rows.map((row, i) => [letters(i), row.alias]));
   const label = (id: string) => `가구 ${byId.get(id) ?? "?"}`;
 
-  // 긴 별칭을 먼저 찾는다. 띄어쓰기와 대소문자는 달라도 같은 별칭으로 본다.
-  // "상계 1호"가 "상계 11호"나 "상계 1호점"의 일부로 잡히지 않게, 숫자나 영문으로 끝나면 뒤 글자를 본다.
-  const aliases = rows
-    .map((row) => ({ id: row.household_id, key: row.alias.normalize("NFKC").replace(/\s+/g, "") }))
-    .filter((item) => item.key.length > 0)
-    .sort((a, b) => b.key.length - a.key.length);
-  const patterns = aliases.map(({ id, key }) => {
-    const body = [...key].map(escape).join("\\s*");
-    const start = /^[0-9]/.test(key) ? "(?<![0-9])" : /^[a-z]/i.test(key) ? "(?<![A-Za-z])" : "";
-    const end = /[0-9]$/.test(key) ? "(?![0-9])" : /[a-z]$/i.test(key) ? "(?![A-Za-z])" : "";
-    return { id, source: `${start}${body}${end}` };
-  });
+  // 같은 이름의 집이 여럿이면 한 묶음으로 찾아 모두 돌려준다. 긴 별칭을 먼저 찾는다.
+  const groups = new Map<string, { ids: string[]; sources: Set<string> }>();
+  for (const row of rows) {
+    const key = aliasKey(row.alias);
+    if (!key) continue;
+    const group = groups.get(key) ?? { ids: [], sources: new Set() };
+    group.ids.push(row.household_id);
+    group.sources.add(aliasPattern(row.alias));
+    groups.set(key, group);
+  }
+  const patterns = [...groups].sort(([a], [b]) => b.length - a.length)
+    .map(([, g]) => ({ ids: g.ids, source: [...g.sources].join("|") }));
+
+  const names = namePattern(rows);
 
   return {
     label,
@@ -69,21 +107,21 @@ export function createMask(rows: HouseholdRow[]): Mask {
       }),
     question(raw) {
       const text = raw.normalize("NFKC");
-      const found: { at: number; id: string }[] = [];
-      // 별칭과, 질문한 사람이 직접 쓴 "가구 B"를 한 번에 찾는다. 뒤의 것은 우리가 붙인 이름과 섞이지 않게 지운다.
-      const all = patterns.map((p, i) => `(?<h${i}>${p.source})`).concat("(?<typed>가구\\s*[A-Za-z]+(?![A-Za-z]))");
-      const masked = text.replace(new RegExp(all.join("|"), "gi"), (...args) => {
+      const found: string[] = [];
+      const unknownNames: string[] = [];
+      // 전화번호를 먼저, 그다음 별칭과 질문한 사람이 직접 쓴 "가구 B"를 한 번에 찾는다.
+      // 직접 쓴 이름은 우리가 붙인 이름과 섞이지 않게 지운다.
+      const all = [`(?<phone>${PHONE})`, ...patterns.map((p, i) => `(?<h${i}>${p.source})`), "(?<typed>가구\\s*[A-Za-z]+(?![A-Za-z]))", `(?<name>${names})`];
+      const masked = text.replace(new RegExp(all.join("|"), "giu"), (...args) => {
         const groups = args.at(-1) as Record<string, string | undefined>;
-        const at = args.at(-3) as number;
+        if (groups.phone !== undefined) return "(번호)";
+        if (groups.name !== undefined) unknownNames.push(groups.name.trim());
         const index = patterns.findIndex((_, i) => groups[`h${i}`] !== undefined);
         if (index < 0) return "어느 집";
-        found.push({ at, id: patterns[index].id });
-        return label(patterns[index].id);
+        found.push(...patterns[index].ids);
+        return label(patterns[index].ids[0]);
       });
-      return {
-        text: maskPhones(masked),
-        householdIds: [...new Set(found.sort((a, b) => a.at - b.at).map((item) => item.id))],
-      };
+      return { text: masked, householdIds: [...new Set(found)], unknownNames: [...new Set(unknownNames)] };
     },
   };
 }

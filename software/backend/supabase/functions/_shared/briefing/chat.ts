@@ -30,12 +30,32 @@ export type ChatResult = {
 };
 
 export const MAX_QUESTION_LENGTH = 200;
+/** 정규식을 돌리기 전에 자르는 길이. 정규식은 중간에 멈출 수 없어 시간 한도를 넘길 수 있다. */
+const HARD_LENGTH = 1000;
 
 // ---------- 규칙 ----------
 
-// 위급은 넓게 잡는다. 잘못 잡아도 119 안내와 지금 상태를 보여 줄 뿐이다.
-const EMERGENCY =
-  /쓰러|미끄러|생명|의식|기절|실신|숨[을이]?\s*(?:안|못|멎|가쁘|막)|호흡|심정지|심장|피[를가]\s*(?:흘|나|많)|출혈|다치|다쳤|다친|넘어[지졌진]|낙상|골절|죽[었은는을]|사망|돌아가(?:셨|신|시)|살려|위독|위급|응급|구급|불[이]?\s*(?:났|나고|난)|화재|연기|가스\s*(?:냄|누)|119\s*(?:에|를|로)?\s*(?:불|부르|부를|전화|신고|연락)|큰일\s*(?:났|난)/;
+// 위급은 넓게 잡는다. 잘못 잡아도 119 안내와 지금 상태를 보여 줄 뿐이다. 가리기 전의 글로 본다.
+const EMERGENCY = new RegExp(
+  [
+    "쓰러", "쓰려(?:져|졌|지)", "미끄러", "생명", "의식", "기절", "실신", "호흡", "심정지", "심장", "질식", "마비", "발작", "경련", "신음", "비명", "기척",
+    "숨[을이도]?\\s*(?:안|못|멎|멈|쉬지|가쁘|막|차|거칠|넘어)", "숨소리", "피[를가]\\s*(?:흘|나|많|토)", "출혈", "골절", "화상", "감전",
+    "다치", "다쳤", "다친", "넘어[지졌진]", "낙상", "죽", "사망", "돌아가(?:셨|신|시)", "자살", "자해", "목을?\\s*(?:맸|매|졸)", "뛰어내",
+    "살려", "도와\\s*달", "위독", "위급", "응급", "구급", "구조", "[앰엠][뷸블]런스", "큰일",
+    "불[이]?\\s*(?:났|나고|나서|난|붙)", "불이야", "화재", "연기", "가스", "타는\\s*냄새", "탄\\s*냄새",
+    "(?:안|못)\\s*(?:움직|일어나|깨어)", "(?:움직이|일어나|깨어나)지\\s*(?:를\\s*|도\\s*)?(?:않|못|안)",
+    "움직임[이은도]?\\s*(?:(?:전혀|통|아예|하나도|계속|거의)\\s*)?(?:없|안|않)",
+    "(?:반응|대답|인기척)[이을도은]?\\s*(?:(?:전혀|통|아예)\\s*)?(?:없|안|않)",
+    "토하", "토했", "구토", "떨고", "(?:몸|손|발)[을이도]?\\s*(?:떠|떨)", "변을\\s*당", "굴[렀러]", "가슴", "쿵",
+    "누워\\s*(?:계|있)", "엎드려", "축\\s*(?:처|쳐|늘어)", "문[을도]?\\s*(?:아무리\\s*)?두드려도", "불러도",
+    "(?:전화|연락)[을를이가도]?\\s*(?:(?:계속|통|전혀)\\s*)?(?:안\\s*(?:받|되|돼|닿)|못\\s*받)",
+    "(?<!방문.*)확인[이도은]?\\s*안\\s*(?:되는데|되네|되고|돼)",
+  ].join("|"),
+);
+// 119는 언제나 위급으로 보되, "119 이송으로 끝난 알림은 몇 건"처럼 통계를 묻는 것만 뺀다.
+const CALL_119 = /(?<!\d)119(?!\d)/;
+const EMS_STATS = /119[로에]?\s*이송.*(?:알림|건|종료|끝|사유|몇|정리)/;
+const isEmergency = (text: string) => EMERGENCY.test(text) || (CALL_119.test(text) && !EMS_STATS.test(text));
 const MEDICAL =
   /치매|파킨슨|수면제|정신과|우울|건강|질병|질환|아프|아픈|아파|통증|증상|진단|치료|진료|처방|복용|복약|(?<![요예계절])약[을은이]?\s*(?:먹|드|챙|복)|혈압|당뇨|뇌졸중|중풍|감기|열이\s*(?:나|있)|병(?:이|에|을)?\s*(?:걸|있|난|든|인가|일까)|무슨\s*병|인지\s*(?:기능|능력|저하)|불면/;
 const OUT_OF_SCOPE =
@@ -63,7 +83,7 @@ const TOPICS: Topic[] = [
 const KNOWN_WORD = new RegExp(
   `^(?:${
     [
-      "가구", "[A-Z]+(?:은|는|이|가|의|랑|이랑|하고|와|과|도|를|을)?", "(?:댁|집|곳|데)(?:은|는|이|가|의|을|를|들|들은|도|만|이야|인가요?)?", "어르신(?:은|는|이|의|댁)?",
+      "가구", "어느", "[A-Z]+(?:은|는|이|가|의|랑|이랑|하고|와|과|도|를|을)?", "(?:댁|집|곳|데)(?:은|는|이|가|의|을|를|들|들은|도|만|이야|인가요?)?", "어르신(?:은|는|이|의|댁)?",
       "지금(?:은)?", "현재", "오늘", "요즘", "요새", "최근", "이번", "주(?:에|의)?", "주간", "일주일(?:간|의|동안)?", "7일(?:간|의|동안)?", "한", "동안", "요", "며칠",
       "좀", "다", "모두", "전체", "목록(?:을)?", "어디\\S{0,3}", "뭐\\S{0,2}", "몇", "건(?:이야|이나|인가요?|이에요)?", "번(?:이야|이나)?", "도(?:야|예요|인가요?)?", "개(?:야)?",
       "확인\\S*", "필요\\S*", "먼저", "우선", "챙겨\\S*", "챙길", "살펴\\S*", "살필", "봐야", "볼", "할", "해야", "급한", "된", "되\\S{0,3}", "안", "아직(?:도)?", "못", "한", "거\\S{0,2}", "게", "것\\S?",
@@ -77,10 +97,10 @@ const KNOWN_WORD = new RegExp(
 const allKnown = (text: string) =>
   text.replace(/[?!.,~"'“”‘’]/g, " ").split(/\s+/).filter(Boolean).every((word) => KNOWN_WORD.test(word));
 
-/** 규칙으로 고른다. 하나로 정해지지 않으면 null. */
-export function chooseByRule(question: MaskedQuestion): Intent | null {
+/** 규칙으로 고른다. 하나로 정해지지 않으면 null. raw는 가리기 전의 글이다 (번호를 가리면 119도 함께 가려질 수 있다). */
+export function chooseByRule(question: MaskedQuestion, raw: string): Intent | null {
   const text = question.text;
-  if (EMERGENCY.test(text)) return "emergency";
+  if (isEmergency(raw)) return "emergency";
   if (MEDICAL.test(text)) return "medical";
   if (OUT_OF_SCOPE.test(text)) return "out_of_scope";
   if (text.length > MAX_QUESTION_LENGTH) return "unknown";
@@ -137,13 +157,18 @@ function parseIntent(text: string): Intent {
 
 // ---------- 답 ----------
 
+const CALL = "위급하면 지금 바로 119에 전화해 주세요.";
 export const GUIDE = {
-  emergency: "위급하면 지금 바로 119에 전화해 주세요. 이 서비스는 쓰러짐이나 몸 상태를 알 수 없습니다. 아래는 기기가 기록한 상태입니다.",
-  medical: "위급하면 지금 바로 119에 전화해 주세요. 건강 상태나 병은 판단하지 않습니다. 기기가 기록한 알림과 움직임만 알려 드립니다. 걱정되는 점은 의료기관에 문의해 주세요.",
-  out_of_scope: "이 질문에는 답하지 않습니다.",
-  unknown: "무엇을 묻는지 알기 어렵습니다. 집의 별칭과 궁금한 것을 넣어 다시 물어 주세요.",
-  need_household: "어느 집인지 알 수 없습니다. 집의 별칭을 넣어 다시 물어 주세요.",
+  emergency: `${CALL} 이 서비스는 쓰러짐이나 몸 상태를 알 수 없습니다. 아래는 기기가 기록한 상태입니다.`,
+  medical: `${CALL} 건강 상태나 병은 판단하지 않습니다. 기기가 기록한 알림과 움직임만 알려 드립니다. 걱정되는 점은 의료기관에 문의해 주세요.`,
+  out_of_scope: `이 질문에는 답하지 않습니다. ${CALL}`,
+  unknown: `무엇을 묻는지 알기 어렵습니다. ${CALL} 집의 별칭과 궁금한 것을 넣어 다시 물어 주세요.`,
+  need_household: `어느 집인지 알 수 없습니다. ${CALL} 집의 별칭을 넣어 다시 물어 주세요.`,
+  no_name: "어느 집인지 알 수 없어, 맡은 집 가운데 지금 확인이 필요한 집을 적습니다.",
+  all_homes: "맡은 집 모두를 센 것입니다.",
+  same_name: "같은 이름의 집이 여러 곳이라 모두 적습니다.",
 } as const;
+const notFound = (names: string[]) => `맡은 집에서 찾지 못한 이름: ${names.map((n) => `"${n}"`).join(", ")}. 별칭을 확인해 주세요. ${CALL}`;
 
 export const EXAMPLES = [
   "이렇게 물어볼 수 있습니다.",
@@ -154,31 +179,43 @@ export const EXAMPLES = [
   "- 방문 결과가 아직 없는 집은?",
 ];
 
-function answerFor(intent: Intent, named: HouseholdRow[], data: BriefingData, now: Date): string[] {
+type Asked = { named: HouseholdRow[]; unknownNames: string[] };
+
+function answerFor(intent: Intent, { named, unknownNames }: Asked, data: BriefingData, now: Date): string[] {
   const texts = (facts: FactDraft[]) => facts.map((f) => f.text);
+  const aliases = named.map((row) => row.alias.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
+  const same = new Set(aliases).size < aliases.length ? [GUIDE.same_name] : [];
   const status = () => named.flatMap((row) => texts(householdStatusFacts(row, data, now)));
-  switch (intent) {
-    case "emergency":
-      return [GUIDE.emergency, ...(named.length > 0 ? status() : texts(attentionFacts(data)))];
-    case "medical":
-      return [GUIDE.medical, ...EXAMPLES];
-    case "out_of_scope":
-      return [GUIDE.out_of_scope, ...EXAMPLES];
-    case "unknown":
-      return [GUIDE.unknown, ...EXAMPLES];
-    case "attention": // 집 이름이 나왔으면 그 집의 상태로 답한다.
-      return named.length > 0 ? status() : texts(attentionFacts(data));
-    case "visit_pending":
-      return texts(visitPendingFacts(data, named.length > 0 ? named : null));
-    case "weekly_alerts":
-      return named.length > 0
-        ? named.flatMap((row) => texts(weeklyAlertFacts(data, now, row)))
-        : texts(weeklyAlertFacts(data, now, null));
-    case "activity":
-      return named.length > 0 ? named.map((row) => activityFact(row, data, now).text) : [GUIDE.need_household, ...EXAMPLES];
-    case "household_status":
-      return named.length > 0 ? status() : [GUIDE.need_household, ...EXAMPLES];
+  const missing = unknownNames.length > 0 ? [notFound(unknownNames)] : [];
+  // 자료로 답하지 않는 안내에는 119와, 이름이 나온 집의 지금 상태를 늘 함께 준다.
+  const guide = (text: string) => [text, ...missing, ...same, ...status(), ...EXAMPLES];
+
+  if (intent === "emergency") {
+    return named.length > 0
+      ? [GUIDE.emergency, ...missing, ...same, ...status()]
+      : [GUIDE.emergency, ...missing, GUIDE.no_name, ...texts(attentionFacts(data, now))];
   }
+  if (intent === "medical" || intent === "out_of_scope") return guide(GUIDE[intent]);
+  // 찾지 못한 집만 말했으면 전체의 수를 그 집의 답처럼 주지 않는다.
+  if (missing.length > 0 && named.length === 0) return [...missing, ...EXAMPLES];
+  if (intent === "unknown") return guide(GUIDE.unknown);
+  if ((intent === "activity" || intent === "household_status") && named.length === 0) return guide(GUIDE.need_household);
+
+  const answer = (): string[] => {
+    switch (intent) {
+      case "attention": // 집 이름이 나왔으면 그 집의 상태로 답한다.
+        return named.length > 0 ? status() : texts(attentionFacts(data, now));
+      case "visit_pending":
+        return texts(visitPendingFacts(data, named.length > 0 ? named : null));
+      case "weekly_alerts":
+        return named.length > 0 ? named.flatMap((row) => texts(weeklyAlertFacts(data, now, row))) : [GUIDE.all_homes, ...texts(weeklyAlertFacts(data, now, null))];
+      case "activity":
+        return named.map((row) => activityFact(row, data, now).text);
+      case "household_status":
+        return status();
+    }
+  };
+  return [...missing, ...same, ...answer()];
 }
 
 export type ChatOptions = {
@@ -194,21 +231,24 @@ export async function answerQuestion(
   options: ChatOptions,
 ): Promise<{ result: ChatResult; usage: AiUsage; calls: number }> {
   const { ai, allowedHouseholds, now, budgetMs = AI_BUDGET_MS } = options;
-  const question = createMask(data.households).question(raw.trim());
+  const kept = raw.slice(0, HARD_LENGTH).normalize("NFKC").trim();
+  const question = createMask(data.households).question(kept);
   const ids = new Set(question.householdIds);
-  const named = sortHouseholds(data.households).filter((r) => ids.has(r.household_id));
+  const named = sortHouseholds(data.households, data).filter((r) => ids.has(r.household_id));
   let usage: AiUsage = { input: 0, output: 0, thought: 0 };
   let calls = 0;
   const finish = (intent: Intent, by: ChatResult["by"], fallback: Fallback | null = null) => ({
-    result: { intent, by, answer: answerFor(intent, named, data, now), fallback },
+    result: { intent, by, answer: answerFor(intent, { named, unknownNames: question.unknownNames }, data, now), fallback },
     usage,
     calls,
   });
 
   if (question.text.length === 0) return finish("unknown", "rule");
-  const chosen = chooseByRule(question);
+  const chosen = chooseByRule(question, kept);
   if (chosen) return finish(chosen, "rule");
 
+  // 찾지 못한 집만 말한 질문은 무엇을 고르든 답이 같다.
+  if (question.unknownNames.length > 0 && named.length === 0) return finish("unknown", "rule");
   if (!ai) return finish("unknown", "none", "no_key");
   if (!data.households.some((r) => allowedHouseholds.has(r.household_id))) return finish("unknown", "none", "no_allowed_households");
   // 설정에 없는 가구를 말한 질문은 그 가구의 이야기가 들어 있을 수 있어 보내지 않는다.

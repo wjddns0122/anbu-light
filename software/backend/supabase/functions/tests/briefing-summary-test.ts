@@ -3,7 +3,7 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from "jsr:@std/assert@1";
 import { type Ai, AiError, DEFAULT_MODEL, geminiAi, readSettings } from "../_shared/briefing/ai.ts";
 import { createBriefing } from "../_shared/briefing/briefing.ts";
-import { checkSummary, type ProblemCode, type SummarySentence } from "../_shared/briefing/check.ts";
+import { checkSummary, type ProblemCode, type SummarySentence, todoList } from "../_shared/briefing/check.ts";
 import { briefingFacts, type BriefingKind } from "../_shared/briefing/facts.ts";
 import { createMask } from "../_shared/briefing/mask.ts";
 import type { BriefingData } from "../_shared/briefing/types.ts";
@@ -28,7 +28,8 @@ function fakeAi(...replies: (SummarySentence[] | string)[]) {
 /** 가린 자료와 그 사실 문장. cite는 글이 들어 있는 문장의 번호를 찾는다. */
 function setup(kind: BriefingKind, data: BriefingData) {
   const mask = createMask(data.households);
-  const facts = briefingFacts(kind, { ...data, households: mask.households(data.households) }, NOW, idsOf(data));
+  const all = briefingFacts(kind, { ...data, households: mask.households(data.households) }, NOW, idsOf(data));
+  const facts = all.filter((f) => f.sendable);
   const cite = (...parts: string[]) =>
     parts.map((part) => {
       const fact = facts.find((f) => f.text.includes(part));
@@ -38,13 +39,12 @@ function setup(kind: BriefingKind, data: BriefingData) {
   const codes = (...sentences: SummarySentence[]): ProblemCode[] => [
     ...new Set(checkSummary(sentences, facts, mask.label).map((p) => p.code)),
   ];
-  return { facts, cite, codes };
+  return { all, facts, cite, codes };
 }
 
-// 가구 A = 상계 1호(무응답, 기관 단계), 가구 B = 하계 3호(방문 결과 없음), 가구 C = 하계 8호(알림 3건, 움직임 늘어남)
+// 가구 A = 상계 1호(무응답, 기관 단계), 가구 B = 하계 3호(방문 결과 없음), 가구 C = 하계 8호(할 일 없음, 보내지 않는다)
 const DATA = () => pick("noResponse", "visitPending", "handled");
 const daily = setup("daily", DATA());
-const weekly = setup("weekly", DATA());
 const GOOD: SummarySentence = {
   text: "가구 A는 무응답 알림이 기관 단계이고 아직 아무도 확인하지 않았으며, 가구 B는 방문을 요청했으나 방문 결과가 아직 없습니다.",
   facts: daily.cite("가구 A: 12월 28일", "가구 B: 12월 26일"),
@@ -52,20 +52,13 @@ const GOOD: SummarySentence = {
 
 Deno.test("맞는 요약은 통과한다", () => {
   assertEquals(daily.codes(GOOD), []);
+  const s = setup("daily", pick("offline", "twoAlerts", "test"));
+  // 순서: 가구 B = 공릉 10호(비상, 무응답), 가구 C = 월계 5호(시험), 가구 A = 공릉 4호(끊김)
   assertEquals(
-    daily.codes({
-      text: "지금 확인이 필요한 집은 1곳이며, 12월 27일 0시부터 지금까지 알림은 2건입니다.",
-      facts: daily.cite("맡은 가구", "알림은 2건"),
-    }, GOOD),
-    [],
-  );
-  assertEquals(
-    weekly.codes(
-      { ...GOOD, facts: weekly.cite("가구 A: 12월 28일", "가구 B: 12월 26일") },
-      {
-        text: "가구 C의 움직임은 하루 평균 120회로 그 전 7일의 72회보다 늘었고, 가구 A는 48회로 줄었습니다.",
-        facts: weekly.cite("가구 C: 최근 7일 움직임", "가구 A: 최근 7일 움직임"),
-      },
+    s.codes(
+      { text: "가구 B는 12월 28일 13시에 생긴 비상 알림과 5시 40분에 생긴 무응답 알림이 기관 단계이고 아직 아무도 확인하지 않았습니다.", facts: s.cite("가구 B: 12월 28일 13시", "가구 B: 12월 28일 5시") },
+      { text: "가구 C는 시험 비상 알림이 기관 단계입니다.", facts: s.cite("시험 비상 알림") },
+      { text: "가구 A는 연결 끊김 알림이 기관 단계이며, 마지막 수신은 12월 28일 7시 50분이고 6시간 40분 지났습니다.", facts: s.cite("연결 끊김 알림", "끊겨 있습니다") },
     ),
     [],
   );
@@ -77,16 +70,15 @@ Deno.test("틀린 요약을 잡는다", async (t) => {
   const stage = "가구 A는 무응답 알림이 기관 단계이고, ";
   const pending = "가구 B는 방문 결과가 아직 없습니다.";
   const cases: [string, ProblemCode, SummarySentence[]][] = [
-    ["숫자 바뀜", "number", [GOOD, { text: "12월 27일 0시부터 지금까지 알림은 3건입니다.", facts: daily.cite("알림은 2건") }]],
-    ["우리말 숫자 바뀜", "number", [GOOD, { text: "지금 확인이 필요한 집은 네 곳입니다.", facts: daily.cite("맡은 가구") }]],
-    ["같은 사실의 다른 숫자를 붙임", "number", [GOOD, { text: "지금 확인이 필요한 집은 3곳입니다.", facts: daily.cite("맡은 가구") }]],
+    ["숫자 바뀜", "number", [{ text: `가구 A는 5시 50분에 생긴 무응답 알림이 기관 단계이고, ${pending}`, facts: [...A, ...B] }]],
+    ["우리말 숫자 바뀜", "number", [GOOD, { text: "가구 A는 무응답 알림이 세 건입니다.", facts: A }]],
     ["다른 집의 숫자를 가져옴", "number", [{ text: `${stage}12월 26일에 생겼으며, ${pending}`, facts: [...A, ...B] }]],
     ["없는 가구", "household", [GOOD, { text: "가구 D는 무응답 알림이 있습니다.", facts: A }]],
     ["근거에 없는 가구", "household", [{ text: stage + pending, facts: A }]],
     ["이름을 줄여 씀", "household", [GOOD, { text: "가구 A와 B는 무응답 알림입니다.", facts: [...A, ...B] }]],
     ["할 일 남은 집 빠짐", "missing_household", [{ text: "가구 A는 무응답 알림이 기관 단계입니다.", facts: A }]],
-    ["기관 단계 빠짐", "missing_stage", [{ text: `가구 A는 무응답 알림을 아직 아무도 확인하지 않았고, ${pending}`, facts: [...A, ...B] }]],
-    ["방문 결과 빠짐", "missing_visit", [{ text: `${stage}가구 B는 무응답 알림이 외출로 종료되었습니다.`, facts: [...A, ...B] }]],
+    ["기관 단계 빠짐", "missing_word", [{ text: `가구 A는 무응답 알림을 아직 아무도 확인하지 않았고, ${pending}`, facts: [...A, ...B] }]],
+    ["방문 결과 빠짐", "missing_word", [{ text: `${stage}가구 B는 무응답 알림이 외출로 종료되었습니다.`, facts: [...A, ...B] }]],
     ["뜻 뒤집힘: 방문 결과 있음", "meaning", [{ text: `${stage}가구 B는 방문 결과가 있습니다.`, facts: [...A, ...B] }]],
     ["뜻 뒤집힘: 방문을 마침", "meaning", [GOOD, { text: "가구 B는 방문을 마쳤습니다.", facts: B }]],
     ["뜻 뒤집힘: 확인함", "meaning", [{ text: `가구 A는 기관 단계 무응답 알림을 보호자가 확인했고, ${pending}`, facts: [...A, ...B] }]],
@@ -98,6 +90,9 @@ Deno.test("틀린 요약을 잡는다", async (t) => {
     ["추측하는 말끝", "banned_word", [GOOD, { text: "가구 A는 무응답인 것 같습니다.", facts: A }]],
     ["없는 근거 번호", "evidence", [GOOD, { text: "가구 A는 무응답 알림입니다.", facts: [...A, 99] }]],
     ["근거 번호 없음", "evidence", [GOOD, { text: "확인했습니다.", facts: [] }]],
+    ["없는 비상을 덧붙임", "meaning", [{ text: `${stage}가구 B는 비상 알림이 있고 방문 결과가 아직 없습니다.`, facts: [...A, ...B] }]],
+    ["보내지 않은 움직임을 말함", "meaning", [GOOD, { text: "가구 A는 움직임이 줄었습니다.", facts: A }]],
+    ["너무 긴 글", "shape", [{ text: `가구 A는 ${"보호자가".repeat(2000)}`, facts: A }]],
     ["네 문장", "shape", [GOOD, { text: "가구 A는 무응답입니다. 가구 A는 무응답입니다. 가구 A는 무응답입니다.", facts: A }]],
   ];
   for (const [name, code, sentences] of cases) {
@@ -105,43 +100,65 @@ Deno.test("틀린 요약을 잡는다", async (t) => {
   }
 });
 
-Deno.test("주간 요약에서 뒤집힌 뜻을 잡는다", async (t) => {
-  const C = weekly.cite("가구 C: 최근 7일 움직임");
-  const closed = weekly.cite("종료되지 않은 알림은 1건");
-  const cases: [string, SummarySentence, ProblemCode?][] = [
-    ["늘어난 것을 줄었다고 함", { text: "가구 C의 움직임은 하루 평균 120회로 줄었습니다.", facts: C }],
-    ["그 전 7일과 바꿈", { text: "가구 C의 최근 7일 움직임은 하루 평균 72회입니다.", facts: C }, "number"],
-    ["움직임이 없다고 함", { text: "가구 C는 움직임이 없었습니다.", facts: C }],
-    ["근거에 없는 움직임을 덧붙임", { text: "최근 7일 알림은 5건이고 움직임이 있습니다.", facts: closed }],
-    ["한 집의 말에 전체를 센 말을 섞음", { text: "가구 C의 최근 7일 알림은 모두 3건이고 종료되지 않은 알림은 1건입니다.", facts: [...closed, ...weekly.cite("가구 C: 최근 7일 알림")] }],
-    ["남은 알림이 있는데 모두 종료라고 함", { text: "이번 주 알림은 모두 종료되었습니다.", facts: closed }],
-  ];
-  for (const [name, sentence, code = "meaning"] of cases) {
-    await t.step(name, () => assert(weekly.codes(sentence).includes(code)));
-  }
+Deno.test("맞는 낱말 뒤에 붙은 부정과 되돌림을 잡는다", async (t) => {
+  const s = setup("daily", pick("emergency", "offline"));
+  // 가구 A = 중계 2호(비상), 가구 B = 공릉 4호(끊김)
+  const facts = s.facts.map((f) => f.id);
+  const rest = "가구 B는 연결 끊김 알림이 기관 단계입니다.";
+  assertEquals(s.codes({ text: `가구 A는 비상 알림이 기관 단계이고, ${rest}`, facts }), []);
+  for (const text of [
+    "가구 A는 기관 단계 알림이 있으나 비상은 없었습니다.",
+    "가구 A는 비상 알림이 기관 단계이나 확인이 필요하지 않습니다.",
+    "가구 A는 비상 알림이 기관 단계에서 해제되었습니다.",
+    "가구 A는 비상 알림이 기관 단계가 아닙니다.",
+    "가구 A는 비상 알림이 기관 단계이고 정상입니다.",
+    "가구 A는 비상 알림이 기관 단계이고 연결이 끊긴 것은 아닙니다.",
+  ]) await t.step(text, () => assert(s.codes({ text, facts }, { text: rest, facts }).includes("meaning")));
 
-  const none = setup("weekly", pick("noRecord"));
-  const facts = none.cite("움직임 기록이 없어");
-  assertEquals(none.codes({ text: "가구 A는 최근 7일 움직임 기록이 없습니다.", facts }), []);
-  assertEquals(none.codes({ text: "가구 A는 최근 7일 움직임이 없었습니다.", facts }), ["meaning"]);
-  assertEquals(none.codes({ text: "가구 A는 최근 7일 움직임 기록이 있습니다.", facts }), ["meaning"]);
-  const noAlert = none.cite("알림이 없었습니다");
-  assertEquals(none.codes({ text: "최근 7일 알림이 없었습니다.", facts: noAlert }), []);
-  assertEquals(none.codes({ text: "최근 7일 동안 알림이 있었습니다.", facts: noAlert }), ["meaning"]);
-  // 맞는 말을 자리만 잘못 쓴 것이면, 뜻을 바꾸지 말고 옮기라고 알린다.
-  const [problem] = checkSummary([{ text: "가구 A는 알림이 없었습니다.", facts: [...facts, ...noAlert] }], none.facts, () => "가구 A");
-  assertStringIncludes(problem.message, "뜻을 바꾸지 말고");
-
-  const test = setup("daily", pick("test"));
-  const alert = test.cite("시험 비상 알림");
-  assertEquals(test.codes({ text: "가구 A는 시험 비상 알림이 기관 단계입니다.", facts: alert }), []);
-  assertEquals(test.codes({ text: "가구 A는 비상 알림이 기관 단계입니다.", facts: alert }), ["missing_test"]);
+  // "정상"으로 닫힌 알림은 지금 정상이라는 말을 뒷받침하지 않는다.
+  const data = pick("visitPending");
+  data.alerts[0].close_reason = "normal";
+  const closed = setup("daily", data);
+  const ids = closed.facts.map((f) => f.id);
+  assertEquals(closed.codes({ text: "가구 A는 무응답 알림이 정상으로 종료되었고 방문 결과는 아직 없습니다.", facts: ids }), []);
+  assertEquals(closed.codes({ text: "가구 A는 정상이고 방문 결과는 아직 없습니다.", facts: ids }), ["meaning"]);
 });
 
-Deno.test("여러 집을 묶어 말하면 모든 집의 근거가 있어야 한다", () => {
+Deno.test("여러 집을 세거나 묶는 말과 읽을 수 없는 숫자를 잡는다", async (t) => {
+  const facts = daily.facts.map((f) => f.id);
+  for (const text of [
+    "지금 확인이 필요한 집은 1곳입니다.",
+    "지금 확인이 필요한 집은 없습니다.",
+    "지금 연결이 끊긴 집은 없습니다.",
+    "최근 7일 알림은 4건입니다.",
+    "나머지 가구는 모두 정상입니다.",
+    "맡은 가구 8곳 모두 지금 확인이 필요합니다.",
+    "지금 확인이 필요한 집은 가구 A입니다.",
+    "가구 A만 기관 단계입니다.",
+    "가구 A와 가구 B는 모두 무응답 알림입니다.",
+    "확인이 필요한 집은 스무 곳입니다.",
+  ]) await t.step(text, () => assert(daily.codes(GOOD, { text, facts }).includes("whole_group"), text));
+  for (const words of ["알림이 열두 건", "알림이 십 건", "알림이 사흘째", "알림이 어제 오후 5시 40분에 생겨"]) {
+    await t.step(words, () => assert(daily.codes(GOOD, { text: `가구 A는 무응답 ${words} 기관 단계입니다.`, facts }).includes("number")));
+  }
+});
+
+Deno.test("열린 비상이 있는 집에는 비상이라는 말이 있어야 한다", () => {
+  const s = setup("daily", pick("twoAlerts"));
+  assertEquals(todoList(s.facts, () => "가구 A"), ["가구 A (비상, 기관 단계)"]);
+  const text = "가구 A는 무응답 알림이 기관 단계이고 아직 아무도 확인하지 않았습니다.";
+  assertEquals(s.codes({ text, facts: s.cite("무응답") }), ["missing_word"]);
+});
+
+Deno.test("시험 알림뿐인 집에는 시험이라는 말이 있어야 한다", () => {
+  const s = setup("daily", pick("test"));
+  assertEquals(s.codes({ text: "가구 A는 비상 알림이 기관 단계입니다.", facts: s.cite("시험 비상 알림") }), ["missing_word"]);
+});
+
+Deno.test("여러 집을 이어 말하면 모든 집의 근거가 있어야 한다", () => {
   const s = setup("daily", pick("noResponse", "offline", "visitPending"));
-  const facts = s.cite("가구 A: 12월", "가구 B: 마지막 수신", "가구 C: 12월");
-  assertEquals(s.codes({ text: "기관 단계인 두 곳은 가구 A와 가구 B이고, 가구 C는 방문 결과가 없습니다.", facts }), []);
+  const facts = s.facts.map((f) => f.id);
+  assertEquals(s.codes({ text: "가구 A와 가구 B는 기관 단계이고, 가구 C는 방문 결과가 없습니다.", facts }), []);
   assert(s.codes({ text: "가구 A, 가구 B, 가구 C는 기관 단계이고 방문 결과가 없습니다.", facts }).includes("meaning"));
 });
 
@@ -155,8 +172,10 @@ Deno.test("통과한 요약은 별칭으로 되돌리고 사실 문장과 함께
   assertEquals(inputs.length, 1);
   assertEquals(result.fallback, null);
   assertEquals(result.notice, null);
-  assertStringIncludes(result.summary![0].text, "상계 1호는 무응답 알림이 기관 단계이고");
-  assertEquals(result.facts.length, daily.facts.length);
+  // 앞의 두 문장은 서버가 센 것이고, 그 뒤가 AI 문장이다.
+  assertEquals(result.summary!.slice(0, 2).map((x) => x.text), daily.all.filter((f) => f.headline).map((f) => f.text));
+  assertStringIncludes(result.summary![2].text, "상계 1호는 무응답 알림이 기관 단계이고");
+  assertEquals(result.facts.length, daily.all.length);
   assert(result.facts.some((f) => f.text.startsWith("상계 1호:")));
   assertEquals(trace.usage, USAGE);
 });
@@ -171,7 +190,7 @@ Deno.test("어긋나면 틀린 곳을 알려 한 번만 다시 쓰게 하고, �
   const stubborn = fakeAi(bad);
   const { result } = await createBriefing("daily", DATA(), options(stubborn.ai, DATA()));
   assertEquals([result.summary, result.fallback, stubborn.inputs.length], [null, "check_failed", 2]);
-  assertEquals(result.facts.length, daily.facts.length);
+  assertEquals(result.facts.length, daily.all.length);
 });
 
 Deno.test("나가는 요청에 별칭, 전화번호 모양, 가구 ID, 설정에 없는 가구의 문장이 없다", async () => {
@@ -202,15 +221,24 @@ Deno.test("나가는 요청에 별칭, 전화번호 모양, 가구 ID, 설정에
   }
 });
 
-Deno.test("설정에 없는 가구는 요약 옆에 수와 할 일을 적는다", async () => {
-  const data = pick("quiet", "emergency");
-  const { ai } = fakeAi([{ text: "요약 대상 가구 1곳 가운데 지금 확인이 필요한 집은 없습니다.", facts: [4] }]);
-  const { result } = await createBriefing("daily", data, { ai, allowedHouseholds: new Set([idOf("quiet")]), now: NOW });
+Deno.test("설정에 없는 집의 비상도 요약의 센 문장과 안내에 나온다", async () => {
+  const data = pick("noResponse", "emergency");
+  const s = setup("daily", data);
+  const { ai, inputs } = fakeAi([{ text: "가구 A는 무응답 알림이 기관 단계입니다.", facts: s.cite("가구 A:") }]);
+  const { result } = await createBriefing("daily", data, { ai, allowedHouseholds: new Set([idOf("noResponse")]), now: NOW });
   assertEquals(result.fallback, null);
-  assertEquals(
-    result.notice,
-    "이 요약에는 가구 1곳이 들어 있지 않습니다. 그 가운데 할 일이 남은 집은 1곳입니다. 아래 사실 문장에서 확인해 주세요.",
-  );
+  assertStringIncludes(result.summary![0].text, "맡은 가구 2곳 가운데 지금 확인이 필요한 집은 2곳입니다.");
+  assertStringIncludes(result.summary![1].text, "알림은 2건입니다 (무응답 1건, 비상 1건).");
+  assertEquals(result.notice, "위 요약에 상황을 적지 않은 집: 중계 2호 (비상, 기관 단계). 아래 사실 문장에서 확인해 주세요.");
+  assertFalse(/비상|곳/.test(inputs[0].split("사실:")[1]));
+});
+
+Deno.test("보낼 집에 할 일이 없으면 AI를 부르지 않고 서버 문장으로 요약한다", async () => {
+  const data = pick("quiet", "emergency");
+  const { ai, inputs } = fakeAi([GOOD]);
+  const { result } = await createBriefing("daily", data, { ai, allowedHouseholds: new Set([idOf("quiet")]), now: NOW });
+  assertEquals([inputs.length, result.fallback, result.summary?.length], [0, null, 2]);
+  assertStringIncludes(result.notice!, "중계 2호 (비상, 기관 단계)");
 });
 
 Deno.test("키나 설정이 없으면 AI를 부르지 않고 서버 문장을 준다", async () => {
@@ -282,7 +310,7 @@ Deno.test("AI가 멈추면 까닭을 남기고 서버 문장을 준다. 오류 �
       try {
         const { result } = await createBriefing("daily", DATA(), options(ask(respond), DATA()));
         assertEquals([result.summary, result.fallback], [null, reason as never]);
-        assertEquals(result.facts.length, daily.facts.length);
+        assertEquals(result.facts.length, daily.all.length);
         assertFalse(JSON.stringify([result, logs]).includes(KEY));
       } finally {
         console.error = original;
@@ -325,5 +353,5 @@ Deno.test("가구가 26곳을 넘어도 요약과 되돌리기가 맞다", async
   const s = setup("daily", data);
   const { ai } = fakeAi([{ text: "가구 AE는 무응답 알림이 기관 단계입니다.", facts: s.cite("가구 AE:") }]);
   const { result } = await createBriefing("daily", data, options(ai, data));
-  assertEquals(result.summary?.[0].text, "상계 1호는 무응답 알림이 기관 단계입니다.");
+  assertEquals(result.summary?.at(-1)?.text, "상계 1호는 무응답 알림이 기관 단계입니다.");
 });

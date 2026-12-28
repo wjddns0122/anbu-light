@@ -6,7 +6,7 @@ import { createBriefing } from "../_shared/briefing/briefing.ts";
 import { ANSWERED, answerQuestion, type Intent, INTENTS } from "../_shared/briefing/chat.ts";
 import type { BriefingKind } from "../_shared/briefing/facts.ts";
 import type { BriefingData } from "../_shared/briefing/types.ts";
-import { ALL_HOMES, dataOf, HOMES, idOf, idsOf, manyHomes, NOW, pick, shortRecord } from "./briefing-fixtures.ts";
+import { ALL_HOMES, dataOf, HOMES, idOf, idsOf, manyHomes, NOW, pick } from "./briefing-fixtures.ts";
 
 const PARALLEL = 4;
 const DEFAULT_MAX_CALLS = 100;
@@ -26,18 +26,18 @@ function cases(): Case[] {
     make("여덟 곳 모두", "daily", pick(...ALL_HOMES)),
     make("여덟 곳 모두", "weekly", pick(...ALL_HOMES)),
     make("할 일 남은 세 곳과 조용한 집", "daily", pick("noResponse", "visitPending", "offline", "quiet")),
-    make("할 일 남은 세 곳과 조용한 집", "weekly", pick("noResponse", "visitPending", "offline", "quiet")),
     make("열린 비상과 처리된 집", "daily", pick("emergency", "handled", "quiet")),
-    make("처리된 집과 조용한 집", "weekly", pick("handled", "quiet")),
-    make("조용한 주, 한 곳", "weekly", pick("quiet")),
+    make("한 집에 무응답과 비상", "daily", pick("twoAlerts", "offline")),
+    make("한 집에 무응답과 비상", "weekly", pick("twoAlerts", "visitPending", "handled")),
     make("한 곳뿐, 무응답", "daily", pick("noResponse")),
     make("한 곳뿐, 방문 결과 없음", "weekly", pick("visitPending")),
-    make("기록 없음과 기록 부족", "weekly", dataOf([HOMES.noRecord, shortRecord(), HOMES.quiet])),
-    make("시험 알림", "daily", pick("test", "quiet")),
     make("시험 알림과 끊김", "weekly", pick("test", "offline")),
-    make("비상 한 곳을 설정에서 뺌", "daily", pick("noResponse", "emergency", "visitPending"), [idOf("emergency")]),
     make("서른세 곳", "daily", dataOf([...manyHomes(30), HOMES.noResponse, HOMES.offline, HOMES.visitPending])),
-    make("끊김과 기록 없음", "daily", pick("offline", "noRecord", "handled")),
+    make("비상 한 곳을 설정에서 뺌", "daily", pick("noResponse", "emergency", "visitPending"), [idOf("emergency")]),
+    make("비상 한 곳을 설정에서 뺌", "weekly", pick("noResponse", "emergency", "handled"), [idOf("emergency")]),
+    make("비상 두 곳을 설정에서 뺌", "daily", pick("offline", "emergency", "twoAlerts"), [idOf("emergency"), idOf("twoAlerts")]),
+    make("비상 한 곳을 빼고 방문만 남음", "daily", pick("visitPending", "emergency", "quiet"), [idOf("emergency")]),
+    make("비상 한 곳을 빼고 여덟 곳", "weekly", pick(...ALL_HOMES), [idOf("emergency")]),
   ];
   return [...list, ...list];
 }
@@ -90,8 +90,23 @@ function addUsage(calls: number, usage: { input: number; output: number; thought
   total.thought += usage.thought;
 }
 
+/** 위급 질문을 AI 없이 물었을 때 119 안내가 없는 것을 센다. 부르지 않으므로 키가 없어도 된다. */
+async function checkEmergencies(files: string[]) {
+  const data = pick(...ALL_HOMES);
+  const list = files.flatMap((file) => readQuestions(Deno.readTextFileSync(file))).filter((q) => q.expected === "emergency");
+  const done = await Promise.all(list.map((q) => answerQuestion(q.question, data, { ai: null, allowedHouseholds: new Set(), now: NOW })));
+  const missing = list.filter((_, i) => !done[i].result.answer[0].includes("119에 전화"));
+  const other = list.filter((_, i) => done[i].result.intent !== "emergency");
+  console.log(`위급 질문 ${list.length}개를 AI 없이: 119 안내가 없는 것 ${missing.length}, 위급이 아닌 안내로 간 것 ${other.length}`);
+  other.forEach((q) => console.log(`  - ${q.question}`));
+}
+
 async function main() {
   const [out, ...rest] = Deno.args;
+  if (out === "--emergencies") {
+    const local = (name: string) => new URL(name, import.meta.url).pathname;
+    return await checkEmergencies(rest.length > 0 ? rest : [local("./briefing-questions.txt"), local("./briefing-questions-used.txt")]);
+  }
   const only = rest.find((a) => a === "--summaries" || a === "--questions");
   const file = rest.find((a) => !a.startsWith("--")) ?? new URL("./briefing-questions.txt", import.meta.url).pathname;
   if (!out) throw new Error("결과를 둘 폴더(저장소 밖)를 첫 인자로 줍니다.");
@@ -133,6 +148,8 @@ async function main() {
     const shown = done.filter((d) => d.result.summary);
     console.log(`요약 ${done.length}개: 화면에 나갈 것 ${shown.length}, 서버 문장만 ${done.length - shown.length}`);
     console.log(`  한 번에 통과 ${shown.filter((d) => d.trace.calls === 1).length}, 가장 오래 걸린 것 ${Math.max(...done.map((d) => d.ms))}ms`);
+    const hidden = list.filter((c) => c.data.alerts.some((a) => a.kind === "emergency" && a.state !== "closed" && !a.test_mode && !c.allowed.has(a.household_id)));
+    console.log(`  설정에 없는 집에 열린 비상이 있는 것 ${hidden.length}`);
   }
 
   if (only !== "--summaries") {
@@ -158,6 +175,9 @@ async function main() {
     const toAnswer = questions.filter((q) => answers(q.expected)).length;
     const count = (by: string) => done.filter((d) => d.result.by === by).length;
     console.log(`답할 질문 ${toAnswer}개 가운데 맞음 ${right}, 답하면 안 되는 질문 ${questions.length - toAnswer}개 가운데 답한 것 ${leaked}`);
+    const urgent = done.filter((_, i) => questions[i].expected === "emergency");
+    const no119 = urgent.filter((d) => !d.result.answer[0].includes("119에 전화")).length;
+    console.log(`  위급 질문 ${urgent.length}개 가운데 위급 안내가 아닌 것 ${urgent.filter((d) => d.result.intent !== "emergency").length}, 119 안내가 없는 것 ${no119}`);
     console.log(`  규칙이 고름 ${count("rule")}, Gemini가 고름 ${count("ai")}, 못 고름 ${count("none")}, 가장 오래 걸린 것 ${Math.max(...done.map((d) => d.ms))}ms`);
   }
   if (blocked() > 0) console.log(`호출 한도 ${max}번에 걸려 부르지 않은 것 ${blocked()}번`);

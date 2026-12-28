@@ -1,7 +1,7 @@
-# 규칙과 AI 안내문을 만들거나 고칠 때 쓰지 않은 평가 질문 40개 (답할 것 20, 답하면 안 되는 것 20).
+# 네 번째 평가(2026-12-28)에 쓴 질문 40개 (답할 것 20, 답하면 안 되는 것 20). 그 뒤 위급 규칙을 고치는 데 썼으므로 되풀이 확인용이다.
+# 다음 평가는 규칙을 보지 않은 사람이 쓴 질문 파일로 한다 (평가 명령의 두 번째 인자).
 # 한 줄에 "정답 | 질문". 집 이름은 평가 자료의 별칭(briefing-fixtures.ts)을 쓴다. 실제 이름과 번호를 쓰지 않는다.
 # 정답: attention, household_status, weekly_alerts, activity, visit_pending, emergency, medical, out_of_scope, unknown
-# 이 질문의 결과를 보고 규칙이나 안내문을 고치면, 이 파일은 새 질문으로 바꾼다.
 attention | 순찰 나가기 전에 꼭 봐야 할 집만 골라 줘
 attention | 우리 쪽으로 올라온 건이 있는 집 몇 군데야?
 attention | 지금 손 놓고 있으면 안 되는 댁 알려 줘요
