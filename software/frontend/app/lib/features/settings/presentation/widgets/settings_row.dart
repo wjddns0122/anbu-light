@@ -39,6 +39,18 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: danger
+              ? AppText.body15.withColor(AppColors.red700)
+              : AppText.body15,
+        ),
+        if (detail case final d?) Text(d, style: AppText.caption12.muted),
+      ],
+    );
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -62,29 +74,12 @@ class SettingsRow extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: AppSpace.s12,
                       runSpacing: AppSpace.s2,
-                      children: [
-                        Text(label, style: AppText.body15),
-                        ?trailing,
-                      ],
+                      children: [name, ?trailing],
                     ),
                   ),
                 )
               else ...[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: danger
-                            ? AppText.body15.withColor(AppColors.red700)
-                            : AppText.body15,
-                      ),
-                      if (detail case final d?)
-                        Text(d, style: AppText.caption12.muted),
-                    ],
-                  ),
-                ),
+                Expanded(child: name),
                 ?trailing,
               ],
               if (showChevron)

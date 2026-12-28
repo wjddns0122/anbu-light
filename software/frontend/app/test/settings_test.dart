@@ -427,7 +427,7 @@ void main() {
         location: Routes.settings,
       );
       expect(find.text('어르신 전화번호'), findsNWidgets(2));
-      await tap(tester, find.text('월계동 C'));
+      await tap(tester, find.text('월계동 C').first); // 아래는 생활 시간 줄
       await tester.enterText(find.byType(TextField), '02-000-0000');
       await tap(tester, find.text('저장하기'));
       expect(phones.phones, {'h9': '020000000'});

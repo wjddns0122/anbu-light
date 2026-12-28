@@ -14,6 +14,7 @@ class AwayBanner extends StatelessWidget {
     required this.onEnd,
     this.busy = false,
     this.checking = false,
+    this.offline = false,
   });
 
   final DateTime until;
@@ -24,6 +25,9 @@ class AwayBanner extends StatelessWidget {
 
   /// 외출을 켜기 전에 시작한 본인 확인이 아직 도는 중인지. 기기는 그것을 끝까지 한다 (H14).
   final bool checking;
+
+  /// 기기 연결이 끊겼는지. 비상 버튼을 눌러도 다시 연결될 때까지 알림이 오지 않는다.
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +60,8 @@ class AwayBanner extends StatelessWidget {
                 Text(
                   checking
                       ? '이미 여쭤보기 시작한 확인은 끝까지 해요. 버튼을 누르지 않으시면 알림이 가요.'
+                      : offline
+                      ? '끊김 알림은 쉬어요. 연결이 끊긴 동안에는 비상 버튼을 눌러도 바로 알려 드리지 못해요.'
                       : '이 동안은 여쭤보지 않고 끊김 알림도 쉬어요. 비상 버튼은 그대로예요.',
                   style: blue,
                 ),

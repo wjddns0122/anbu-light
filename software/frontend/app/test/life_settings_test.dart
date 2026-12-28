@@ -22,6 +22,8 @@ import 'package:anbu_guardian/features/life_settings/data/supabase_life_settings
 import 'package:anbu_guardian/features/life_settings/domain/life_settings.dart';
 import 'package:anbu_guardian/features/life_settings/domain/life_settings_repository.dart';
 import 'package:anbu_guardian/features/life_settings/presentation/life_settings_providers.dart';
+import 'package:anbu_guardian/features/settings/data/mock_settings_repository.dart';
+import 'package:anbu_guardian/features/settings/presentation/settings_providers.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,14 +47,17 @@ class _Repo extends MockLifeSettingsRepository {
 
   final bool notReady;
   Object? saveError;
+  Object? fetchError;
   final saves = <(String, LifeSettings)>[];
 
   /// 있으면 저장이 이것을 기다린다 (느린 인터넷)
   Completer<void>? saving;
 
   @override
-  Future<LifeSettings> fetch(String householdId) async =>
-      notReady ? LifeSettings.notReady : super.fetch(householdId);
+  Future<LifeSettings> fetch(String householdId) async {
+    if (fetchError case final e?) throw e;
+    return notReady ? LifeSettings.notReady : super.fetch(householdId);
+  }
 
   @override
   Future<void> save(String householdId, LifeSettings value) async {
@@ -78,6 +83,15 @@ class _ChangingHome extends MockHomeRepository {
 
   @override
   Future<HomeState> fetchHome(String? householdId) => super.fetchHome(id);
+}
+
+/// 홈에 보이는 집 말고 한 집을 더 맡은 보호자
+class _TwoHomes extends MockSettingsRepository {
+  @override
+  Future<Map<String, String>> fetchHouseholdAliases() async => {
+    MockHomeRepository.normalId: '하계동 E',
+    'h9': '월계동 C',
+  };
 }
 
 class _FixedHome extends MockHomeRepository {
@@ -1012,6 +1026,10 @@ void main() {
       await tap(tester, find.text('외출 중이에요'));
       expect(find.textContaining('$alias 어르신 생활에 맞춰'), findsOneWidget);
       await tap(tester, find.byType(Switch));
+      // 앞 가구의 화면이 닫히면서 새 화면의 물음을 지우지 않는다
+      await tap(tester, find.text('홈'));
+      expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
       await tap(tester, find.text('저장'));
       final (id, saved) = repo.saves.single;
       expect(id, MockHomeRepository.checkingId);
@@ -1041,6 +1059,120 @@ void main() {
         location: Routes.home,
       );
       expect(find.textContaining('외출 중 ·'), findsOneWidget);
+      // 끊긴 기기의 비상 버튼은 바로 알리지 못한다
+      expect(find.textContaining('비상 버튼은 그대로예요'), findsNothing);
+      expect(find.textContaining('비상 버튼을 눌러도 바로 알려 드리지 못해요'), findsOneWidget);
+    });
+
+    testWidgets('여러 집을 맡으면 홈에 보이지 않는 집의 외출도 설정에서 끈다', (tester) async {
+      final until = AwayChoice.threeDays.untilFrom(DateTime.now())!;
+      await repo.save('h9', LifeSettings(idleLimitMin: 240, awayUntil: until));
+      final c = container(
+        more: [settingsRepositoryProvider.overrideWithValue(_TwoHomes())],
+      );
+      await pumpApp(
+        tester,
+        c,
+        signedIn: true,
+        location: Routes.settings,
+        textScale: 2,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('생활 시간'), findsNWidgets(2));
+      expect(find.text('외출 중'), findsOneWidget);
+      await tap(tester, find.text('월계동 C').last);
+      expect(find.textContaining('월계동 C 어르신 생활에 맞춰'), findsOneWidget);
+      await tap(tester, find.byType(Switch));
+      await tap(tester, find.text('저장'));
+      final (id, saved) = repo.saves.last;
+      expect((id, saved.awayUntil, saved.idleLimitMin), ('h9', null, 240));
+      expect(find.text('외출 중'), findsNothing);
+    });
+
+    testWidgets('저장할 때 화면이 아직 받지 못한 남의 변경을 지킨다', (tester) async {
+      await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      final until = AwayChoice.threeDays.untilFrom(DateTime.now())!;
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(nightFrom: hm(23), awayUntil: until),
+      );
+      await tap(tester, find.text('4시간'));
+      await tap(tester, find.text('저장'));
+      final saved = repo.saves.last.$2;
+      expect(
+        (saved.idleLimitMin, saved.nightFrom, saved.awayUntil),
+        (240, hm(23), until),
+      );
+    });
+
+    testWidgets('위에 알림이 열려 있어도 하단 탭으로 닫기 전에 묻는다', (tester) async {
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.byType(Switch));
+      pushAlertDetail(router, 'a-102');
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+      await tap(tester, find.text('설정'));
+      expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+      await tap(tester, find.text('설정'));
+      await tap(tester, find.text('나가기'));
+      expect(find.byType(AlertDetailScreen), findsNothing);
+      expect(find.text('가구 · 기기'), findsOneWidget);
+    });
+
+    testWidgets('묻는 창이 답 없이 닫히면 저장이 끝나도 화면을 바꾸지 않는다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('4시간'));
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.byTooltip('뒤로'));
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      // 알림을 누르면 창을 닫고 상세를 연다 (app.dart)
+      Navigator.of(
+        tester.element(find.text('아직 저장하고 있어요')),
+      ).popUntil((r) => r is! PopupRoute);
+      pushAlertDetail(router, 'a-102');
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+      expect(find.textContaining('저장했어요.'), findsOneWidget);
+    });
+
+    testWidgets('저장하고 다른 탭에 갔다 와도 저장하지 않았다고 묻지 않는다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      await tap(tester, find.text('4시간'));
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.text('알림'));
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      repo.fetchError = Exception('offline'); // 돌아와도 새 값을 받지 못한다
+      await tap(tester, find.text('설정'));
+      await tester.binding.handlePopRoute(); // 화면의 뒤로는 안내가 잠깐 덮는다
+      await tester.pumpAndSettle();
+      expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
+      expect(locationOf(router), Routes.settings);
     });
 
     testWidgets('부재 끝내기는 방금 남이 바꾼 값을 지키고, 실패하면 까닭을 알린다', (tester) async {

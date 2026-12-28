@@ -60,6 +60,7 @@ class HomeScreen extends ConsumerWidget {
                   householdId: state.householdId,
                   header: household,
                   checking: state is CheckingHome,
+                  offline: state is OfflineHome,
                 );
           return switch (state) {
             NormalHome() => NormalHomeView(state: state, header: header),
@@ -79,11 +80,13 @@ class _AwayHeader extends ConsumerStatefulWidget {
     required this.householdId,
     required this.header,
     required this.checking,
+    required this.offline,
   });
 
   final String householdId;
   final Widget header;
   final bool checking;
+  final bool offline;
 
   @override
   ConsumerState<_AwayHeader> createState() => _AwayHeaderState();
@@ -130,6 +133,7 @@ class _AwayHeaderState extends ConsumerState<_AwayHeader> {
             busy: _busy,
             onEnd: _end,
             checking: widget.checking,
+            offline: widget.offline,
           ),
         ),
       ],

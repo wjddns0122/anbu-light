@@ -12,9 +12,9 @@ import '../widgets/app_icon.dart';
 /// 하단 탭을 눌러 떠나기 전에 물을 것이 있는 화면이 [ask]를 넣어 둔다.
 /// 탭으로 떠나는 것은 PopScope를 거치지 않는다.
 class TabLeaveGuard {
-  /// 떠나도 되면 true. [closes]는 그 화면이 닫히는지(같은 탭을 다시 눌러 첫 화면으로 갈 때)이다.
-  /// 다른 탭으로 가면 화면은 뒤에 남는다.
-  Future<bool> Function({required bool closes})? ask;
+  /// [from] 탭에서 [to] 탭을 눌렀을 때 떠나도 되면 true. 둘이 같으면 그 탭의 첫 화면으로 가서
+  /// 위의 화면이 닫히고, 다르면 화면이 뒤에 남는다.
+  Future<bool> Function({required int from, required int to})? ask;
 }
 
 final tabLeaveGuardProvider = Provider<TabLeaveGuard>((_) => TabLeaveGuard());
@@ -24,6 +24,9 @@ class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
+
+  /// 설정 탭의 순서 (홈·알림·활동·설정)
+  static const settingsTab = 3;
 
   /// 다음에 누르면 첫 화면부터 열 탭. 탭은 마지막 화면을 기억하므로,
   /// 다 끝난 화면(B8 처리 완료 등)에서 떠날 때 여기에 넣는다.
@@ -37,13 +40,13 @@ class AppShell extends ConsumerWidget {
   }
 
   Future<void> _go(TabLeaveGuard guard, int i) async {
-    final again = i == navigationShell.currentIndex;
+    final from = navigationShell.currentIndex;
     if (guard.ask case final ask?) {
-      if (!await ask(closes: again)) return;
+      if (!await ask(from: from, to: i)) return;
     }
     navigationShell.goBranch(
       i,
-      initialLocation: again || _resetOnReturn.remove(i),
+      initialLocation: i == from || _resetOnReturn.remove(i),
     );
   }
 

@@ -119,6 +119,11 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   /// 저장했고 아직 알리지 않았는지
   bool _saved = false;
 
+  /// 방금 저장한 값. 다시 읽은 값이 올 때까지 이것과 견준다 (가려진 화면은 늦게 읽는다).
+  LifeSettings? _savedValue;
+
+  LifeSettings get _base => _savedValue ?? widget.settings;
+
   late final TabLeaveGuard _guard = ref.read(tabLeaveGuardProvider);
 
   DateTime _now() => ref.read(lifeSettingsClockProvider)();
@@ -130,7 +135,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
 
   /// 고치고 저장하지 않은 것이 있는지
   bool get _unsaved {
-    final s = widget.settings;
+    final s = _base;
     return _busy ||
         _from != s.nightFrom ||
         _to != s.nightTo ||
@@ -150,16 +155,18 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     if (await _confirmLeave() && mounted) _goBack(context);
   }
 
-  /// 하단 탭을 눌렀을 때. 다른 탭으로 가면 이 화면이 뒤에 남아 저장한 결과를 알리므로, 저장 중에는 묻지 않는다.
-  Future<bool> _leaveTab({required bool closes}) async {
-    if (!_visible || _busy && !closes) return true;
+  /// 하단 탭을 눌렀을 때. 이 화면 위에 알림이 열려 있어도 함께 닫히므로 묻는다.
+  /// 다른 탭으로 가면 이 화면이 뒤에 남아 저장한 결과를 알리므로, 저장 중에는 묻지 않는다.
+  Future<bool> _leaveTab({required int from, required int to}) async {
+    final closes = to == from;
+    if (from != AppShell.settingsTab || _busy && !closes) return true;
     if (!await _confirmLeave()) return false;
     if (mounted && !closes) setState(_discard);
     return true;
   }
 
   void _discard() {
-    final s = widget.settings;
+    final s = _base;
     _from = s.nightFrom;
     _to = s.nightTo;
     _idle = _idleOf(s);
@@ -200,9 +207,10 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     );
     _asking = false;
     if (!mounted) return false;
-    // 묻는 동안 저장이 끝났으면 나가는 대신 그 결과를 알린다
+    // 묻는 동안 저장이 끝났으면 나가는 대신 그 결과를 알린다.
+    // 답하지 않고 닫혔으면(누른 알림이 열릴 때) 지금 화면을 바꾸지 않는다.
     if (busy && !_busy) {
-      _finish();
+      _finish(go: out != null);
       return false;
     }
     return out ?? false;
@@ -229,8 +237,8 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
 
   void _readAway() {
     final now = _now();
-    final until = widget.settings.awayUntil;
-    _away = widget.settings.isAway(now);
+    final until = _base.awayUntil;
+    _away = _base.isAway(now);
     _until = _away ? until : null;
     _choice = _away ? AwayChoice.of(until!, now) : null;
   }
@@ -240,8 +248,10 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   @override
   void didUpdateWidget(_LifeForm old) {
     super.didUpdateWidget(old);
-    final (was, now) = (old.settings, widget.settings);
-    if (identical(was, now)) return;
+    final now = widget.settings;
+    if (identical(old.settings, now)) return;
+    final was = _savedValue ?? old.settings;
+    _savedValue = null;
     if (_from == was.nightFrom) _from = now.nightFrom;
     if (_to == was.nightTo) _to = now.nightTo;
     if (_idle == _idleOf(was)) _idle = _idleOf(now);
@@ -321,20 +331,28 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
       _busy = true;
       _error = null;
     });
+    // 고친 칸만 바꾼다. 나머지는 저장 직전에 다시 읽은 값을 그대로 둔다.
+    final base = _base;
+    final from = _from == base.nightFrom ? null : _from;
+    final to = _to == base.nightTo ? null : _to;
+    final idle = _idle == _idleOf(base) ? null : _idle;
+    final awayEdited = _awayEdited && _awayDiffers(base);
     try {
-      await ref
+      final saved = await ref
           .read(lifeSettingsActionsProvider)
-          .save(
+          .edit(
             widget.householdId,
-            LifeSettings(
-              nightFrom: _from,
-              nightTo: _to,
-              idleLimitMin: _idle,
-              awayUntil: until,
+            (latest) => latest.copyWith(
+              nightFrom: from,
+              nightTo: to,
+              idleLimitMin: idle,
+              awayUntil: awayEdited ? until : null,
+              clearAway: awayEdited ? until == null : !latest.isAway(now),
             ),
           );
       if (!mounted) return;
-      _awayEdited = false;
+      _savedValue = saved;
+      _discard();
       _saved = true;
       _finish();
     } catch (e) {
@@ -349,11 +367,11 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   }
 
   /// 저장했다고 알리고 설정으로 간다. 다른 화면을 보고 있으면 그 화면을 바꾸지 않는다.
-  void _finish() {
+  void _finish({bool go = true}) {
     if (!_saved || _asking) return;
     _saved = false;
     showAppMessage(context, '저장했어요. 기기는 다음 소식을 보낼 때 받아요.');
-    if (_visible) context.go(Routes.settings);
+    if (go && _visible) context.go(Routes.settings);
   }
 
   @override

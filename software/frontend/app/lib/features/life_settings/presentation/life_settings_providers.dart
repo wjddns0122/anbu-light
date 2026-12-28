@@ -41,15 +41,24 @@ class LifeSettingsActions {
     }
   }
 
-  /// 홈 "집에 오셨어요 · 부재 끝내기". 다른 값은 그대로 두고 외출만 끝낸다.
-  /// 다섯 값을 함께 저장하므로, 화면의 옛 값이 남이 방금 바꾼 것을 되돌리지 않게 다시 읽는다.
-  Future<void> endAway(String householdId) async {
-    final current = await _ref
+  /// 방금 읽은 값에서 [change]한 것을 저장하고 돌려준다. 다섯 값을 함께 저장하므로,
+  /// 화면의 옛 값이 남이 방금 바꾼 것(외출 등)을 되돌리지 않게 다시 읽는다.
+  Future<LifeSettings> edit(
+    String householdId,
+    LifeSettings Function(LifeSettings latest) change,
+  ) async {
+    final latest = await _ref
         .read(lifeSettingsRepositoryProvider)
         .fetch(householdId)
         .timeout(serverTimeout);
-    await save(householdId, current.copyWith(clearAway: true));
+    final value = change(latest);
+    await save(householdId, value);
+    return value;
   }
+
+  /// 홈 "집에 오셨어요 · 부재 끝내기". 다른 값은 그대로 두고 외출만 끝낸다.
+  Future<void> endAway(String householdId) =>
+      edit(householdId, (s) => s.copyWith(clearAway: true));
 }
 
 /// 생활 시간 화면(C6)이 보는 지금 시각. 시험에서 바꾼다.
