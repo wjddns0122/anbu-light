@@ -400,8 +400,8 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
             ),
             // 30초가 되어 저절로 멈춘 것을 화면 읽기로도 알린다
             Semantics(
+              container: true,
               liveRegion: recorded,
-              label: recorded ? '녹음을 마쳤어요' : null,
               child: _TimerRow(
                 elapsed: elapsed,
                 badge: switch (_step) {

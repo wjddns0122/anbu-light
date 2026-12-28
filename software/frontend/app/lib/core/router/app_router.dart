@@ -68,6 +68,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// 지금 화면 위에 알림 상세를 연다 (푸시를 누른 경우). 뒤로 가면 보던 화면이다.
+/// 탭 화면 위에 하단 탭 없는 화면을 연 상태에서 탭 안의 경로를 또 열면 탭 틀이 두 번 쌓여
+/// 알림이 보이지 않으므로, 그때는 탭 밖의 경로로 연다.
+void pushAlertDetail(GoRouter router, String alertId) {
+  final top = router.routerDelegate.currentConfiguration.matches.lastOrNull;
+  router.push(
+    top is ShellRouteMatch
+        ? Routes.alertDetail(alertId)
+        : Routes.alertOnTop(alertId),
+  );
+}
+
 /// 음성을 받을 가구. 홈에서 누른 가구를 녹음·전달 상태 화면까지 그대로 넘긴다.
 RegisteredHousehold? _pushHome(GoRouterState state) => switch (state.extra) {
   final RegisteredHousehold h => h,
@@ -100,6 +112,12 @@ final _routes = <RouteBase>[
       pushId: state.pathParameters['id']!,
       home: _pushHome(state),
     ),
+  ),
+
+  // 하단 탭 없는 화면 위에 여는 알림 상세
+  _page(
+    Routes.alertOnTop(':id'),
+    (_, state) => AlertDetailScreen(alertId: state.pathParameters['id']!),
   ),
 
   // 개발용

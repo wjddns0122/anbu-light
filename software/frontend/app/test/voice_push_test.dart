@@ -346,8 +346,8 @@ void main() {
         alias: '하계동 E',
         now: created.add(after),
       ).log.last.label;
-      expect(last(const Duration(seconds: 131)), '재생하는 중');
-      expect(last(const Duration(seconds: 132)), '재생 소식을 기다리는 중');
+      expect(last(const Duration(seconds: 41)), '재생하는 중');
+      expect(last(const Duration(seconds: 42)), '재생 소식을 기다리는 중');
     });
 
     test('밤에 보내 아침을 기다리면 언제 트는지 쓴다', () {
@@ -1088,6 +1088,52 @@ void main() {
       expect(find.textContaining('새로 불러오지 못했어요'), findsNothing);
       expect(find.text('기기가 받았어요'), findsOneWidget);
       await close(tester);
+    });
+
+    testWidgets('읽지 못하는 동안에는 끝났다고 정하지 않고, 통신이 돌아오면 이어서 본다', (tester) async {
+      final id = await sent();
+      update(id, deliveredAt: now, playedAt: now);
+      await open(tester, location: Routes.voicePushSent(id));
+      repo.error = Exception('offline');
+      await tick(tester, 45);
+      expect(find.textContaining('새로 불러오지 못했어요'), findsOneWidget);
+      update(id, heardAt: now);
+      repo.error = null;
+      await tick(tester);
+      expect(find.text('어르신이 들으셨어요'), findsOneWidget);
+    });
+
+    testWidgets('앱으로 돌아온 첫 읽기가 실패해도 이어서 지켜본다', (tester) async {
+      final id = await sent();
+      await open(tester, location: Routes.voicePushSent(id));
+      repo.error = Exception('offline');
+      leaveApp(tester);
+      returnToApp(tester);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('음성을 보내고 있어요'), findsOneWidget);
+      repo.error = null;
+      update(id, deliveredAt: now);
+      await tick(tester);
+      expect(find.text('기기가 받았어요'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('아침 대기를 켜 둔 채 7시가 지나면 다시 확인할 수 있다', (tester) async {
+      now = _kst(25, 6, 58);
+      final id = (await repo.send(
+        householdId: 'h1',
+        path: 'h1/x.wav',
+        wav: Uint8List(0),
+        duration: const Duration(seconds: 12),
+        playAfter: _kst(25, 7),
+      )).id;
+      await open(tester, location: Routes.voicePushSent(id));
+      expect(find.text('아침 7시에 틀어 드려요'), findsOneWidget);
+      now = _kst(25, 7, 1);
+      update(id, deliveredAt: now, playedAt: now, heardAt: now);
+      await tap(tester, find.text('다시 확인하기'));
+      expect(find.text('어르신이 들으셨어요'), findsOneWidget);
     });
 
     testWidgets('처음 읽지 못하면 까닭과 다시 확인하기를 보인다', (tester) async {

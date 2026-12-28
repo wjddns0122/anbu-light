@@ -15,6 +15,9 @@ const voicePushExpiry = Duration(hours: 24);
 const voicePushRedeliverAfter = Duration(seconds: 120);
 const voicePushMaxAttempts = 3;
 
+/// 기기가 가져간 뒤 틀기까지 걸릴 수 있는 시간 (연결과 띵동 소리)
+const voicePushStartMargin = Duration(seconds: 30);
+
 /// 재생이 끝난 뒤 어르신이 버튼을 누르면 "들으셨어요"가 되는 시간
 const voicePushHeardWindow = Duration(seconds: 30);
 
@@ -94,7 +97,7 @@ class VoicePush {
     final old = now.difference(createdAt) > voicePushExpiry;
     if (deliveredAt != null) {
       final gaveUp = old || attempts >= voicePushMaxAttempts;
-      return gaveUp && !mayBePlayingAt(now)
+      return gaveUp && !_mayHearSoonAt(now)
           ? VoicePushStatus.unconfirmed
           : VoicePushStatus.delivered;
     }
@@ -105,9 +108,14 @@ class VoicePush {
         : VoicePushStatus.sending;
   }
 
-  /// 받은 지 얼마 안 돼 지금 틀고 있을 수 있는지
+  /// 받은 지 얼마 안 돼 지금 틀고 있을 수 있는지. 기기가 확인 질문 중이면 받고도 틀지 않으므로
+  /// 이 시간이 지나면 틀고 있다고 하지 않는다.
   bool mayBePlayingAt(DateTime now) =>
       deliveredAt != null &&
+      now.isBefore(deliveredAt!.add(duration + voicePushStartMargin));
+
+  /// 재생 소식이 아직 올 수 있는지 (서버가 다시 줄 때까지)
+  bool _mayHearSoonAt(DateTime now) =>
       now.isBefore(deliveredAt!.add(duration + voicePushRedeliverAfter));
 
   /// 틀고 나서 어르신의 버튼을 기다리는 중인지

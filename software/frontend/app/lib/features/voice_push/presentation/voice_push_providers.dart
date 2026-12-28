@@ -53,6 +53,9 @@ class VoicePushWatcher extends AsyncNotifier<VoicePushWatch> {
 
   final String id;
   Timer? _next;
+
+  /// 마지막으로 읽은 값. 다시 지켜보기 시작한 읽기가 실패하면 이것을 두고 이어서 본다.
+  VoicePush? _last;
   late DateTime _until;
 
   /// 다시 지켜볼 때마다 늘린다. 앞 차례에서 늦게 온 대답은 버린다.
@@ -69,7 +72,15 @@ class VoicePushWatcher extends AsyncNotifier<VoicePushWatch> {
       _next?.cancel();
     });
     _until = _now().add(voicePushWatchFor);
-    final push = await _read();
+    final VoicePush push;
+    try {
+      push = await _read();
+    } catch (e) {
+      final last = _last;
+      if (last == null || e is VoicePushException) rethrow;
+      if (round != _round) return VoicePushWatch(push: last, watching: false);
+      return _schedule(last, round, stale: true);
+    }
     if (round != _round) return VoicePushWatch(push: push, watching: false);
     return _schedule(push, round);
   }
@@ -78,8 +89,10 @@ class VoicePushWatcher extends AsyncNotifier<VoicePushWatch> {
       ref.read(voicePushRepositoryProvider).fetch(id).timeout(serverTimeout);
 
   VoicePushWatch _schedule(VoicePush push, int round, {bool stale = false}) {
+    _last = push;
     final now = _now();
-    final watching = !push.settledAt(now) && now.isBefore(_until);
+    // 읽지 못한 동안 서버가 바뀌었을 수 있으므로, 옛 값으로 끝났다고 정하지 않는다
+    final watching = (stale || !push.settledAt(now)) && now.isBefore(_until);
     if (watching) _next = Timer(voicePushPollEvery, () => _poll(round));
     return VoicePushWatch(push: push, watching: watching, stale: stale);
   }

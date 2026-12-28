@@ -17,6 +17,9 @@ abstract final class Routes {
   static const alerts = '/alerts';
   static String alertDetail(String id) => '/alerts/$id';
 
+  /// 하단 탭이 없는 화면(녹음, 기기 등록 등) 위에 여는 알림 상세 (`pushAlertDetail`)
+  static String alertOnTop(String id) => '/alert/$id';
+
   /// 상세 아래가 아니라 목록 바로 아래에 둔다 (뒤로 가면 닫은 알림 상세가 아니라 목록으로).
   static String alertClosed(String id) => '/alerts/closed/$id';
   static const activity = '/activity';

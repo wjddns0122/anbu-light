@@ -46,7 +46,10 @@ VoicePushView presentVoicePush(
       '아침 7시에 틀어 드려요',
       '$alias 기기에서 $morning 아침 7시에 재생돼요',
     ),
-    VoicePushStatus.delivered => ('기기가 받았어요', '띵동 소리 뒤에 목소리를 틀어요'),
+    VoicePushStatus.delivered => (
+      '기기가 받았어요',
+      p.mayBePlayingAt(now) ? '띵동 소리 뒤에 목소리를 틀어요' : '재생했다는 소식을 기다리고 있어요',
+    ),
     VoicePushStatus.played => ('음성을 틀어 드렸어요', '$alias 기기에서 재생했어요'),
     VoicePushStatus.heard => ('어르신이 들으셨어요', '음성을 듣고 버튼을 누르셨어요'),
     VoicePushStatus.failed => (
@@ -135,10 +138,12 @@ VoicePushView presentVoicePush(
               detail: '띵동 소리 뒤 목소리',
               tone: TimelineTone.closed,
             )
-          : const TimelineEntry(
+          : TimelineEntry(
               time: '지금',
               label: '재생 소식을 기다리는 중',
-              detail: '끝까지 틀지 못했으면 기기가 다시 받아요',
+              detail: p.attempts < voicePushMaxAttempts
+                  ? '끝까지 틀지 못했으면 기기가 다시 받아요'
+                  : '이번에도 소식이 없으면 다시 보내 주세요',
               tone: TimelineTone.closed,
             ),
     if (status == VoicePushStatus.unconfirmed)

@@ -80,7 +80,9 @@ class _VoicePushStatusScreenState extends ConsumerState<VoicePushStatusScreen> {
             alias: alias ?? '어르신',
             now: now,
           );
-          final stopped = !watch.watching && !watch.push.settledAt(now);
+          final stopped =
+              !watch.watching && (watch.stale || !watch.push.settledAt(now));
+          final scheduled = view.status == VoicePushStatus.scheduled;
           final again =
               view.status == VoicePushStatus.failed ||
               view.status == VoicePushStatus.unconfirmed ||
@@ -127,15 +129,16 @@ class _VoicePushStatusScreenState extends ConsumerState<VoicePushStatusScreen> {
                   icon: AppIcons.triangleAlert,
                   style: AppText.body13.withColor(AppColors.amber800),
                 ),
-              if (stopped) ...[
+              if (stopped)
                 HelpLine(
                   text: view.status == VoicePushStatus.sending
                       ? '2분이 지나 자동으로 확인하지 않아요. 기기가 24시간 안에 연결되면 틀어요. 다시 보내지 않아도 돼요.'
                       : '2분이 지나 자동으로 확인하지 않아요.',
                   icon: AppIcons.info,
                 ),
+              // 아침 대기는 다시 읽지 않으므로, 켜 둔 채 7시가 지나면 누르게 한다
+              if (stopped || scheduled)
                 TextAction(label: '다시 확인하기', onPressed: _restart),
-              ],
               const Spacer(),
               if (again)
                 AppButton(
