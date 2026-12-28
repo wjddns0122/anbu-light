@@ -2,6 +2,8 @@
 -- 어르신마다 생활이 달라 가구마다 세 가지를 정한다. 보호자 앱(F14)과 기관 대시보드(F15)에서 바꾸고, 기기(H14)는 I2 응답으로 받는다.
 --   주무시는 시간 (night_from~night_to, 한국 시간, 10분 단위, 자정을 넘을 수 있음, 길이 3~14시간. 기본 22:00~07:00)
 --   확인 시작 시간 (idle_limit_min: 240·360·480·720분. 기본 480)
+--   밤 길이 + 확인 시작은 24시간보다 짧아야 한다. 기기는 밤이 끝날 때부터 무동작을 새로 세고 밤에는 확인하지 않으므로,
+--   같거나 길면 무응답 확인이 시작되지 않는다 (밤 12시간 이상 + 확인 12시간, 2026-12-28)
 --   외출·부재 (away_until: 끝 시각, 지금부터 30일 안. 없으면 집에 계심)
 -- 1. 표 household_settings, 바뀐 기록 household_settings_changes와 읽기 정책
 -- 2. 기본값을 채운 실제 값: private.household_settings_of, 뷰 household_settings_effective
@@ -37,6 +39,11 @@ create table public.household_settings (
   -- 밤 길이 3~14시간. 끝이 시작보다 이르면 자정을 넘긴 것으로 센다 (22:00~07:00은 9시간). 같으면 0시간이라 거절한다.
   constraint household_settings_night_length check (
     (extract(epoch from night_to) - extract(epoch from night_from) + 86400) % 86400 between 10800 and 50400
+  ),
+  -- 깨어 있는 시간(24시간 - 밤) 안에 확인 시작이 와야 한다. 기기(H14)는 밤이 끝날 때 무동작을 0부터 다시 세고
+  -- 밤에는 확인하지 않는다. 같으면 확인할 때와 밤이 시작하는 때가 겹쳐 시작되지 않을 수 있어 거절한다.
+  constraint household_settings_idle_fits_day check (
+    (extract(epoch from night_to) - extract(epoch from night_from) + 86400) % 86400 + idle_limit_min * 60 < 86400
   ),
   constraint household_settings_away_range check (
     away_until is null or (away_until > updated_at and away_until <= updated_at + interval '30 days')
@@ -182,6 +189,8 @@ begin
     or extract(epoch from p_night_to) % 600 <> 0
     or (extract(epoch from p_night_to) - extract(epoch from p_night_from) + 86400) % 86400 not between 10800 and 50400
     or p_idle_limit_min not in (240, 360, 480, 720)
+    -- 밤 길이 + 확인 시작이 24시간 이상이면 무응답 확인이 시작되지 않는다 (1절 household_settings_idle_fits_day)
+    or (extract(epoch from p_night_to) - extract(epoch from p_night_from) + 86400) % 86400 + p_idle_limit_min * 60 >= 86400
     or away > pg_catalog.now() + interval '30 days' then
     raise exception 'invalid_input' using errcode = 'P0001';
   end if;

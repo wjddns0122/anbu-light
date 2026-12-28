@@ -7,7 +7,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다. 개수는 이 시험의 가구·기기(b14-)로 좁혀 센다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(84);
+select plan(88);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 SA / 가구 B: 보호자 B, 담당자 SB / 가구 없음: 사용자 N
@@ -140,9 +140,19 @@ select lives_ok(
   '제약 경계: 밤 3시간(23:00~02:00)과 30일 부재는 받는다'
 );
 select lives_ok(
-  $$ update public.household_settings set night_from = '18:00', night_to = '08:00', idle_limit_min = 720
+  $$ update public.household_settings set night_from = '18:00', night_to = '08:00', idle_limit_min = 480
      where household_id = '10000000-0000-0000-0000-0000000014cc' $$,
-  '제약 경계: 밤 14시간(18:00~08:00)은 받는다'
+  '제약 경계: 밤 14시간(18:00~08:00)은 받는다 (확인 8시간)'
+);
+select throws_ok(
+  $$ update public.household_settings set night_from = '19:00', night_to = '07:00', idle_limit_min = 720
+     where household_id = '10000000-0000-0000-0000-0000000014cc' $$,
+  '23514', null, '제약: 밤 12시간 + 확인 12시간은 거절 (밤이 시작할 때 확인이 와서 시작되지 않는다)'
+);
+select lives_ok(
+  $$ update public.household_settings set night_from = '19:10', night_to = '07:00', idle_limit_min = 720
+     where household_id = '10000000-0000-0000-0000-0000000014cc' $$,
+  '제약 경계: 밤 11시간 50분 + 확인 12시간은 받는다'
 );
 select lives_ok(
   $$ update public.household_settings set night_from = '01:00', night_to = '08:00', idle_limit_min = 360
@@ -221,6 +231,14 @@ select throws_ok(
 select throws_ok(
   $$ select public.update_household_settings('10000000-0000-0000-0000-0000000014aa', '23:00', '06:00', 300, null) $$,
   'P0001', 'invalid_input', '확인 시작이 240·360·480·720이 아니면 invalid_input'
+);
+select throws_ok(
+  $$ select public.update_household_settings('10000000-0000-0000-0000-0000000014aa', '19:00', '07:00', 720, null) $$,
+  'P0001', 'invalid_input', '밤 12시간 + 확인 12시간은 invalid_input (무응답 확인이 시작되지 않는다)'
+);
+select throws_ok(
+  $$ select public.update_household_settings('10000000-0000-0000-0000-0000000014aa', '18:00', '08:00', 720, null) $$,
+  'P0001', 'invalid_input', '밤 14시간 + 확인 12시간은 invalid_input'
 );
 select throws_ok(
   $$ select public.update_household_settings('10000000-0000-0000-0000-0000000014aa', '23:00', '06:00', 360,
