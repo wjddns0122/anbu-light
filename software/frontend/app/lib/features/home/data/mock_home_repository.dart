@@ -116,6 +116,7 @@ class MockHomeRepository implements HomeRepository {
     time: '09:30',
     description: '8시간 동안 움직임이 없어 가족 목소리로 3번 여쭤봤지만 대답이 없었어요.',
     progressText: '보호자2가 09:41에 확인 · 처리 중',
+    acknowledged: true,
   );
 
   static const _emergency = AlertHome(

@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/charts/ring_chart.dart';
+import '../../../../core/widgets/emergency_banner.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../calls/presentation/call_elder.dart';
 import '../../domain/alert_models.dart';
@@ -30,9 +30,13 @@ class EmergencyDetailView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 닫힌 알림에는 두지 않는다 (F7 위급할 때만)
+    final call = alert.state != AlertState.closed;
+    final callFirst = EmergencyCallButton.isFirst(context);
     return ScrollBody(
       spacing: AppSpace.s12,
       children: [
+        if (call && callFirst) const EmergencyCallButton(),
         AlertNoticeCard(
           icon: AppIcons.siren,
           title: alert.title,
@@ -41,13 +45,7 @@ class EmergencyDetailView extends StatelessWidget {
           strong: true,
         ),
         if (alert.visit case final v?) VisitResultCard(visit: v),
-        AppButton(
-          label: '119에 전화하기',
-          icon: AppIcons.phone,
-          variant: AppButtonVariant.danger,
-          size: AppButtonSize.xl,
-          onPressed: () => call119(context),
-        ),
+        if (call && !callFirst) const EmergencyCallButton(),
         Row(
           spacing: AppSpace.s8,
           children: [

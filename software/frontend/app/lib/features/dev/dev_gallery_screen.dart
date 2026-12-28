@@ -13,6 +13,7 @@ import '../auth/presentation/auth_providers.dart';
 import '../home/data/mock_home_repository.dart';
 import '../home/presentation/home_providers.dart';
 import '../push/presentation/push_providers.dart';
+import '../voice_push/data/mock_voice_push_repository.dart';
 
 /// 개발용 화면 목록. 디버그 빌드에서 A1 로고를 길게 누르면 열린다.
 /// Figma 21장을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다.
@@ -34,6 +35,7 @@ class DevGalleryScreen extends ConsumerWidget {
     }
 
     final items = <(String, VoidCallback)>[
+      ('A0 글자 크기', () => context.push(Routes.textSize)),
       ('A1 로그인 · 이메일', () => context.go(Routes.login)),
       ('A2 로그인 · 코드 입력', () => context.push(Routes.loginCode)),
       ('A3 알림 권한', () => context.push(Routes.notifications)),
@@ -46,7 +48,7 @@ class DevGalleryScreen extends ConsumerWidget {
       ('B2 홈 · 확인 중', () => home(MockHomeRepository.checkingId)),
       ('B3 홈 · 연결 끊김', () => home(MockHomeRepository.offlineId)),
       ('홈 · 알림 (Figma 없음)', () => home(MockHomeRepository.alertId)),
-      ('홈 · 비상 (Figma 없음)', () => home(MockHomeRepository.emergencyId)),
+      ('B9 홈 · 비상', () => home(MockHomeRepository.emergencyId)),
       ('B4 푸시 알림 (미리 보기)', () => context.push(Routes.devPush)),
       (
         'B5 알림 상세 · 대답 없음',
@@ -63,6 +65,13 @@ class DevGalleryScreen extends ConsumerWidget {
       (
         'B8 처리 완료',
         () => context.go(Routes.alertClosed(MockAlertRepository.noResponseId)),
+      ),
+      ('B10·B12 음성 보내기 (B12는 밤 22~7시에만)', () => context.push(Routes.voicePush)),
+      (
+        'B11 음성 보내기 · 전달 상태',
+        () => context.push(
+          Routes.voicePushSent(MockVoicePushRepository.sampleId),
+        ),
       ),
       ('C1 알림 목록', () => context.go(Routes.alerts)),
       ('C2·C3 최근 활동 (오늘/7일)', () => context.go(Routes.activity)),

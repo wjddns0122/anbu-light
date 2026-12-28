@@ -159,6 +159,7 @@ class _NotificationPermissionScreenState
                   detail: 'Android 13 이상은 직접 허용해야 해요',
                   on: s.allowed,
                   action: '허용',
+                  primary: true,
                   onPressed: _busy ? null : () => _run(allowHere),
                 ),
                 _SetupRow(
@@ -240,6 +241,7 @@ class _SetupRow extends StatelessWidget {
     required this.on,
     required this.action,
     required this.onPressed,
+    this.primary = false,
   });
 
   final String title;
@@ -249,6 +251,9 @@ class _SetupRow extends StatelessWidget {
   /// 꺼져 있을 때 버튼 글
   final String action;
   final VoidCallback? onPressed;
+
+  /// 먼저 할 일이면 검은 버튼 (A3 "허용")
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -281,7 +286,9 @@ class _SetupRow extends StatelessWidget {
           else
             AppButton(
               label: action,
-              variant: AppButtonVariant.outline,
+              variant: primary
+                  ? AppButtonVariant.primary
+                  : AppButtonVariant.outline,
               size: AppButtonSize.xxs,
               expand: false,
               onPressed: onPressed,

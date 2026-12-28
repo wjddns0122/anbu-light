@@ -1,9 +1,10 @@
 // 음성 바로 보내기 (H13, PRD D19 · 앱 F12 · 서버 B13, 약속 I1 voice-push).
 //
 // 보호자가 앱에서 녹음해 보낸 음성(16 kHz 모노 16비트 WAV, 30초 이내)을 받자마자 튼다.
-// - 보내기 태스크와 따로 도는 태스크(코어 0)가 서버에 롱 폴링을 연다:
+// - 보내기 태스크와 따로 도는 태스크(코어 0)가 서버에 롱 폴링을 연다 (TLS는 보내기와 잠금 netLock을 나눠 쓴다, uplink.h):
 //     GET  <CLOUD_URL의 ingest 자리에 voice-push>?device_id=<기기 ID>&wait=25   (헤더 X-Device-Token)
 //   200 {"id","url","duration_ms"}가 오면 바로 받기 시작하고, 204면 곧바로 다시 연다. 서버는 새 음성이 생기면 1초 안에 답한다.
+//   기다리는 동안 보내기가 망을 원하면(netWanted) 바로 끊고, 보내기가 끝나면 다시 연다.
 // - 받은 WAV는 저장하지 않고 고리 버퍼(0.5초)에 넣고, 메인 루프가 "띵동" 뒤 꺼내 튼다 (받으면서 튼다).
 //   그래서 늦어지는 것은 전송 시간뿐이다. 버퍼가 비면(망이 느림) 잠깐 무음을 넣고 이어서 튼다.
 // - 끝까지 틀면 POST {"device_id","id","event":"played"}, 그 뒤 30초 안에(재생 중 포함) 버튼을 짧게 누르면 "heard".
@@ -24,6 +25,8 @@ const uint32_t PUSH_MAX_SAMPLES = FAMILY_RATE * 32;  // 32초까지. 앱은 30�
 const uint32_t PUSH_HEARD_MS = 30000;
 const uint32_t PUSH_RETRY_MS = 30000;              // 서버 오류·연결 실패 뒤
 const uint32_t PUSH_AUTH_RETRY_MS = 5UL * 60 * 1000;  // 401·403·404 (함수가 아직 없을 때 포함)
+const uint32_t PUSH_NET_WAIT_MS = 15000;           // 받기·결과 알리기 전에 망 잠금을 기다리는 시간
+const int PUSH_YIELD = -300;                       // 보내기에 망을 내주려고 롱 폴링을 끊었다
 const size_t PUSH_RING = 8192;                     // 샘플 수 (0.5초). 2의 거듭제곱
 const size_t PUSH_PREBUFFER = 4800;                // 0.3초 모이면 틀기 시작한다
 
@@ -97,28 +100,77 @@ static bool pushBeginHttp(HTTPClient &http, NetworkClientSecure &secure, Network
   return http.begin(plain, url);
 }
 
-// 200이면 id·url을 채운다. 돌려주는 값은 HTTP 코드 (연결 실패는 음수)
+// 롱 폴링 한 번 (망 잠금을 잡은 채로 부른다). 200이면 id·url을 채운다.
+// 돌려주는 값은 HTTP 코드, 연결 실패는 음수, 보내기에 망을 내주려고 끊었으면 PUSH_YIELD.
+// HTTPClient는 응답을 기다리는 동안 끊을 수 없어서 요청을 직접 쓴다 (HTTP/1.0: 조각 전송 없이 받고 서버가 닫는다).
 static int pushPoll(String &id, String &url) {
-  NetworkClientSecure secure;
-  NetworkClient plain;
-  HTTPClient http;
-  http.setConnectTimeout(8000);
-  http.setTimeout(PUSH_HTTP_TIMEOUT_MS);
-  if (!pushBeginHttp(http, secure, plain, pushUrl)) return -100;
-  http.addHeader("X-Device-Token", DEVICE_TOKEN);
-  int code = http.GET();
+  // 시험 명령 q는 같은 Wi-Fi의 Mac(http)으로 폴링한다
+  bool tls = pushUrl.startsWith("https://");
+  int hostAt = tls ? 8 : (pushUrl.startsWith("http://") ? 7 : -1);
+  int pathAt = hostAt < 0 ? -1 : pushUrl.indexOf('/', hostAt);
+  if (pathAt < 0) return -100;
+  String host = pushUrl.substring(hostAt, pathAt);
+  uint16_t port = tls ? 443 : 80;
+  int colon = host.indexOf(':');
+  if (colon >= 0) {
+    port = (uint16_t)host.substring(colon + 1).toInt();
+    host = host.substring(0, colon);
+  }
+  NetworkClientSecure tlsClient;
+  NetworkClient plainClient;
+  NetworkClient &secure = tls ? (NetworkClient &)tlsClient : plainClient;
+  if (tls) {
+    tlsClient.setCACert(CLOUD_CA);
+    tlsClient.setHandshakeTimeout(10);
+  }
+  if (!secure.connect(host.c_str(), port, 8000)) return -1;
+  secure.print(String("GET ") + pushUrl.substring(pathAt) + " HTTP/1.0\r\nHost: " + host + "\r\nX-Device-Token: " +
+               DEVICE_TOKEN + "\r\nConnection: close\r\n\r\n");
+  uint32_t t0 = millis();
+  while (!secure.available()) {
+    if (netWanted) {
+      secure.stop();
+      Serial.printf("push poll yield after_ms=%lu\n", (unsigned long)(millis() - t0));
+      return PUSH_YIELD;
+    }
+    if (!secure.connected() || millis() - t0 > PUSH_HTTP_TIMEOUT_MS) {
+      secure.stop();
+      return -11;  // 응답 없음 (HTTPC_ERROR_READ_TIMEOUT와 같은 값)
+    }
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+  secure.setTimeout(5000);
+  String status = secure.readStringUntil('\n');  // HTTP/1.1 200 OK
+  int sp = status.indexOf(' ');
+  int code = sp > 0 ? status.substring(sp + 1).toInt() : 0;
+  if (code <= 0) code = -200;
+  for (int i = 0; i < 40; i++) {  // 머리를 건너뛴다 (빈 줄까지)
+    String h = secure.readStringUntil('\n');
+    if (h.length() <= 1) break;
+  }
   if (code == 200) {
-    String body = http.getString();
+    String body;
+    uint32_t t1 = millis();
+    while ((secure.connected() || secure.available()) && body.length() < 2048 && millis() - t1 < 5000) {
+      int c = secure.read();
+      if (c < 0) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+        continue;
+      }
+      body += (char)c;
+    }
     if (!pushStringIn(body, "id", id) || !pushStringIn(body, "url", url)) code = -200;  // 형식이 틀림
   }
-  http.end();
+  secure.stop();
   return code;
 }
 
-static int pushAck(const String &id, const char *event) {
+// 결과 알리기 (망 잠금을 잡은 채로 부른다)
+static int pushAckNet(const String &id, const char *event) {
   NetworkClientSecure secure;
   NetworkClient plain;
   HTTPClient http;
+  http.setReuse(false);  // end()에서 TLS를 바로 닫는다. 기본값(재사용)이면 연결이 남아 다음 TLS를 열 메모리가 모자란다
   http.setConnectTimeout(8000);
   http.setTimeout(10000);
   if (!pushBeginHttp(http, secure, plain, pushUrl.substring(0, pushUrl.indexOf('?')))) return -100;
@@ -127,16 +179,26 @@ static int pushAck(const String &id, const char *event) {
   String body = String("{\"device_id\":\"") + DEVICE_ID + "\",\"id\":\"" + id + "\",\"event\":\"" + event + "\"}";
   int code = http.POST(body);
   http.end();
+  return code;
+}
+
+static int pushAck(const String &id, const char *event) {
+  int code = -400;  // 망 잠금을 얻지 못함
+  if (netTake(PUSH_NET_WAIT_MS)) {
+    code = pushAckNet(id, event);
+    netGive();
+  }
   Serial.printf("push ack event=%s code=%d\n", event, code);
   return code;
 }
 
-// url의 WAV를 받아 고리 버퍼에 넣는다. 돌려주는 값은 FamilyResult (family_voice.h)
-static int pushStream(const String &url) {
+// url의 WAV를 받아 고리 버퍼에 넣는다 (망 잠금을 잡은 채로 부른다). 돌려주는 값은 FamilyResult (family_voice.h)
+static int pushStreamNet(const String &url) {
   int result = FAMILY_ERR_HTTP;
   NetworkClientSecure secure;
   NetworkClient plain;
   HTTPClient http;
+  http.setReuse(false);  // end()에서 TLS를 바로 닫는다
   http.setConnectTimeout(8000);
   http.setTimeout(10000);
   http.useHTTP10(true);  // 조각 전송(chunked)을 받지 않게 한다
@@ -149,6 +211,16 @@ static int pushStream(const String &url) {
     Serial.printf("push stream http=%d result=%d samples=%lu\n", pushLastHttp, result, (unsigned long)samples);
     http.end();
   }
+  return result;
+}
+
+static int pushStream(const String &url) {
+  if (!netTake(PUSH_NET_WAIT_MS)) {
+    Serial.println("push stream net_busy");
+    return FAMILY_ERR_BUSY;
+  }
+  int result = pushStreamNet(url);
+  netGive();
   return result;
 }
 
@@ -199,9 +271,11 @@ static void pushTask(void *) {
     if (pushUrl.length() == 0 || WiFi.status() != WL_CONNECTED || !clockReady() || !pushAllowed) continue;
     if (retryAt != 0 && (int32_t)(millis() - retryAt) < 0) continue;
     retryAt = 0;
+    if (netWanted || !netTake(0)) continue;  // 보내기가 망을 쓰는 중. 끝나면 다시 연다
     String id, url;
     int code = pushPoll(id, url);
-    if (code == 204) continue;
+    netGive();
+    if (code == 204 || code == PUSH_YIELD) continue;
     if (code != 200) {
       bool auth = code == 401 || code == 403 || code == 404;
       retryAt = millis() + (auth ? PUSH_AUTH_RETRY_MS : PUSH_RETRY_MS);

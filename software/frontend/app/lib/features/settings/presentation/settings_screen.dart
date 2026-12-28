@@ -18,6 +18,8 @@ import '../../home/domain/home_repository.dart';
 import '../../home/domain/home_state.dart';
 import '../../home/presentation/home_providers.dart';
 import '../../onboarding/presentation/onboarding_providers.dart';
+import '../../text_size/domain/text_size.dart';
+import '../../text_size/presentation/text_size_providers.dart';
 import 'settings_providers.dart';
 import 'widgets/settings_row.dart';
 
@@ -29,6 +31,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final home = ref.watch(homeStateProvider);
     final notifications = ref.watch(notificationStatusProvider).value;
+    final textSize = ref.watch(textSizeProvider) ?? TextSize.normal;
     final noHousehold = home.error is NoHouseholdException;
     final household = noHousehold ? null : home.value;
     return AppPage(
@@ -95,6 +98,12 @@ class SettingsScreen extends ConsumerWidget {
           const SectionLabel('기타'),
           DividedCard(
             children: [
+              SettingsRow(
+                icon: AppIcons.type,
+                label: '글자 크기',
+                trailing: Text(textSize.label, style: AppText.body13.muted),
+                onTap: () => context.go(Routes.settingsTextSize),
+              ),
               SettingsRow(
                 icon: AppIcons.shieldCheck,
                 label: '개인정보 · 수집 항목',

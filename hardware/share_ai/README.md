@@ -1,6 +1,6 @@
 # 안부등 기기 ↔ 서버 API와 학습 데이터 (AI·API 담당자용)
 
-기준: 펌웨어 `fw 0.11.0`, 2026.12.28. 이 문서는 **지금 기기가 실제로 하는 동작**을 적은 것이다. 바꾸고 싶은 것은 하드웨어 담당과 함께 정한다.
+기준: 펌웨어 `fw 0.11.1`, 2026.12.28. 이 문서는 **지금 기기가 실제로 하는 동작**을 적은 것이다. 바꾸고 싶은 것은 하드웨어 담당과 함께 정한다.
 
 ## 1. 지금 상태
 
@@ -56,7 +56,7 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
 {
   "device_id": "anbu-001",
   "boot_id": 1992663558,
-  "fw": "0.11.0",
+  "fw": "0.11.1",
   "test_mode": true,
   "dropped": 0,
   "voice_version": 0,
@@ -97,7 +97,7 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
 
 **I2 응답 (Supabase 수신, 2026.12.17부터)**
 
-200 본문에 `alerts`·`commands`·`voice`가 더해진다. 모양은 [openapi.yaml](openapi.yaml)의 `IngestResponse`, 규칙은 [I2 응답 제안](../../software/backend/docs/I2_응답_제안.md)이다. 펌웨어는 `fw 0.5.0`부터 `alerts`·`commands`를, `fw 0.6.0`부터 `voice`를 읽고 모르는 필드는 무시한다.
+200 본문에 `alerts`·`commands`·`voice`·`settings`가 더해진다. 모양은 [openapi.yaml](openapi.yaml)의 `IngestResponse`, 규칙은 [I2 응답 제안](../../software/backend/docs/I2_응답_제안.md)이다. 펌웨어는 `fw 0.5.0`부터 `alerts`·`commands`를, `fw 0.6.0`부터 `voice`를, `fw 0.11.0`부터 `settings`를 읽고 모르는 필드는 무시한다.
 
 ```json
 { "saved": 3, "duplicated": 0, "rejected": 0,
@@ -113,7 +113,7 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
   | 경우 | `voice` | 기기 |
   |---|---|---|
   | 같다 | `null` | 그대로 |
-  | 다르고, 가구에 음성이 있다 | `{ "version": <지금 음성 번호>, "url": "<1시간 유효한 HTTPS 서명 주소>" }` | 내려받는다. 파일을 다 받고 확인한 뒤에 `version`을 저장해 다음 묶음부터 보낸다. 받는 도중 실패하면 저장하지 않아 다음 응답에서 다시 받는다 |
+  | 다르고, 가구에 음성이 있다 | `{ "version": <지금 음성 번호>, "url": "<1시간 유효한 HTTPS 서명 주소>" }` | 내려받는다. 파일을 다 받고 확인한 뒤에 `version`을 저장해 다음 묶음부터 보낸다. 받는 도중 실패하면 저장하지 않아 다음 응답에서 다시 받는다 (`fw 0.11.1`은 1·2·4…분, 최대 30분 기다린 뒤의 응답에서. 새 번호는 바로) |
   | 다르고, 가구에 음성이 없다 | `{ "version": 0, "url": null }` | 내려받은 음성을 지우고 내장 음성을 쓴다. 0을 저장한다 |
   | `voice_version`이 없거나 0 이상의 정수가 아님, 가구에 없는 기기, 서버가 주소를 못 만듦 | `null` | 그대로 |
 
@@ -127,6 +127,19 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
 - 실패하면: 위 [응답](#응답) 표를 따른다. 500·시간 초과·연결 실패는 10초부터 두 배씩, 최대 1분 간격으로 다시 보낸다. 실패한 뒤에는 밀린 기록이 60개를 넘어도 바로 다시 보내지 않는다. 다만 500·시간 초과로 기다리는 중에 새 알림 기록이 생기면 한 번은 바로 보내 본다.
 - 못 보낸 기록은 **RAM에만** 최대 2000개: 사건(`event`) 200개, 그 밖 1800개. 각각 넘치면 그 안에서 오래된 것부터 버려, 온습도·움직임 기록이 사건 기록을 밀어내지 않는다. **전원이 꺼지면 모두 사라진다.**
 - 온습도가 1분마다 생기므로 기기 1대가 **하루 약 1,440회 이상** 요청한다 (이론상 최대 약 8,640회). 요금제 계산에 반영할 것.
+- TLS는 한 번에 하나만 연다(`fw 0.11.1`). 음성 바로 보내기의 롱 폴링은 전송할 때 바로 물러나지만, 받은 음성을 받으며 재생하는 동안(최대 32초)은 알림 기록도 기다린다. 알림이 시작되면 재생을 멈추므로 곧 풀린다.
+
+### `GET`·`POST /voice-push` (음성 바로 보내기, B13, 2026-12-24)
+
+보호자가 앱에서 보낸 음성을 기기가 받자마자 튼다. Supabase 수신에만 있다 (참고 수신기에는 없다). 주소는 `CLOUD_URL`의 끝 `ingest`를 `voice-push`로 바꾼 것이고, 헤더 `X-Device-Token`은 `/ingest`와 같다. 모양은 [openapi.yaml](openapi.yaml)의 `/voice-push`, 서버 규칙은 [B13 음성 바로 보내기](../../software/backend/docs/B13_음성_바로_보내기.md)다.
+
+| 요청 | 응답 |
+|---|---|
+| `GET /voice-push?device_id=<id>&wait=25` (롱 폴링, HTTP 제한 35초) | 200 `{"id": "…", "url": "<5분 서명 주소>", "duration_ms": 12000}` → 띵동 뒤 받으면서 튼다. 204(본문 없음) → 바로 다시 연다 |
+| `POST /voice-push` `{"device_id": "…", "id": "…", "event": "played"}` (`heard`·`failed`도 같다) | 200 `{"ok": true}` (여러 번 보내도 같다), 없는 id 404 |
+
+- 토큰 없음·틀린 토큰·없는 기기는 `/ingest`처럼 모두 401 `{"error": "token"}`이다.
+- 받은 음성에 120초 안에 `played`·`failed`가 없으면 서버가 다시 준다 (3번까지). `failed`는 세 번째일 때만 실패로 남는다.
 
 ## 5. 기록 종류
 
@@ -161,7 +174,7 @@ DEVICE_TOKEN=local-test-token python3 send_sample.py http://127.0.0.1:8787/inges
 | `voice_updated` / `voice_error` | 가족 음성 바뀜 / 실패 | 1 새 음성, 0 내장 / 실패 종류 |
 | `uplink_fault` | 서버가 기기를 거절함·풀림 | 1 / 0 |
 | `wifi_setup`, `wifi_saved`, `wifi_try_failed`, `wifi_setup_done` | Wi-Fi 설정 모드 | [01_요청.md](../../docs/기기_통신/01_요청.md) 3.4절 |
-| `away` | 외출·부재 시작·끝 (지금은 시험 명령으로만 생긴다) | 1 / 0 |
+| `away` | 외출·부재 시작·끝 (`settings.away_until`, B14. 시험 명령 `l`로도 생긴다) | 1 / 0 |
 
 `type: "button"`(원본 눌림·뗌)과 `name: "button"`(판정된 짧게 누름)은 다르다.
 

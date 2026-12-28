@@ -22,6 +22,9 @@ abstract final class AppColors {
   static const chart3 = Color(0xFF3B82F6); // 습도
   static const chart4 = Color(0xFFF59E0B); // 지금 시점 강조
 
+  /// 로고 "집 + 빛"의 바탕 (teal 500). 앱 아이콘 바탕과 같다.
+  static const brand = Color(0xFF14B8A6);
+
   static const white = Color(0xFFFFFFFF);
   static const black = Color(0xFF000000);
   static const scrim = Color(0x73000000); // black 45%
@@ -64,4 +67,8 @@ abstract final class AppColors {
   static const blue200 = Color(0xFFBFDBFE);
   static const blue600 = Color(0xFF2563EB);
   static const blue700 = Color(0xFF1D4ED8);
+
+  // teal
+  static const teal50 = Color(0xFFF0FDFA);
+  static const teal700 = Color(0xFF0F766E);
 }

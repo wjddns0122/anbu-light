@@ -28,9 +28,14 @@ import 'features/onboarding/data/device_notification_setup_repository.dart';
 import 'features/onboarding/presentation/onboarding_providers.dart';
 import 'features/settings/data/supabase_settings_repository.dart';
 import 'features/settings/presentation/settings_providers.dart';
+import 'features/text_size/data/text_size_stores.dart';
+import 'features/text_size/domain/text_size.dart';
+import 'features/text_size/presentation/text_size_providers.dart';
 import 'features/voice/data/device_voice_audio.dart';
 import 'features/voice/data/supabase_voice_repository.dart';
 import 'features/voice/presentation/voice_providers.dart';
+import 'features/voice_push/data/supabase_voice_push_repository.dart';
+import 'features/voice_push/presentation/voice_push_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +54,8 @@ Future<void> main() async {
   }
 
   final push = await _startPush();
+  final textSizes = PrefsTextSizeStore();
+  final textSize = await _readTextSize(textSizes);
 
   runApp(
     ProviderScope(
@@ -87,7 +94,15 @@ Future<void> main() async {
           settingsRepositoryProvider.overrideWithValue(
             SupabaseSettingsRepository(Supabase.instance.client),
           ),
+        // 음성 바로 보내기(F12)
+        if (SupabaseConfig.isSet)
+          voicePushRepositoryProvider.overrideWithValue(
+            SupabaseVoicePushRepository(Supabase.instance.client),
+          ),
         elderPhoneStoreProvider.overrideWithValue(PrefsElderPhoneStore()),
+        // 처음 켰으면(null) 로그인 전에 글자 크기를 묻는다 (A0)
+        textSizeStoreProvider.overrideWithValue(textSizes),
+        savedTextSizeProvider.overrideWithValue(textSize),
         if (!kIsWeb) ...[
           deviceWifiClientProvider.overrideWithValue(
             const PlatformDeviceWifiClient(),
@@ -107,6 +122,15 @@ Future<void> main() async {
       child: const AnbuGuardianApp(),
     ),
   );
+}
+
+/// 고른 글자 크기. 읽지 못하면 처음처럼 다시 묻는다.
+Future<TextSize?> _readTextSize(TextSizeStore store) async {
+  try {
+    return await store.read();
+  } catch (_) {
+    return null;
+  }
 }
 
 /// 푸시(F5). Firebase 설정은 빌드할 때 `android/app/google-services.json`으로 들어간다
