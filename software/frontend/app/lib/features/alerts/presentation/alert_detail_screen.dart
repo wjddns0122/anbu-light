@@ -8,6 +8,7 @@ import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/badges.dart';
+import '../../../core/widgets/emergency_banner.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/alert_models.dart';
 import 'alert_providers.dart';
@@ -50,7 +51,14 @@ class _AlertDetailScreenState extends ConsumerState<AlertDetailScreen> {
       return true;
     } catch (e) {
       if (mounted) {
-        showAppMessage(context, actionErrorText(e));
+        final alert = ref.read(alertDetailProvider(widget.alertId)).value;
+        showAppMessage(
+          context,
+          actionErrorText(e),
+          // 맨 위에 있는 119 버튼을 가리지 않게 한다
+          atBottom:
+              alert is EmergencyAlert && EmergencyCallButton.isFirst(context),
+        );
       }
       rethrow;
     } finally {

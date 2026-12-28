@@ -1027,7 +1027,6 @@ void main() {
       await tester.pumpAndSettle();
       await press(tester, '녹음 멈추기');
       expect(find.textContaining('앞서 녹음한 목소리는 그대로'), findsOneWidget);
-      await closeMessage(tester);
       await tap(tester, find.text('보내기'));
       expect(repo.sent.single.duration, const Duration(seconds: 3));
       await close(tester);

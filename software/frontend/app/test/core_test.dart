@@ -18,6 +18,7 @@ import 'package:anbu_guardian/core/widgets/app_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:anbu_guardian/core/widgets/app_notice.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,6 +29,12 @@ class _Closed extends MockAlertRepository {
   @override
   Future<AlertDetail> fetchDetail(String alertId) async =>
       (await super.fetchDetail(alertId)).withState(AlertState.closed);
+}
+
+/// 확인 요청이 실패함
+class _AckFails extends MockAlertRepository {
+  @override
+  Future<void> acknowledge(String alertId) async => throw Exception('offline');
 }
 
 /// 인터넷이 끊겨 알림을 읽지 못함
@@ -181,6 +188,57 @@ void main() {
     }
   });
 
+  testWidgets('비상에서 처리가 실패한 안내가 떠 있어도 119를 바로 누를 수 있다', (tester) async {
+    final calls = <String>[];
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      calls.add((call.arguments as Map)['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    for (final (path, household) in [
+      (Routes.alertDetail(MockAlertRepository.emergencyId), null),
+      (Routes.home, MockHomeRepository.emergencyId),
+    ]) {
+      for (final size in const [Size(360, 640), Size(320, 568)]) {
+        for (final scale in [1.0, 1.5, 1.69, 2.0]) {
+          final reason = '$path ${size.width} $scale배';
+          await tester.pumpWidget(const SizedBox());
+          final container = ProviderContainer(
+            overrides: [alertRepositoryProvider.overrideWithValue(_AckFails())],
+          );
+          final router = await pumpApp(
+            tester,
+            container,
+            signedIn: true,
+            textScale: scale,
+          );
+          tester.view.physicalSize = size;
+          if (household != null) {
+            container
+                .read(selectedHouseholdProvider.notifier)
+                .select(household);
+          }
+          router.go(path);
+          await tester.pumpAndSettle();
+          await tap(tester, find.text('확인했어요'));
+          expect(find.byType(AppNotice), findsOneWidget, reason: reason);
+          // 화면을 맨 위로 올려 둔 채 (비상을 열면 보이는 자리)
+          tester
+              .state<ScrollableState>(find.byType(Scrollable).first)
+              .position
+              .jumpTo(0);
+          await tester.pump();
+          calls.clear();
+          await tester.tap(find.text('119에 전화하기'));
+          await tester.pump();
+          expect(calls, ['tel:119'], reason: reason);
+        }
+      }
+    }
+  });
+
   testWidgets('알림을 불러오지 못해도 119 띠는 있다', (tester) async {
     await pumpApp(
       tester,
@@ -252,9 +310,7 @@ void main() {
     expect(tabs.bottom, lessThanOrEqualTo(800));
   });
 
-  testWidgets('A1 로고는 teal 상자 안의 "집 + 빛"이고, 길게 누르면 개발용 화면 목록', (
-    tester,
-  ) async {
+  testWidgets('A1 로고는 teal 상자 안의 "집 + 빛"이고, 길게 누르면 개발용 화면 목록', (tester) async {
     final router = await pumpApp(tester, ProviderContainer());
     final logo = find.byType(AppLogo);
     expect(logo, findsOneWidget);

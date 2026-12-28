@@ -158,12 +158,16 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
   /// 시작하지 못했을 때 돌아갈 상태 (앞서 녹음한 것이 있으면 그대로 둔다)
   _Step get _back => _wav.isEmpty ? _Step.ready : _Step.recorded;
 
-  void _askPermission() => showAppMessage(
-    context,
-    '마이크 권한을 켜야 녹음할 수 있어요.',
-    actionLabel: '설정 열기',
-    onAction: () => openAppSettings(context),
-  );
+  void _askPermission() {
+    // 화면을 나간 뒤에도 안내가 남아 있을 수 있다. State.context는 그때 쓸 수 없다
+    final context = Navigator.of(this.context, rootNavigator: true).context;
+    showAppMessage(
+      context,
+      '마이크 권한을 켜야 녹음할 수 있어요.',
+      actionLabel: '설정 열기',
+      onAction: () => openAppSettings(context),
+    );
+  }
 
   Future<void> _stop() async {
     if (_step != _Step.recording) return;

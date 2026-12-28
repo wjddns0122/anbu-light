@@ -556,7 +556,6 @@ void main() {
       final router = await open(tester);
       await recorded(tester);
       await tap(tester, find.text('이 목소리로 저장'));
-      await closeMessage(tester);
       await tap(tester, find.text('나중에 녹음할게요'));
       await tap(tester, find.text('나가기'));
       expect(locationOf(router), Routes.registerDone);
