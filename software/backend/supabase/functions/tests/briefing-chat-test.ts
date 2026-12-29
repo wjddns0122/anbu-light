@@ -259,3 +259,46 @@ Deno.test("등록된 별칭이 느슨하게라도 남아 있으면 보내지 않
   assertStringIncludes(unclear.answer.join("\n"), "영숙: 12월 28일 13시 52분에 생긴 비상 알림");
   assertStringIncludes((await ask("영숙", "영숙할매 쓰러졌대")).answer.join("\n"), "영숙: 12월 28일 13시 52분에 생긴 비상 알림");
 });
+
+// ---------- PR #100 검토에서 나온 입력 (2026-12-29) ----------
+
+Deno.test("위급한데 확인이 필요한 집이 없어도 기록이 오지 않는 집과 보호자 단계 알림을 준다", async () => {
+  const data = pick("quiet", "offlineEarly");
+  const { answer } = (await answerQuestion("어르신이 쓰러지셨대요", data, { ai: never, allowedHouseholds: idsOf(data), now: NOW })).result;
+  assertEquals(answer.slice(0, 5), [
+    GUIDE.emergency,
+    GUIDE.no_name,
+    "기관 단계 알림이 열린 집은 없습니다.",
+    "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 하계 13호.",
+    "보호자 단계 알림이 열린 집은 1곳입니다.",
+  ]);
+  assertStringIncludes(answer[5], "하계 13호:");
+});
+
+Deno.test("맡은 집이 없으면 어떤 질문이든 배정을 확인하게 하고 수를 세지 않는다", async () => {
+  const data = pick();
+  const CALL = "위급하면 지금 바로 119에 전화해 주세요.";
+  for (const [question, answer] of [
+    ["지금 확인이 필요한 집은?", [GUIDE.no_homes]], ["이번 주 알림을 정리해 줘", [GUIDE.no_homes]], ["방문 결과가 아직 없는 집은?", [GUIDE.no_homes]],
+    ["상계 1호 지금 어때?", [GUIDE.no_homes, CALL]], ["별일 없는 거 맞지", [GUIDE.no_homes, CALL]], ["치매가 온 걸까?", [GUIDE.no_homes, CALL]],
+    ["어르신이 쓰러지셨대요", [CALL, GUIDE.no_homes]], ["상계 1호 쓰러지셨대요", [CALL, GUIDE.no_homes]],
+  ] as [string, string[]][]) {
+    assertEquals((await answerQuestion(question, data, { ai: never, allowedHouseholds: idsOf(DATA), now: NOW })).result.answer, answer, question);
+  }
+});
+
+Deno.test("직접 쓴 가구 B는 찾지 못한 집이고, 홀로 쓴 영문은 규칙으로 고르지 않는다", async () => {
+  for (const question of ["가구 B 지금 어때?", "가구 B 확인이 필요한 집이야?", "가구 B 이번 주 알림 정리해 줘"]) {
+    const { answer } = await run(question);
+    assertStringIncludes(answer[0], '맡은 집에서 찾지 못한 이름: "가구 B"');
+    assertFalse(/\d+(?:건|곳)입니다/.test(answer.join("\n")), question);
+  }
+  for (const question of ["Q 댁 확인이 필요한 집이야?", "Q 이번 주 알림 정리해 줘"]) {
+    assertEquals((await run(question, null)).by, "none", question);
+  }
+  assertEquals((await run("상계 1호는 지금 어때?")).by, "rule");
+});
+
+Deno.test("보이지 않는 글자가 낀 위급한 말도 알아본다", async () => {
+  assertEquals((await run("상계 1호 쓰\u200b러\u200b지셨대요")).intent, "emergency");
+});
