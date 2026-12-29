@@ -123,6 +123,7 @@ software/backend/
     ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
+    ├── tests/demo/         AI 시연용 자료를 넣고 지우는 SQL. 사람이 SQL Editor에서 실행한다 (AI_시연_준비.md)
     └── seed.sql            로컬 시험 기기와 화면 확인용 지어낸 자료
 ```
 
@@ -355,6 +356,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] 1단계: 사실 문장, 이름 가리기, Gemini 연결, 요약 검사, 질문 고르기와 답, 시험과 평가 명령 (`functions/_shared/briefing/`)
 - [x] 2단계: 담당자 권한으로 조회하는 `briefing`·`chat` 함수 (`functions/briefing/`, `functions/chat/`, 조회 도구 `_shared/briefing/load.ts`)
 - [x] 시험: 함수의 입구 `functions/tests/briefing-functions-test.ts`, 대시보드 통계와 견주기 `briefing-stats-test.ts`, 진짜 로컬 스택의 권한 `briefing-local-test.ts`
+- [x] 시연용 지어낸 가구 여섯 곳: 넣는 SQL, 지우는 SQL, 클라우드 준비 순서 ([AI 시연 준비](AI_시연_준비.md)). 시험은 `tests/database/ai_demo_data.test.sql`
 - [x] 5단계: 채팅과 같은 조회 도구 다섯 개를 MCP로 여는 읽기 전용 `mcp` 함수 (`functions/mcp/`, 시험 `functions/tests/mcp-test.ts`). 시연 순서는 위 문서 9절
 - [ ] 후속: 대시보드 화면 (조성은 님, 호출 안내는 위 문서 7절), 클라우드 비밀값, I3에 넣기 (프론트 합의)
 
