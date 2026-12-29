@@ -2,7 +2,7 @@
 /// 시각은 한국 시간으로 보인다 (`alert_presenter.dart`와 같은 방식).
 library;
 
-import '../../alerts/data/alert_presenter.dart' show hms, md, when;
+import '../../alerts/data/alert_presenter.dart' show hms, kst, md, when;
 import '../../alerts/domain/alert_models.dart';
 import '../../life_settings/data/life_settings_presenter.dart' show spokenTime;
 import '../../life_settings/domain/life_settings.dart' show kstMinuteOf;
@@ -203,6 +203,11 @@ VoicePushView presentVoicePush(
   );
 }
 
-/// [morning]이 [now]와 같은 한국 날짜면 "오늘", 아니면 "내일"
-String morningDay(DateTime morning, DateTime now) =>
-    md(morning) == md(now) ? '오늘' : '내일';
+/// [morning]이 [now]와 같은 한국 날짜면 "오늘", 아니면 "내일".
+/// 0시대에 일어나시는 집은 "내일 밤 12시 30분"이 하루 뒤로 들리므로
+/// 자정 전에는 "오늘"(오늘 밤 12시 30분), 자정이 지났으면 "조금 뒤"라고 한다.
+String morningDay(DateTime morning, DateTime now) {
+  final sameDay = md(morning) == md(now);
+  if (kst(morning).hour == 0) return sameDay ? '조금 뒤' : '오늘';
+  return sameDay ? '오늘' : '내일';
+}

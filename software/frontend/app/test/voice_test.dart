@@ -551,6 +551,34 @@ void main() {
       expect(repo.saved, isEmpty);
     });
 
+    testWidgets('설정 탭을 다시 눌러 닫기 전에 묻고, 다른 탭으로 가면 녹음이 남는다', (tester) async {
+      final router = await open(tester, location: Routes.voiceRecord);
+      await recorded(tester);
+      await tap(tester, find.text('활동'));
+      expect(find.text('녹음을 지우고 나갈까요?'), findsNothing);
+      await tap(tester, find.text('설정'));
+      expect(find.text('이 목소리로 저장'), findsOneWidget);
+
+      await tap(tester, find.text('설정'));
+      expect(find.text('녹음을 지우고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(find.text('이 목소리로 저장'), findsOneWidget);
+      await tap(tester, find.text('설정'));
+      await tap(tester, find.text('나가기'));
+      expect(locationOf(router), Routes.settings);
+      expect(repo.saved, isEmpty);
+
+      // 나간 화면이 남아서 또 묻지 않는다 (설정 화면의 제목과 하단 탭 가운데 탭)
+      await tap(tester, find.text('설정').last);
+      expect(find.text('녹음을 지우고 나갈까요?'), findsNothing);
+    });
+
+    testWidgets('녹음하지 않았으면 설정 탭으로 묻지 않고 나간다', (tester) async {
+      final router = await open(tester, location: Routes.voiceRecord);
+      await tap(tester, find.text('설정'));
+      expect(locationOf(router), Routes.settings);
+    });
+
     testWidgets('등록 중 저장이 계속 안 되면 건너뛸 수 있다', (tester) async {
       repo.error = Exception('network');
       final router = await open(tester);

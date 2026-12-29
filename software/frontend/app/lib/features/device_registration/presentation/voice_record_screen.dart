@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/platform/system_settings.dart';
+import '../../../core/router/app_shell.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -48,6 +49,7 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
 
   late final VoiceRecorder _recorder;
   late final VoicePlayer _player;
+  late final TabLeaveGuard _guard;
 
   _Step _step = _Step.ready;
   VoiceRecording? _recording;
@@ -80,12 +82,17 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
     super.initState();
     _recorder = ref.read(voiceRecorderProvider)();
     _player = ref.read(voicePlayerProvider)();
+    _guard = ref.read(tabLeaveGuardProvider);
     WidgetsBinding.instance.addObserver(this);
+    // 등록 중에는 하단 탭이 없다
+    if (widget.fromSettings) _guard.ask = _leaveTab;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // 다른 화면이 먼저 넣었으면 그대로 둔다
+    if (_guard.ask == _leaveTab) _guard.ask = null;
     unawaited(_input?.cancel());
     unawaited(_recorder.dispose());
     unawaited(_player.dispose());
@@ -252,8 +259,21 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
 
   /// 저장하지 않은 녹음이 있으면 묻고 나간다.
   Future<void> _close(VoidCallback leave) async {
-    if (_asking || _left) return;
-    if (!_unsaved) return leave();
+    if (_left) return;
+    if (await _confirmLeave() && mounted) leave();
+  }
+
+  /// 하단 탭을 눌렀을 때. 설정 탭을 다시 누르면 이 화면이 닫히므로 묻는다.
+  /// 다른 탭으로 가면 녹음이 뒤에 그대로 남으므로 묻지 않는다.
+  Future<bool> _leaveTab({required int from, required int to}) async {
+    if (from != AppShell.settingsTab || to != from || _left) return true;
+    return _confirmLeave();
+  }
+
+  /// 나가도 되면 true
+  Future<bool> _confirmLeave() async {
+    if (_asking) return false;
+    if (!_unsaved) return true;
     _asking = true;
     _silence();
     final saving = _step == _Step.saving;
@@ -282,12 +302,12 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
       ),
     );
     _asking = false;
-    if (!mounted) return;
-    if (_step == _Step.saved) return _finish();
-    if (out ?? false) {
-      _left = true;
-      leave();
+    if (!mounted) return false;
+    if (_step == _Step.saved) {
+      _finish();
+      return false;
     }
+    return _left = out ?? false;
   }
 
   void _goBack() => context.canPop()
