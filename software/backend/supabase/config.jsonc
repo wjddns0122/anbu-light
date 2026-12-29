@@ -537,6 +537,13 @@
       "verify_jwt": false,
       "import_map": "./functions/chat/deno.json",
       "entrypoint": "./functions/chat/index.ts"
+    },
+    // AI 조회 도구 (MCP, 읽기 전용). briefing·chat과 같은 까닭으로 JWT 검사를 끄고 함수가 직접 확인한다.
+    "mcp": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/mcp/deno.json",
+      "entrypoint": "./functions/mcp/index.ts"
     }
   }
 }

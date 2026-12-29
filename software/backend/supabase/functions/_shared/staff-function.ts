@@ -32,6 +32,8 @@ export type LogLine = {
   error?: string;
   kind?: string;
   intent?: string;
+  /** mcp가 부른 도구 이름. */
+  tool?: string;
   by?: string;
   fallback?: string | null;
   calls?: number;
@@ -39,7 +41,7 @@ export type LogLine = {
 };
 
 export type ErrorCode = "method_not_allowed" | "unauthorized" | "not_staff" | "invalid_body" | "question_too_long" | "unavailable" | "internal";
-const STATUS: Record<ErrorCode, number> = {
+export const STATUS: Record<ErrorCode, number> = {
   method_not_allowed: 405,
   unauthorized: 401,
   not_staff: 403,
@@ -73,7 +75,7 @@ export type Work<Input> = {
 const json = (body: unknown, status: number) =>
   Response.json(body, { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
 
-const bearer = (req: Request) => /^Bearer +([^\s]+)$/i.exec(req.headers.get("Authorization") ?? "")?.[1] ?? null;
+export const bearer = (req: Request) => /^Bearer +([^\s]+)$/i.exec(req.headers.get("Authorization") ?? "")?.[1] ?? null;
 
 async function readBody(req: Request): Promise<Record<string, unknown>> {
   let body: unknown;
@@ -87,7 +89,7 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 }
 
 /** 한도 안에 읽는다. 조회가 중단 신호를 무시해도 한도가 되면 끝난다. */
-async function withinReadLimit<T>(limitMs: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function withinReadLimit<T>(limitMs: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {

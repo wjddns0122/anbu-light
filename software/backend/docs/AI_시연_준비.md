@@ -120,7 +120,12 @@ a1de0000-0000-4000-8000-000000000001,a1de0000-0000-4000-8000-000000000002,a1de00
       ```
       브리핑에 시연 2호, 4호, 5호가 나오면 된다. 채팅의 질문은 Gemini가 고르는 질문이라 키 확인용이다. "알기 어렵습니다"로 끝나면 Gemini를 쓰지 못한 것이다.
    3. 대시보드 **Edge Functions**에서 `briefing`과 `chat`을 차례로 고르고 **Logs**를 본다. 두 줄 모두 `calls`가 1 이상이고 `fallback`이 `null`이면 AI가 켜진 것이다. 아니면 `fallback`의 이름을 [AI 브리핑·채팅](AI_브리핑_채팅.md) 8절의 표에서 찾는다.
-   4. 끝나면 `unset TOKEN`을 한다.
+   4. 끝나면 토큰을 못 쓰게 만들고 변수를 지운다 (같은 문서 9절 4번과 같다). `204`가 나오면 된다.
+
+      ```bash
+      curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL/auth/v1/logout?scope=local" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN"
+      unset TOKEN CODE
+      ```
 
 시연에서 쓸 질문은 아래 다섯 가지다. 위 명령의 질문만 바꿔 미리 물어볼 수 있다. 규칙이 고른 질문은 `calls`가 0이어도 정상이다.
 
