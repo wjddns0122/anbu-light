@@ -85,6 +85,7 @@ $$;
 grant select on table public.alert_pushes to service_role;
 
 -- 바뀐 것: 이번 차례에 처음 받았으면 notified_guardian을 남긴다 (차례마다 한 번).
+-- 보내기가 끝났으므로 잡아 둔 토큰도 푼다. 받은 직후에 다시 눌러도 50초를 기다리지 않고 바로 보낸다.
 create or replace function public.mark_alert_push_sent(p_alert_id uuid, p_token text)
 returns void
 language plpgsql
@@ -100,7 +101,7 @@ begin
   select p.repeated_at into round_started_at from public.alert_pushes p where p.alert_id = p_alert_id;
 
   update public.alert_push_deliveries d
-  set sent_at = now()
+  set sent_at = now(), claimed_until = now()
   where d.alert_id = p_alert_id
     and d.token_hash = private.push_token_hash(p_token)
     and (d.sent_at is null or d.sent_at < round_started_at);
@@ -159,14 +160,18 @@ $$;
 
 -- 3. 비상 버튼을 다시 누름 → 새 차례
 
--- - 아무도 확인하지 않은(open) 비상 알림만. 확인·방문 요청·종료된 알림은 처리 기록만 남는다.
+-- - 아무도 확인하지 않은(open) 비상 알림만. 확인·방문 요청된 알림에 합쳐진 누름은 처리 기록만 남는다
+--   (마지막 사람 처리에서 10분이 지났으면 B3가 새 알림을 만든다. 20261229123100_b3_emergency_after_ack.sql).
 -- - 최소 간격 1분: 첫 푸시(알림이 만들어진 때)나 앞의 다시 알리기를 시작한 지 1분이 안 됐으면 처리 기록만 남긴다.
---   토큰을 잡아 두는 50초보다 길어, 새 차례가 시작될 때 앞 차례의 첫 발송은 이미 끝났다.
+--   토큰을 잡아 두는 50초보다 길어, 바로 앞 차례를 시작한 호출은 새 차례가 시작될 때 이미 끝났다.
+--   예약 작업의 다시 보내기는 그때도 보내는 중일 수 있다. 그 발송이 성공하면 이번 차례에 받은 것이 되고,
+--   실패하면 잡아 둔 시간이 지난 뒤 예약 작업이 보낸다. 받은 토큰은 mark_alert_push_sent가 바로 푼다.
 --   기기가 같은 기록을 다시 보내면 records에 새 행이 없어 이 트리거까지 오지 않는다.
 -- - 동시에 두 번 와도 alert_pushes의 행 잠금으로 하나만 새 차례를 시작한다.
 -- - type이 RETRY이므로 발송 함수는 보내기 직전에 open인지 다시 본다.
 -- - security definer인 까닭은 private.request_alert_push와 같다 (Vault). 트리거라 앱이 부를 수 없다.
--- - 오류가 나도 기기 기록 저장은 실패하지 않는다. 바로 부르지 못해도 새 차례는 남아 예약 작업이 1분 뒤 부른다.
+-- - 여기서 난 오류로는 기기 기록 저장이 실패하지 않는다. 다만 잠금을 기다리다 문장 제한 시간(statement_timeout, 8초)을
+--   넘기면 저장이 통째로 취소되고, 기기가 같은 기록을 다시 보낸다. 바로 부르지 못해도 새 차례는 남아 예약 작업이 1분 뒤 부른다.
 create function private.request_repeated_emergency_push()
 returns trigger
 language plpgsql

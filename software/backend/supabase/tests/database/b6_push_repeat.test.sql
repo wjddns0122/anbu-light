@@ -4,7 +4,7 @@
 -- 요청은 커밋되지 않으므로 실제로 나가지 않는다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(47);
 
 -- 준비: 가구 하나, 보호자 둘, 담당자 하나, 기기 하나
 insert into auth.users (id, email) values
@@ -78,6 +78,13 @@ begin
   perform public.mark_alert_push_sent(pg_temp.alert_of(p_boot), t) from unnest(tokens) t;
   return tokens;
 end;
+$$;
+
+-- 보호자가 확인하거나 방문을 요청한다
+create function pg_temp.handle(p_boot bigint, p_type text) returns void language sql as $$
+  update public.alerts set state = p_type where id = pg_temp.alert_of(p_boot);
+  insert into public.alert_actions (alert_id, actor, member_id, type)
+  values (pg_temp.alert_of(p_boot), 'member', '00000000-0000-0000-0000-0000000017a1', p_type)
 $$;
 
 
@@ -174,18 +181,18 @@ select pg_temp.press(2, 7);
 select is(pg_temp.requests(2, 'RETRY'), 2::bigint, '새로 누르면 또 다시 알린다');
 
 
--- 4. 누군가 처리한 알림: 처리 기록만 남긴다
+-- 4. 누군가 방금 처리한 알림: 처리 기록만 남긴다
 select pg_temp.press(3, 1);
 select pg_temp.deliver(3, false);
 select pg_temp.pass(3, '5 minutes');
-update public.alerts set state = 'acknowledged' where id = pg_temp.alert_of(3);
+select pg_temp.handle(3, 'acknowledged');
 select pg_temp.press(3, 2);
-update public.alerts set state = 'visit_requested' where id = pg_temp.alert_of(3);
+select pg_temp.handle(3, 'visit_requested');
 select pg_temp.press(3, 3);
 select results_eq(
   $$ select pg_temp.requests(3, 'RETRY'), pg_temp.repeated_actions(3), repeated_at from public.alert_pushes where alert_id = pg_temp.alert_of(3) $$,
   $$ values (0::bigint, 2::bigint, null::timestamptz) $$,
-  '확인했거나 방문을 요청한 알림은 처리 기록만 남기고 부르지 않는다'
+  '방금 확인했거나 방문을 요청한 알림은 처리 기록만 남기고 부르지 않는다'
 );
 -- 닫힌 알림에는 B3가 처리 기록을 남기지 않는다(새 알림을 만든다). 닫는 것과 겹친 경우를 직접 넣어 본다
 update public.alerts set state = 'closed', closed_at = now(), close_reason = 'normal' where id = pg_temp.alert_of(3);
@@ -207,6 +214,19 @@ select pg_temp.press(4, 2);
 update public.alerts set state = 'acknowledged' where id = pg_temp.alert_of(4);
 select is(pg_temp.requests(4, 'RETRY'), 1::bigint, '열려 있을 때 누른 것은 부른다');
 select is(pg_temp.deliver(4, true), '{}'::text[], '보내기 직전에 누가 확인했으면 토큰을 주지 않는다');
+
+-- 확인만 하고 닫지 않은 비상: 10분이 지나 누르면 새 알림의 첫 푸시로 간다 (2.4절)
+select pg_temp.press(11, 1);
+select pg_temp.deliver(11, false);
+select pg_temp.handle(11, 'acknowledged');
+select pg_temp.pass(11, '10 minutes');
+select pg_temp.press(11, 2);
+select results_eq(
+  $$ select a.seq, a.state, pg_temp.requests(11, 'INSERT'), pg_temp.requests(11, 'RETRY') from public.alerts a where a.id = pg_temp.alert_of(11) $$,
+  $$ values (2::bigint, 'open', 1::bigint, 0::bigint) $$,
+  '확인한 지 10분이 지난 비상 뒤에 누르면 새 알림을 만들고 첫 푸시를 부른다'
+);
+select is(pg_temp.deliver(11, false), array['b6p-a1', 'b6p-a2'], '새 알림의 첫 푸시는 앞 비상을 받은 휴대폰에도 간다');
 
 
 -- 5. 1시간: 다시 누른 때부터 센다
@@ -251,6 +271,14 @@ delete from public.alert_pushes where alert_id = pg_temp.alert_of(8);
 select pg_temp.press(8, 2);
 select is(pg_temp.requests(8, 'RETRY'), 1::bigint, '반영 전에 생겨 대상에 없던 비상도 다시 누르면 부른다');
 select is(pg_temp.deliver(8, true), array['b6p-a1', 'b6p-a2'], '그 비상도 보호자 휴대폰 모두에 간다');
+
+-- 늦게 도착한 직후에 다시 누름: 보내기가 끝난 토큰은 50초를 기다리지 않는다
+select pg_temp.press(12, 1);
+select pg_temp.pass(12, '3 minutes');
+select is(pg_temp.deliver(12, true), array['b6p-a1', 'b6p-a2'], '첫 푸시가 못 가 다시 보내기로 받았다');
+select pg_temp.pass(12, '5 seconds');
+select pg_temp.press(12, 2);
+select is(pg_temp.deliver(12, true), array['b6p-a1', 'b6p-a2'], '받은 지 5초 뒤에 다시 눌러도 바로 잡아 보낸다');
 
 
 -- 7. 설정이 없거나 틀려도 기록 저장은 실패하지 않는다
