@@ -190,7 +190,7 @@ Deno.test("설정에 없는 집은 이름, 숫자, 수로 새지 않는다", asy
   const env = allow(...kept.map(idOf));
   const all = setup({ env });
   const alone = setup({ env, data: pick(...kept) });
-  const two = setup({ env, data: pick(...kept, "emergency") });
+  const two = setup({ env, data: pick(...kept, "offlineEarly", "noRecord") }); // 보호자 단계 알림이 열린 집과 기록이 오지 않는 집
   for (const name of NAMES) {
     for (const household of ONE.includes(name) ? ["가구 A", "가구 B", "가구 C", "중계 2호"] : [""]) {
       const { text } = await call(all.deps, name, argsFor(name, household));
@@ -201,10 +201,28 @@ Deno.test("설정에 없는 집은 이름, 숫자, 수로 새지 않는다", asy
       assertEquals(text, (await call(two.deps, name, argsFor(name, household))).text);
     }
   }
-  assertStringIncludes((await call(all.deps, "attention")).text, "지금 확인이 필요한 집은 없습니다.");
+  assertStringIncludes((await call(all.deps, "attention")).text, "기관 단계 알림이 열린 집은 없습니다.");
   // 맡은 집이 모두 설정에 없으면 자료 없이 안내만 준다.
   const none = setup({ env, data: pick("emergency") });
   assertStringIncludes((await call(none.deps, "attention")).text, "볼 수 있는 집이 없습니다");
+});
+
+Deno.test("없다고 답할 때도 기록이 오지 않는 집과 보호자 단계 알림을 가린 이름으로 함께 준다", async () => {
+  // 설정에 없는 emergency(기관 단계)와 offline(끊김)은 어느 문장에도 세지 않는다.
+  const data = pick("emergency", "offline", "offlineEarly", "noRecord", "quiet");
+  const facts = async (env: Record<string, string>, name: string) => (await call(setup({ env, data }).deps, name)).text.split("\n").slice(2, -1);
+  const early = await facts(allow(idOf("quiet"), idOf("noRecord"), idOf("offlineEarly")), "attention");
+  assertEquals(early.slice(0, 3), [
+    "기관 단계 알림이 열린 집은 없습니다.",
+    "기기에서 지금 기록이 오지 않는 집은 2곳입니다: 가구 C, 가구 B.",
+    "보호자 단계 알림이 열린 집은 1곳입니다.",
+  ]);
+  assertEquals(early.length, 4);
+  assertStringIncludes(early[3], "가구 C: 마지막 수신");
+  const none = await facts(allow(idOf("quiet"), idOf("noRecord")), "weekly_alerts");
+  assertEquals(none.length, 2);
+  assertStringIncludes(none[0], "알림이 없었습니다.");
+  assertEquals(none[1], "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 가구 B.");
 });
 
 Deno.test("같은 집은 상태, 순서, 배정이 바뀌어도 같은 이름이다", async () => {

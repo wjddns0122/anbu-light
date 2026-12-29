@@ -1,9 +1,9 @@
 // mcp 함수의 처리: 로그인과 역할을 확인한 뒤, 채팅의 다섯 질문과 같은 사실 문장을 MCP 도구로 준다.
 // 도구의 답은 부른 쪽의 AI(바깥 회사)로 간다고 보고, 설정(AI_HOUSEHOLD_IDS)에 있는 집만 가린 이름으로 준다.
 // 연결은 공식 SDK의 상태 없는 Streamable HTTP다. 요청마다 서버를 새로 만들고 세션을 두지 않는다.
-// 클라우드 배포가 병합 때마다 새로 받으므로 SDK 버전을 고정한다.
+// 클라우드 배포가 병합 때마다 새로 받으므로 SDK와 zod의 버전을 고정한다.
 import { createMcpHandler, McpServer } from "npm:@modelcontextprotocol/server@2.6.0";
-import { z } from "npm:zod@4";
+import { z } from "npm:zod@4.6.7";
 import { readSettings } from "../_shared/briefing/ai.ts";
 import { activityFact, attentionFacts, type FactDraft, householdStatusFacts, openAlertFacts, visitPendingFacts, weeklyAlertFacts } from "../_shared/briefing/facts.ts";
 import { timeText } from "../_shared/briefing/format.ts";
@@ -63,7 +63,7 @@ type Tool = { title: string; description: string } & (
 const TOOLS: Record<string, Tool> = {
   attention: {
     title: "지금 확인이 필요한 집",
-    description: `"지금 확인이 필요한 집은?"에 쓴다. 기관 단계 알림이 열린 집과 그 알림을 준다. ${CANNOT}`,
+    description: `"지금 확인이 필요한 집은?"에 쓴다. 기관 단계 알림이 열린 집과 그 알림을 준다. 보호자 단계 알림이 열린 집과 기록이 오지 않는 집도 함께 준다. ${CANNOT}`,
     all: attentionFacts,
   },
   household_status: {
