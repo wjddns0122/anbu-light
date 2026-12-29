@@ -265,7 +265,9 @@ Deno.test({
         assertClean(text, HOMES);
         const res = await call(url("chat"), tokens.staff0, { question: `${OTHER.alias} 지금 어때?` });
         assertEquals(res.status, 200);
-        await res.body?.cancel();
+        const { answer } = await res.json() as ChatResult;
+        assertEquals(answer[0], "지금 맡은 집이 없습니다. 배정을 확인해 주세요.");
+        assertClean(answer.join("\n"), HOMES);
       });
 
       const env: Record<string, string> = { SUPABASE_URL: local.API_URL, SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: local.PUBLISHABLE_KEY }) };

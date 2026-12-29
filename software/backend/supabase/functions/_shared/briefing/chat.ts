@@ -11,7 +11,7 @@ import {
   visitPendingFacts,
   weeklyAlertFacts,
 } from "./facts.ts";
-import { createMask, type MaskedQuestion } from "./mask.ts";
+import { cleanText, createMask, type MaskedQuestion } from "./mask.ts";
 import type { BriefingData, HouseholdRow } from "./types.ts";
 
 /** 답하는 질문 다섯 가지. */
@@ -103,7 +103,7 @@ const TOPICS: Topic[] = [
 const KNOWN_WORD = new RegExp(
   `^(?:${
     [
-      "가구", "어느", "[A-Z]+(?:은|는|이|가|의|랑|이랑|하고|와|과|도|를|을)?", "(?:댁|집|곳|데)(?:은|는|이|가|의|을|를|들|들은|도|만|이야|인가요?)?", "어르신(?:은|는|이|의|댁)?",
+      "가구", "어느", "(?:댁|집|곳|데)(?:은|는|이|가|의|을|를|들|들은|도|만|이야|인가요?)?", "어르신(?:은|는|이|의|댁)?",
       "지금(?:은)?", "현재", "오늘", "요즘", "요새", "최근", "이번", "주(?:에|의)?", "주간", "일주일(?:간|의|동안)?", "7일(?:간|의|동안)?", "한", "동안", "요", "며칠",
       "좀", "다", "모두", "전체", "목록(?:을)?", "어디\\S{0,3}", "뭐\\S{0,2}", "몇", "건(?:이야|이나|인가요?|이에요)?", "번(?:이야|이나)?", "도(?:야|예요|인가요?)?", "개(?:야)?",
       "확인\\S*", "필요\\S*", "먼저", "우선", "챙겨\\S*", "챙길", "살펴\\S*", "살필", "봐야", "볼", "할", "해야", "급한", "된", "되\\S{0,3}", "안", "아직(?:도)?", "못", "한", "거\\S{0,2}", "게", "것\\S?",
@@ -114,8 +114,10 @@ const KNOWN_WORD = new RegExp(
     ].join("|")
   })$`,
 );
+// 서버가 바꿔 넣은 "가구 A"만 이름으로 본다. "Q 댁"처럼 홀로 쓴 영문은 모르는 낱말이다.
+const LABEL = /가구 [A-Z]+(?:은|는|이|가|의|랑|이랑|하고|와|과|도|를|을)?(?=\s|$)/g;
 const allKnown = (text: string) =>
-  text.replace(/[?!.,~"'“”‘’]/g, " ").split(/\s+/).filter(Boolean).every((word) => KNOWN_WORD.test(word));
+  text.replace(/[?!.,~"'“”‘’]/g, " ").replace(LABEL, " ").split(/\s+/).filter(Boolean).every((word) => KNOWN_WORD.test(word));
 
 /** 규칙으로 고른다. 하나로 정해지지 않으면 null. raw는 가리기 전의 글이다 (번호를 가리면 119도 함께 가려질 수 있다). */
 export function chooseByRule(question: MaskedQuestion, raw: string): Intent | null {
@@ -188,6 +190,7 @@ export const GUIDE = {
   all_homes: "맡은 집 모두를 센 것입니다.",
   activity_urgent: "최근 7일의 움직임은 다음과 같습니다. 지금 괜찮다는 뜻은 아닙니다.",
   week_only: "기간을 따로 나누어 세지 않습니다. 아래에서 센 알림과 움직임은 모두 최근 7일의 것입니다.",
+  no_homes: "지금 맡은 집이 없습니다. 배정을 확인해 주세요.",
   same_name: "같은 이름의 집이 여러 곳이라 모두 적습니다.",
 } as const;
 const unclearName = (names: string[]) => `집 이름이 분명하지 않습니다: ${names.map((n) => `"${n}"`).join(", ")}. ${CALL} 이 이름의 집 상태를 함께 적습니다. 다른 뜻이었으면 별칭을 띄어 써서 다시 물어 주세요.`;
@@ -214,6 +217,11 @@ type Asked = {
 };
 
 function answerFor(intent: Intent, { named, unknownNames, unclear, aboutActivity, otherPeriod }: Asked, data: BriefingData, now: Date): string[] {
+  // 맡은 집이 없으면 셀 것이 없다. "0건", "없습니다"는 이상 없음으로 읽히므로 어떤 질문이든 배정을 확인하게 한다.
+  if (data.households.length === 0) {
+    if (intent === "emergency") return [CALL, GUIDE.no_homes];
+    return REFUSED.some((r) => r === intent) ? [GUIDE.no_homes, CALL] : [GUIDE.no_homes];
+  }
   const texts = (facts: FactDraft[]) => facts.map((f) => f.text);
   const aliases = named.map((row) => row.alias.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
   const same = new Set(aliases).size < aliases.length ? [GUIDE.same_name] : [];
@@ -274,7 +282,7 @@ export async function answerQuestion(
   options: ChatOptions,
 ): Promise<{ result: ChatResult; usage: AiUsage; calls: number }> {
   const { ai, allowedHouseholds, now, budgetMs = AI_BUDGET_MS } = options;
-  const kept = raw.slice(0, HARD_LENGTH).normalize("NFKC").trim();
+  const kept = cleanText(raw.slice(0, HARD_LENGTH)).trim();
   const question = createMask(data.households).question(kept);
   const ids = new Set(question.householdIds);
   const named = sortHouseholds(data.households, data).filter((r) => ids.has(r.household_id));

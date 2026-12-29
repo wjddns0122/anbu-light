@@ -3,7 +3,7 @@
 // 실행 (저장소 루트): deno test software/backend/supabase/functions/tests/briefing-functions-test.ts
 import { assert, assertEquals, assertFalse, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
 import type { BriefingResult } from "../_shared/briefing/briefing.ts";
-import type { ChatResult } from "../_shared/briefing/chat.ts";
+import { type ChatResult, GUIDE } from "../_shared/briefing/chat.ts";
 import { LoadError, readAll } from "../_shared/briefing/load.ts";
 import type { BriefingData } from "../_shared/briefing/types.ts";
 import type { LogLine, StaffDb, StaffDeps } from "../_shared/staff-function.ts";
@@ -183,7 +183,9 @@ Deno.test("맡은 집이 없는 담당자도 답을 받고, Gemini는 부르지 
   for (const question of ["지금 확인이 필요한 집은?", "이번 주 알림을 정리해 줘", "별일 없는 거 맞지", "상계 1호 지금 어때?"]) {
     const res = await chat(post({ question }), deps);
     assertEquals(res.status, 200);
-    assert((await res.json() as ChatResult).answer.length > 0);
+    const { answer } = await res.json() as ChatResult;
+    assertEquals(answer[0], GUIDE.no_homes);
+    assertFalse(/\d+(?:건|곳)|알림이 없|집은 없/.test(answer.join("\n")), question);
   }
   assertEquals(sent, []);
 });
@@ -248,6 +250,14 @@ Deno.test("읽는 사이에 바뀌면 다시 읽고, 끝내 빠지면 오류로 
   const rows = numbered(1500);
   const shifted = await readAll("t", server(rows, 1000, (page) => page === 1 && rows.unshift({ id: -1 })), key);
   assertEquals(shifted.length, 1501);
+  // 1001줄이 999줄로 줄면 두 번째 쪽의 자리가 없어져 416(PGRST103)이 온다.
+  let shrinking = numbered(1001);
+  const gone = await readAll("t", (from, to) => {
+    if (from === 0) return server(shrinking, 1000)(from, to);
+    shrinking = numbered(999);
+    return Promise.resolve({ data: null, error: { code: "PGRST103" }, count: null });
+  }, key);
+  assertEquals(gone.length, 999);
   const moving = numbered(1500);
   await assertRejects(() => readAll("t", server(moving, 1000, () => moving.unshift({ id: -moving.length })), key), LoadError, "t:incomplete");
   await assertRejects(() => readAll("t", () => Promise.resolve({ data: [], error: null, count: 5 })), LoadError, "t:incomplete");

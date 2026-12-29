@@ -8,6 +8,7 @@
 2. [share_ai/README.md](../../hardware/share_ai/README.md) 5장 기록 종류와 판정값, 6장 학습 데이터(전처리 예시, 한계)
 3. [백엔드 역할 안내](../backend/README.md)의 "알림 만들기 기준", [백엔드 기능 목록](../backend/docs/README.md)의 B1(종료 사유)과 B2(권한 규칙)
 4. [docs/참고자료.md](../../docs/참고자료.md)의 "AI (무동작 이상 판정)"
+5. [AI의 한계와 개인정보 대책](docs/AI의_한계와_개인정보_대책.md): AI가 틀린 예와 바꾼 설계, 개인정보 위험과 대책, 발표에 옮길 문장
 
 ## 할 일
 
@@ -18,7 +19,7 @@
 | 3 | 개인 기준값: 처음 14일은 8시간, 이후 최근 14일 낮 최장 무동작 + 여유, 4~12시간으로 제한. 시간대별·평일/주말별 기준(Wilhelm & Wahl 2024, 참고자료)도 비교. 시범 운영 14일 데이터가 필요 | 1.14 | A2 |
 | 4 | 활동 감소 → 대시보드 "상담 권장" | P2 | A3 |
 
-- 기한은 PRD 10장을 따른다. 시범 운영은 12.30에 시작하고 보호자·담당자 역할은 1.11까지다(PRD 6.4). A2에 필요한 14일 데이터는 1.13 이후에 모이고, A4(1.11)는 그보다 먼저 끝난다. A2는 시범 운영 자료가 쌓이기 전에는 지어낸 시험 자료로 계산 코드와 시험만 준비하고, 운영은 고정 8시간으로 한다 (2026-12-16 결정, [기능 목록](docs/README.md) A2). A4에 어느 데이터를 쓸지는 시범 운영 전에 정한다.
+- 기한은 PRD 10장을 따른다. 시범 운영은 12.30에 시작하고 보호자·담당자 역할은 1.11까지다(PRD 6.4). A2에 필요한 14일 데이터는 1.13 이후에 모이고, A4(1.11)는 그보다 먼저 끝난다. A2는 시범 운영 자료가 쌓이기 전에는 지어낸 시험 자료로 계산 코드와 시험만 준비하고, 운영은 고정 8시간으로 한다 (2026-12-16 결정, [기능 목록](docs/README.md) A2). A4는 시범 운영 기간의 원본 기록, 기기 배정, 생활 시간, 알림, 처리 기록을 CSV로 내보내 쓴다. **실행 순서(내보내기 → 두는 곳 → 명령 → 읽는 법 → 지우기)는 [docs/A4_시범운영_분석.md](docs/A4_시범운영_분석.md)에 있다.**
 - 구현 단위의 목록은 [docs/README.md](docs/README.md)에 있다.
 
 ## 코드 위치
@@ -45,7 +46,7 @@
 - 실제 기록을 Claude 같은 AI 도구의 채팅에 붙여 넣거나 읽히지 않는다. [.claude/settings.json](../../.claude/settings.json)이 Claude의 파일 읽기 도구로 `data/`·`out/`과 노트북을 읽는 것을 막지만, 셸 명령(`cat`, 파이썬 출력 등)으로 읽는 것은 막지 못한다.
 - 로컬 DB의 `seed.sql`에도 실제 기록을 넣지 않는다 (`seed.sql`은 저장소에 올라간다).
 - 실제 기록으로 만든 그래프·표는 동의 범위 안에서만 쓴다. 보관 기간은 B12(동의서)에서 정한다. 정해지기 전에는 분석이 끝나면 내보낸 파일을 지운다.
-- 라벨이 없다. 알림 종료 사유(정상, 외출, 병원, 119 이송, 기기 문제, 오작동)를 라벨로 쓴다 (B1 `alerts.close_reason`). 시험 알림(`alerts.test_mode`)은 라벨에서 뺀다. `temp_normal`로 자동으로 닫힌 온도 알림의 `normal`은 사람이 정한 사유가 아니므로 나눠 센다. 서버가 자동으로 닫을 때 남기는 시스템 "종료" 처리 기록으로 가른다 ([기능 목록](docs/README.md) A4).
+- 라벨이 없다. 알림 종료 사유(정상, 외출, 병원, 119 이송, 기기 문제, 오작동)를 라벨로 쓴다 (B1 `alerts.close_reason`). 시험 알림(`alerts.test_mode`)은 라벨에서 뺀다. `temp_normal`로 자동으로 닫힌 온도 알림의 `normal`은 사람이 정한 사유가 아니므로 나눠 센다. 서버가 자동으로 닫을 때 남기는 시스템 "종료" 처리 기록으로 가른다 ([A4 분석](docs/A4_시범운영_분석.md) 7절).
 - 데이터가 비면 "움직임 없음"이 아니라 끊김일 수 있다. 기기가 살아 있었는지는 5분 칸 단위로 먼저 본다. 실제 모드 기록(`env`·`motion`·`sht31_error`)이 없는 칸과, 같은 부팅의 `seq` 빈 번호로 기록이 빠졌을 수 있는 칸(유실 칸)은 끊김으로 보고 무동작으로 세지 않는다 ([A1 설계](docs/A1_시간대별_집계_설계.md) 5절). [share_ai/README.md](../../hardware/share_ai/README.md) 6장(`env`·`sht31_error`로 확인)과 다른 점은 A1 설계 10절에 적었다.
 
 ## 개발 환경
@@ -102,7 +103,7 @@ software/ai/.venv/bin/python -m unittest discover -s software/ai -v
 ```
 
 - 가상 환경을 켰으면 `python -m unittest discover -s software/ai -v`로 써도 같다. [CONTRIBUTING.md](../../CONTRIBUTING.md) 5절 검증 표와 CI가 이 모양으로 쓴다.
-- 시험 파일은 `software/ai/test_*.py`다. 시험 입력은 시험 코드 안에서 [synthetic_records.py](synthetic_records.py)로 지어내거나 [sample_records.jsonl](../../hardware/share_ai/sample_records.jsonl)을 읽는다. 시험 자료 파일은 올리지 않는다.
+- 시험 파일은 `software/ai/test_*.py`다. 시험 입력은 시험 코드 안에서 [synthetic_records.py](synthetic_records.py)와 [a4_synthetic.py](a4_synthetic.py)로 지어내거나 [sample_records.jsonl](../../hardware/share_ai/sample_records.jsonl)을 읽는다. 시험 자료 파일은 올리지 않는다.
 - CI는 [.github/workflows/ai.yml](../../.github/workflows/ai.yml)이다. `software/ai/`나 `sample_records.jsonl`이 바뀐 PR과 `main` 반영 때 같은 명령을 돌린다. Actions 기록은 공개되므로 CI 시험은 지어낸 값으로만 돌리고, 클라우드 키를 저장소 비밀값으로 넣지 않는다.
 
 ## 참고
