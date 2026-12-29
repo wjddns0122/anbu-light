@@ -162,19 +162,20 @@ def _read_file(table: str, path: Path, problems: list[str]) -> pd.DataFrame | No
     return _convert(table, raw, path.name, problems)
 
 
-def load_tables(folder: Path, *, no_alerts: bool = False) -> Tables:
+def load_tables(folder: Path, *, no_alerts: bool = False, skip_alerts: bool = False) -> Tables:
     """`folder`의 CSV를 읽는다. `records`만 여러 파일(`records*.csv`)로 나눌 수 있다.
 
     `no_alerts`: 알림이 정말 한 건도 없었을 때. 알림 두 파일을 읽지 않는다.
+    `skip_alerts`: 알림을 쓰지 않는 계산(A2)일 때. 알림 두 파일이 있든 없든 열지 않는다.
     """
     if not folder.is_dir():
         raise InputError(f"자료 폴더가 없습니다: {folder}\n폴더를 만들고 내보낸 CSV를 넣으세요.")
     problems: list[str] = []
     out: dict[str, pd.DataFrame] = {}
     for table in SCHEMA:
-        if no_alerts and table in ("alerts", "alert_actions"):
+        if (no_alerts or skip_alerts) and table in ("alerts", "alert_actions"):
             path = folder / f"{table}.csv"
-            if table == "alerts" and path.exists() and (rows := _read_file(table, path, problems)) is not None and len(rows):
+            if not skip_alerts and table == "alerts" and path.exists() and (rows := _read_file(table, path, problems)) is not None and len(rows):
                 problems.append(f"alerts.csv: 알림이 {len(rows)}줄 있는데 --no-alerts를 붙였습니다. 이 옵션을 빼고 다시 돌리세요.")
             out[table] = _convert(table, pd.DataFrame(columns=list(SCHEMA[table]), dtype="str"), table, problems)
             continue
