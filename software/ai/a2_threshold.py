@@ -5,8 +5,8 @@
 - 그 뒤에는 최근 14일의 낮 최장 무동작 + 여유를 쓰고, 4~12시간으로 제한한다.
 - 끊김(기록이 없거나 유실된 5분 칸)은 무동작으로 세지 않는다 (A1 설계 5절, 10절).
 
-운영 판정값은 고정 8시간(펌웨어 상수)이다. 시범 운영 자료가 쌓이기 전에는 지어낸 시험 자료로
-이 계산 코드와 시험만 준비한다 (2026-12-16 결정). 결과를 기기로 내려보내는 일은 I2를 바꿔야 하므로 하지 않는다.
+이 파일의 구간(`daytime_idle_runs`)은 기본 밤(22~07시)으로 자른다. 가구마다의 밤과 외출을 쓰는 보고서(a2_report.py)는
+A4가 센 구간에 같은 규칙(`decide`)을 쓴다. 결과는 기기로 보내지 않는다. 사람이 보고 생활 시간의 "확인 시작"에서 고른다 (D23).
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ LOWER = pd.Timedelta(hours=4)
 UPPER = pd.Timedelta(hours=12)
 # 여유: PRD에 값이 없다. 시범 운영 자료와 A4 분석으로 정하기 전까지 임시로 1시간을 둔다.
 MARGIN = pd.Timedelta(hours=1)
+CHOICES = tuple(pd.Timedelta(hours=h) for h in (4, 6, 8, 12))  # 생활 시간에서 고를 수 있는 확인 시작 (D23)
 
 # 펌웨어가 무동작 시간을 다시 세는 기록: 움직임(감지·해제), 버튼, 동작 센서 예열 끝 (anbu_light.ino)
 RESTART_EVENTS = ("pir_ready",)
@@ -71,6 +72,39 @@ def daily_longest(df: pd.DataFrame) -> pd.DataFrame:
     return runs.groupby(["device_id", "date"], as_index=False).agg(longest=("length", "max"))
 
 
+def limited(longest: pd.Timedelta, margin: pd.Timedelta = MARGIN) -> pd.Timedelta:
+    """가장 긴 무동작 + 여유를 4~12시간으로 제한한 값."""
+    return min(max(longest + margin, LOWER), UPPER)
+
+
+def choice(value: pd.Timedelta) -> pd.Timedelta:
+    """생활 시간에서 고를 수 있는 값 가운데 `value`보다 크거나 같은 가장 가까운 값. `value`는 12시간을 넘지 않는다."""
+    return next(c for c in CHOICES if c >= value)
+
+
+def in_window(dates: pd.Series, today: dt.date) -> pd.Series:
+    """`today` 앞의 14일인지. 진행 중인 `today`는 넣지 않는다."""
+    return (dates >= today - dt.timedelta(days=WINDOW_DAYS)) & (dates < today)
+
+
+def decide(
+    runs: pd.DataFrame, first_day: dt.date | None, today: dt.date | None, margin: pd.Timedelta = MARGIN
+) -> tuple[pd.Timedelta, str, pd.Timedelta, int]:
+    """한 집의 낮 무동작 구간(`date`, `length`)에 A2 규칙을 쓴다: (값, 까닭, 가장 긴 구간, 구간이 있는 날 수).
+
+    구간을 어떻게 냈는지는 보지 않는다. 까닭의 뜻은 `personal_thresholds`에 있다.
+    """
+    if first_day is None:
+        return FIXED, "no_data", pd.NaT, 0
+    if today < first_day + dt.timedelta(days=WINDOW_DAYS):
+        return FIXED, "first_14_days", pd.NaT, 0
+    mine = runs[in_window(runs["date"], today)]
+    if mine.empty:
+        return FIXED, "no_data", pd.NaT, 0
+    longest = mine["length"].max()
+    return limited(longest, margin), "personal", longest, mine["date"].nunique()
+
+
 def personal_thresholds(df: pd.DataFrame, today: dt.date | str, *, margin: pd.Timedelta = MARGIN) -> pd.DataFrame:
     """기기별 무동작 판정값 (device_id, threshold, reason, longest, days_with_data, first_day).
 
@@ -81,25 +115,13 @@ def personal_thresholds(df: pd.DataFrame, today: dt.date | str, *, margin: pd.Ti
     - `days_with_data`는 최근 14일 가운데 낮 무동작 구간이 있는 날 수다. 날이 적으면 값이 낮게 나올 수 있으므로 함께 본다.
     """
     today = pd.Timestamp(today).date()
-    window_from = today - dt.timedelta(days=WINDOW_DAYS)
     runs = daytime_idle_runs(df)
-    in_window = runs[(runs["date"] >= window_from) & (runs["date"] < today)]
     first_days = df[df["real"] & df["time"].notna()].groupby("device_id")["time"].min().dt.date
 
     rows = []
     for device_id in sorted(df["device_id"].dropna().unique()):
         first_day = first_days.get(device_id)
-        mine = in_window[in_window["device_id"] == device_id]
-        if first_day is None:
-            rows.append((device_id, FIXED, "no_data", pd.NaT, 0, None))
-        elif today < first_day + dt.timedelta(days=WINDOW_DAYS):
-            rows.append((device_id, FIXED, "first_14_days", pd.NaT, 0, first_day))
-        elif mine.empty:
-            rows.append((device_id, FIXED, "no_data", pd.NaT, 0, first_day))
-        else:
-            longest = mine["length"].max()
-            threshold = min(max(longest + margin, LOWER), UPPER)
-            rows.append((device_id, threshold, "personal", longest, mine["date"].nunique(), first_day))
+        rows.append((device_id, *decide(runs[runs["device_id"] == device_id], first_day, today, margin), first_day))
     return pd.DataFrame(rows, columns=["device_id", "threshold", "reason", "longest", "days_with_data", "first_day"])
 
 
