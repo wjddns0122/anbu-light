@@ -2,6 +2,8 @@
 /// 확인 질문용 가족 음성(F9, `voice_messages`)과는 따로다.
 library;
 
+import '../../life_settings/domain/life_settings.dart';
+
 /// 녹음할 수 있는 길이 (서버 `duration_ms` 1000~30000)
 const voicePushLimit = Duration(seconds: 30);
 
@@ -21,18 +23,12 @@ const voicePushStartMargin = Duration(seconds: 30);
 /// 재생이 끝난 뒤 어르신이 버튼을 누르면 "들으셨어요"가 되는 시간
 const voicePushHeardWindow = Duration(seconds: 30);
 
-/// 밤에 보내면 다음 날 이 시각(한국 시간)에 튼다.
-const voicePushMorningHour = 7;
-
-/// 이 시각(한국 시간)부터 아침까지는 언제 틀지 묻는다 (B12).
-const voicePushNightHour = 22;
-
 /// 화면에 보일 전달 단계. 서버 행의 시각 열에서 정한다 (F12 약속 "앱 상태 표시").
 enum VoicePushStatus {
   /// 서버에 남겼고 기기가 아직 가져가지 않았다
   sending,
 
-  /// 밤에 보내 아침 7시를 기다린다 (`play_after`가 앞날)
+  /// 주무시는 시간에 보내 일어나시는 시각을 기다린다 (`play_after`가 앞날)
   scheduled,
 
   /// 기기가 가져갔다 (띵동 뒤 받으면서 튼다)
@@ -139,23 +135,13 @@ class VoicePush {
   };
 }
 
-/// 한국 시간 (UTC+9). 한국은 일광 절약 시간이 없다.
-const _kst = Duration(hours: 9);
+/// 어르신이 주무실 수 있는 시간인지. 가구의 주무시는 시간(F14)을 따른다 (기본 한국 22시~다음 날 7시 전).
+/// B12에서 언제 틀지 묻는다.
+bool isQuietHours(DateTime now, [LifeSettings life = const LifeSettings()]) =>
+    life.isNightAt(now);
 
-/// 어르신이 주무실 수 있는 시간(한국 22시~다음 날 7시 전)인지. B12에서 언제 틀지 묻는다.
-bool isQuietHours(DateTime now) {
-  final hour = now.toUtc().add(_kst).hour;
-  return hour >= voicePushNightHour || hour < voicePushMorningHour;
-}
-
-/// [now] 다음의 한국 시간 아침 7시 (UTC). 밤 11시면 다음 날, 새벽 1시면 그날 아침이다.
-DateTime nextMorning(DateTime now) {
-  final k = now.toUtc().add(_kst);
-  final today = DateTime.utc(
-    k.year,
-    k.month,
-    k.day,
-    voicePushMorningHour,
-  ).subtract(_kst);
-  return today.isAfter(now) ? today : today.add(const Duration(days: 1));
-}
+/// [now] 다음의 일어나시는 시각 (UTC, 기본 한국 시간 아침 7시). 밤 11시면 다음 날, 새벽 1시면 그날 아침이다.
+DateTime nextMorning(
+  DateTime now, [
+  LifeSettings life = const LifeSettings(),
+]) => life.nextWake(now);

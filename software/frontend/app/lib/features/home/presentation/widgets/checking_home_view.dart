@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/router/app_shell.dart';
+import '../../../../core/router/routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_actions.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_icon.dart';
@@ -14,6 +15,7 @@ import '../../../../core/widgets/charts/ring_chart.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../calls/presentation/call_elder.dart';
+import '../../../device_registration/domain/registration_models.dart';
 import '../../domain/home_state.dart';
 import 'status_summary.dart';
 
@@ -111,7 +113,15 @@ class CheckingHomeView extends StatelessWidget {
                 label: '외출 중이에요',
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.sm,
-                onPressed: () => notReady(context),
+                // 외출·부재는 생활 시간(C6)에서 켠다 (F14)
+                onPressed: () => openInSettings(
+                  context,
+                  Routes.settingsLife,
+                  extra: RegisteredHousehold(
+                    householdId: state.householdId,
+                    alias: state.alias,
+                  ),
+                ),
               ),
             ),
           ],

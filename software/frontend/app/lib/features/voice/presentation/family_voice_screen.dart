@@ -16,8 +16,12 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/charts/chart_parts.dart';
 import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
-import '../../alerts/data/alert_presenter.dart' show when;
+import '../../alerts/data/alert_presenter.dart' show span, when;
+import '../../device_registration/presentation/registration_providers.dart';
 import '../../home/domain/home_repository.dart';
+import '../../life_settings/data/life_settings_presenter.dart' show spokenTime;
+import '../../life_settings/domain/life_settings.dart';
+import '../../life_settings/presentation/life_settings_providers.dart';
 import '../domain/voice_audio.dart';
 import '../domain/voice_models.dart';
 import '../domain/voice_recording.dart';
@@ -234,24 +238,32 @@ class _CurrentVoiceCardState extends ConsumerState<_CurrentVoiceCard>
   }
 }
 
-class _ScheduleCard extends StatelessWidget {
+class _ScheduleCard extends ConsumerWidget {
   const _ScheduleCard();
 
-  // 기기의 확인 순서 (PRD 8장: 8시간, 5분 간격 3번)
-  static const _items = [
-    ('낮에 8시간 움직임이 없을 때', '5분 간격으로 최대 3번. 밤에는 쉬고 아침 7시부터 다시 세요'),
-    ('어르신이 버튼을 누르면', '멈추고, 기본 안내 음성으로 "확인됐어요. 고맙습니다."라고 해요'),
-  ];
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 가구의 확인 시작과 일어나시는 시각을 따른다 (F14). 읽지 못하면 기본값
+    final home = ref.watch(registeredHouseholdProvider).value;
+    final life = home == null
+        ? LifeSettings.defaults
+        : ref.watch(lifeSettingsProvider(home.householdId)).value ??
+              LifeSettings.defaults;
+    // 기기의 확인 순서 (PRD 8장: 확인 시작, 5분 간격 3번)
+    final items = [
+      (
+        '낮에 ${span(life.idleLimit)} 움직임이 없을 때',
+        '5분 간격으로 최대 3번. 밤에는 쉬고 ${spokenTime(life.nightTo)}부터 다시 세요',
+      ),
+      ('어르신이 버튼을 누르면', '멈추고, 기본 안내 음성으로 "확인됐어요. 고맙습니다."라고 해요'),
+    ];
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: AppSpace.s10,
         children: [
           Text('언제 들려주나요?', style: AppText.body15.semibold),
-          for (final (title, detail) in _items)
+          for (final (title, detail) in items)
             Row(
               spacing: AppSpace.s10,
               children: [

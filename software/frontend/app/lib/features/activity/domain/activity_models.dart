@@ -1,3 +1,5 @@
+import '../../life_settings/domain/life_settings.dart';
+
 /// C2 최근 활동 · 오늘
 /// 시간 칸은 A1 설계 5.3절을 따른다 (I3 7절): 기록이 없는 시간은 0이 아니라 null이다.
 class TodayActivity {
@@ -16,6 +18,8 @@ class TodayActivity {
     this.live = true,
     this.motionNote = '시간별 감지 횟수',
     this.notice,
+    this.nightFrom = defaultNightFrom,
+    this.nightTo = defaultNightTo,
   });
 
   final String alias;
@@ -44,6 +48,10 @@ class TodayActivity {
 
   /// 화면이 비어 보이는 까닭 (시험 모드, 기록 없음). 없으면 null.
   final String? notice;
+
+  /// 가구의 주무시는 시간 (한국 시간 0시부터 분, F14). 그래프의 밤 띠로 그린다.
+  final int nightFrom;
+  final int nightTo;
 
   int get nowIndex => hourlyMotion.length - 1;
 }

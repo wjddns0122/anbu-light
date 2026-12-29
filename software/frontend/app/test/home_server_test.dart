@@ -793,6 +793,7 @@ void main() {
     late List<http.Request> requests;
     late List<Map<String, Object?>> households;
     List<Map<String, Object?>> Function(Uri url)? alerts;
+    List<Map<String, Object?>> settings = const [];
 
     SupabaseHomeRepository repo() => SupabaseHomeRepository(
       SupabaseClient(
@@ -804,6 +805,7 @@ void main() {
           final one = (req.headers['Accept'] ?? '').contains('object');
           Object? body = const [];
           if (path.endsWith('/household_status')) body = households;
+          if (path.endsWith('/household_settings')) body = settings;
           if (path.endsWith('/device_status')) {
             body = [
               {
@@ -866,6 +868,7 @@ void main() {
     setUp(() {
       requests = [];
       alerts = null;
+      settings = const [];
     });
 
     group('비상이 두 번 왔을 때', () {
@@ -946,12 +949,15 @@ void main() {
         'household_status',
         'device_status',
         'device_assignments',
+        'household_settings',
         'hourly_activity',
       ]);
       final assigned = requests[2].url.queryParameters;
       expect(assigned['household_id'], 'eq.h1');
       expect(assigned['valid_to'], 'is.null');
-      final hours = requests[3].url.queryParameters;
+      // 확인 시작·밤·외출은 가구의 생활 시간(F14)
+      expect(requests[3].url.queryParameters['household_id'], 'eq.h1');
+      final hours = requests[4].url.queryParameters;
       expect(hours['household_id'], 'eq.h1');
       // 오늘 0시(KST)와 24시간 전 가운데 이른 쪽부터
       expect(hours['hour'], 'gte.2026-12-19T01:00:00.000Z');
@@ -964,6 +970,38 @@ void main() {
       final device = requests[1].url.queryParameters;
       expect(device['device_id'], 'eq.anbu-h1');
       expect(device['household_id'], 'eq.h1');
+    });
+
+    test('끊긴 뒤 외출이 끼었을 때만 이 끊김의 알림을 읽는다 (닫은 것 포함)', () async {
+      households = [
+        row('h1', 'offline')..['last_seen_at'] = '2026-12-19T22:00:00.123456+00:00',
+      ];
+      Iterable<http.Request> reads() =>
+          requests.where((r) => r.url.path.endsWith('/alerts'));
+      await repo().fetchHome('h1');
+      expect(reads(), isEmpty);
+
+      // 07:00 끊김 → 08:00 알림을 닫고 외출 → 09:30에 외출이 끝남, 지금 10:00
+      settings = [
+        {'away_until': null, 'away_ended_at': '2026-12-20T00:30:00+00:00'},
+      ];
+      alerts = (_) => [
+        {
+          'id': 'a9',
+          'household_id': 'h1',
+          'kind': 'offline',
+          'stage': 'guardian',
+          'state': 'closed',
+          'created_at': '2026-12-19T23:00:00+00:00',
+          'alert_actions': [],
+        },
+      ];
+      final home = await repo().fetchHome('h1') as OfflineHome;
+      final q = reads().single.url.queryParameters;
+      expect(q['household_id'], 'eq.h1');
+      expect(q['kind'], 'eq.offline');
+      expect(q['occurred_at'], 'eq.2026-12-19T22:00:00.123456Z');
+      expect(home.escalation[1].done, isTrue);
     });
 
     test('내 가구가 아닌 ID(개발용 가짜 가구)면 가장 급한 가구로 돌아간다', () async {

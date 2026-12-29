@@ -9,6 +9,7 @@ import 'features/activity/presentation/activity_providers.dart';
 import 'features/alerts/presentation/alert_providers.dart';
 import 'features/auth/presentation/auth_providers.dart';
 import 'features/home/presentation/home_providers.dart';
+import 'features/life_settings/presentation/life_settings_providers.dart';
 import 'features/device_registration/presentation/registration_providers.dart';
 import 'features/push/presentation/push_providers.dart';
 import 'features/text_size/presentation/text_size_scope.dart';
@@ -65,6 +66,8 @@ class _AnbuGuardianAppState extends ConsumerState<AnbuGuardianApp> {
     ref.invalidate(closedAlertProvider);
     ref.invalidate(todayActivityProvider);
     ref.invalidate(weekActivityProvider);
+    // 다른 가족이나 기관이 바꾼 생활 시간(외출 등)도 보이게 한다
+    ref.invalidate(lifeSettingsProvider);
     // 탭에 남아 있는 화면이 한 번 읽지 못한 채로 멈추지 않게 한다
     ref.invalidate(registeredHouseholdProvider);
     ref.invalidate(familyVoiceProvider);

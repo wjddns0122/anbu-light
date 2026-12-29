@@ -140,6 +140,7 @@ void main() {
       (Routes.settingsWifi, null, true),
       (Routes.settingsProfile, null, true),
       (Routes.settingsTextSize, null, true),
+      (Routes.settingsPrivacy, null, true),
     ]) {
       await tester.pumpWidget(const SizedBox());
       await _open(tester, path, household: household, signedIn: signedIn);

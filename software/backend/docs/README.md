@@ -115,6 +115,7 @@ software/backend/
     ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
     ├── functions/weather/  기상청 특보 조회 함수 (B10). kma.ts가 응답 읽기, weather.ts가 처리, index.ts가 연결
     ├── functions/voice-push/ 음성 바로 보내기 기기용 함수 (B13). voice-push.ts가 처리, index.ts가 연결
+    ├── functions/_shared/briefing/ AI 브리핑·채팅의 안쪽 코드. 함수가 아니라 배포되지 않는다
     ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
@@ -344,6 +345,13 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] B5: 부재 중 연결 끊김 알림 멈춤 (위 B4·B5 절)
 - [x] 시험: `tests/database/b14_household_settings.test.sql`, `i2_response.test.sql`(응답 전체에 기본 settings), `functions/tests/ingest-test.ts`
 - [ ] 후속: `openapi.yaml`의 `IngestResponse`에 `settings` (하드웨어 문서), I3 6절 표에 함수·뷰 더하기 (프론트 합의), 앱·대시보드·펌웨어 적용 확인
+
+### AI 브리핑·채팅 (PRD 번호 없음, 2026-12-28 구승민 결정으로 진행)
+
+기관 담당자에게 먼저 볼 집과 까닭을 요약하고, 정해진 질문 다섯 가지에 답한다. 동작, 설정값, 검사 규칙과 한계, 평가 방법은 [AI 브리핑·채팅](AI_브리핑_채팅.md)에 있다.
+
+- [x] 1단계: 사실 문장, 이름 가리기, Gemini 연결, 요약 검사, 질문 고르기와 답, 시험과 평가 명령 (`functions/_shared/briefing/`)
+- [ ] 2단계: 담당자 권한으로 조회하는 `briefing`·`chat` 함수와 권한 시험
 
 ### P1·P2
 
