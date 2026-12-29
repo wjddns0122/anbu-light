@@ -17,6 +17,8 @@ from records import KEY, KST
 
 ALERT_KINDS = ("no_response", "offline", "temp_high", "temp_low", "emergency")
 CLOSE_REASONS = ("normal", "outing", "hospital", "ems", "device_issue", "false_alarm")
+# AI 시연용으로 클라우드에 넣는 지어낸 자료 (software/backend/docs/AI_시연_준비.md)
+DEMO_IDS = {"device_id": "ai-demo-", "household_id": "a1de0000-"}
 STATES = ("open", "acknowledged", "visit_requested", "closed")
 
 
@@ -42,8 +44,8 @@ def _number(s: pd.Series) -> pd.Series:
 
 
 def _integer(s: pd.Series) -> pd.Series:
-    n = _number(s)
-    return n.where(n.isna() | (n % 1 == 0)).astype("Int64")
+    # 글자 모양을 먼저 본다. 엑셀이 줄인 1.79856E+12는 자릿수를 잃은 값이라 받지 않는다.
+    return pd.to_numeric(s.where(s.str.fullmatch(r"-?\d+", na=False)), errors="coerce").astype("Int64")
 
 
 def _flag(s: pd.Series) -> pd.Series:
@@ -171,11 +173,15 @@ def load_tables(folder: Path, *, no_alerts: bool = False) -> Tables:
     out: dict[str, pd.DataFrame] = {}
     for table in SCHEMA:
         if no_alerts and table in ("alerts", "alert_actions"):
+            path = folder / f"{table}.csv"
+            if table == "alerts" and path.exists() and (rows := _read_file(table, path, problems)) is not None and len(rows):
+                problems.append(f"alerts.csv: 알림이 {len(rows)}줄 있는데 --no-alerts를 붙였습니다. 이 옵션을 빼고 다시 돌리세요.")
             out[table] = _convert(table, pd.DataFrame(columns=list(SCHEMA[table]), dtype="str"), table, problems)
             continue
         paths = sorted(folder.glob("records*.csv")) if table == "records" else [folder / f"{table}.csv"]
         if not paths or not paths[0].exists():
-            problems.append(f"{table}.csv: 파일이 없습니다.")
+            hint = " 기간 안에 알림이 정말 한 건도 없었으면 명령 끝에 --no-alerts를 붙이세요." if table == "alerts" else ""
+            problems.append(f"{table}.csv: 파일이 없습니다.{hint}")
             continue
         frames = [_read_file(table, path, problems) for path in paths]
         if any(f is None for f in frames):
@@ -189,6 +195,10 @@ def load_tables(folder: Path, *, no_alerts: bool = False) -> Tables:
             problems.append("alerts.csv: 줄이 없습니다. 기간 안에 알림이 정말 한 건도 없었으면 명령 끝에 --no-alerts를 붙이세요.")
         else:
             problems.append(f"{table}.csv: 줄이 없습니다. 기간과 기기 등록(가구 배정)을 확인하고 다시 내보내세요.")
+    for table, rows in out.items():
+        marks = [rows[c].str.startswith(prefix, na=False) for c, prefix in DEMO_IDS.items() if c in rows]
+        if n := (int(pd.concat(marks, axis=1).any(axis=1).sum()) if marks and len(rows) else 0):
+            problems.append(f"{table}.csv: AI 시연용으로 지어낸 자료가 {n}줄 섞여 있습니다. 문서 2절의 지금 SQL로 다시 내보내세요.")
     if not problems:
         _check_links(out, problems)
     if problems:

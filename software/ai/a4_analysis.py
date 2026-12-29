@@ -82,9 +82,14 @@ class LimitRow:
     hours: int
     runs: dict[str, int]  # 가구별 질문이 나갔을 무동작 구간 수
     most: int  # 물을 때마다 버튼만 누르고 계속 움직이지 않았을 때의 질문 횟수
-    unknown: int
-    harmless: int
-    danger: int
+    unknown: int  # 기록이 끊겨 모름
+    after_question: int  # 실제 질문이 나간 뒤 기준에 못 미치고 끝나 모름
+    busy: int  # runs 가운데 앞 알림이 닫히지 않아 기기가 묻지 않을 때인 것
+    # 실제 무응답 알림 가운데 이 기준에서도 질문이 나갔을 것과 알 수 없는 것
+    harmless: int = 0
+    harmless_unknown: int = 0
+    danger: int = 0
+    danger_unknown: int = 0
 
 
 @dataclass
@@ -103,6 +108,10 @@ class Result:
     suspects: list[Suspect]
     counts: Counter  # 미탐 표의 분모와 나머지
     limits: list[LimitRow]
+    outcomes: Counter  # 무응답 알림의 결말(harmless, danger)과 견주기에 못 넣은 수(…_unplaced)
+    devices: int  # 실제 모드 기록이 있는 기기 수
+    lost_sources: int  # 알림을 만든 기록이 records에 없는 알림
+    shared_gaps: int  # 모든 기기가 함께 1시간 넘게 빈 때
 
 
 # ---- 구간 계산 ----
@@ -153,20 +162,24 @@ def night_and_away(periods, start: pd.Timestamp, end: pd.Timestamp) -> tuple[lis
 
 
 def sensor_on(dev: pd.DataFrame, end: pd.Timestamp) -> list[Interval]:
-    """동작 센서가 켜져 있던 구간: 감지부터 같은 부팅의 다음 `motion`까지. 부팅이 바뀌거나 번호가 비면 거기서 끝낸다."""
+    """동작 센서가 켜져 있던 구간: 감지부터 같은 부팅의 다음 `motion`까지.
+
+    그 사이에 번호가 비면 다음 `motion`이 해제(0)일 때만 거기까지로 보고, 아니면 빈 곳에서 끝낸다. 부팅이 바뀌어도 끝낸다.
+    """
     out = []
     for _, boot in dev.groupby("boot_id", sort=False):
         seqs, times = boot["seq"].tolist(), boot["time"].tolist()
         types, values = boot["type"].tolist(), boot["value"].fillna(0).tolist()
-        on = None
+        on = lost = None
         for i, time in enumerate(times):
-            if on is not None and (types[i] == "motion" or seqs[i] != seqs[i - 1] + 1):
-                out.append((on, max(on, time)))
-                on = None
-            if types[i] == "motion" and values[i] == 1:
-                on = time
+            if on is not None and lost is None and seqs[i] != seqs[i - 1] + 1:
+                lost = time
+            if types[i] == "motion":
+                if on is not None:
+                    out.append((on, max(on, time if values[i] == 0 or lost is None else lost)))
+                on, lost = (time if values[i] == 1 else None), None
         if on is not None:
-            out.append((on, max(on, min(times[-1], end))))
+            out.append((on, max(on, min(times[-1] if lost is None else lost, end))))
     return out
 
 
@@ -252,6 +265,10 @@ def _inside(inner: Interval, outer: Interval) -> bool:
     return outer[0] <= inner[0] and inner[1] <= outer[1]
 
 
+def state_at(unit: Unit, at: pd.Timestamp) -> str:
+    return next((s for t, s in reversed(unit.states) if t <= at), "normal")
+
+
 def idle_misses(unit: Unit, periods, suspects: list[Suspect], counts: Counter) -> None:
     """기준을 넘긴 무동작인데 확인 질문 기록이 없는 구간."""
     for bridged in unit.runs_bridged:
@@ -266,8 +283,7 @@ def idle_misses(unit: Unit, periods, suspects: list[Suspect], counts: Counter) -
             counts["idle_unknown"] += 1
         else:
             at = fire_time(full[0], periods)
-            state = [s for t, s in unit.states if t <= at][-1:]
-            if state and state[0] != "normal":
+            if state_at(unit, at) != "normal":
                 counts["idle_busy"] += 1
             else:
                 suspects.append(Suspect(unit.household, "무동작인데 확인 질문 없음", *full[0]))
@@ -387,9 +403,27 @@ def label_alerts(t: Tables, start: pd.Timestamp, end: pd.Timestamp, labels: dict
 # ---- 무동작 기준 견주기 ----
 
 
-def compare_limits(units: list[Unit], alerts: pd.DataFrame, households: list[str]) -> list[LimitRow]:
-    person = alerts[(alerts["kind"] == "no_response") & (alerts["closer"] == "person")]
-    reasons = {(r.device_id, r.boot_id, r.seq): r.close_reason for r in person.itertuples()}
+def compare_limits(units: list[Unit], alerts: pd.DataFrame, households: list[str]) -> tuple[list[LimitRow], Counter]:
+    """기준마다 질문이 나갔을 무동작 구간과, 실제 무응답 알림에 질문이 나갔을지.
+
+    실제 질문이 나간 뒤 기준에 못 미치고 끝난 구간은 "안 나갔을 것"이 아니라 모르는 것이다. 질문을 듣고 버튼으로 가거나,
+    누가 찾아와 움직여서 끝났을 수 있다.
+    """
+    # 닫은 쪽과 상관없이 사유가 있는 무응답 알림을 모두 본다. 결말 → 질문이 있던 (기기 구간, 무동작 구간)들
+    placed: dict[str, list[Interval]] = {"harmless": [], "danger": []}
+    totals: Counter = Counter()
+    asked = {c.alert_key: (u, c) for u in units for c in u.checks if c.alert_key}
+    for r in alerts[(alerts["kind"] == "no_response") & alerts["close_reason"].notna()].itertuples():
+        outcome = "danger" if r.close_reason in DANGER else "harmless"
+        totals[outcome] += 1
+        unit, check = asked.get((r.device_id, r.boot_id, r.seq), (None, None))
+        run = next((x for x in unit.what_if if x[0] <= check.start <= x[1]), None) if check else None
+        # 고를 수 있는 가장 짧은 기준은 4시간이다. 그보다 짧게 남은 구간은 끊김으로 앞이 잘린 것이다.
+        if run and check.start - run[0] >= pd.Timedelta(hours=LIMITS_H[0]) - GRACE:
+            placed[outcome].append(run)
+        else:
+            totals[f"{outcome}_unplaced"] += 1
+
     out = []
     for hours in LIMITS_H:
         limit = pd.Timedelta(hours=hours)
@@ -398,16 +432,29 @@ def compare_limits(units: list[Unit], alerts: pd.DataFrame, households: list[str
             long = [r for r in u.what_if if r[1] - r[0] >= limit]
             row.runs[u.household] += len(long)
             row.most += sum((e - s) // limit for s, e in long)
-            row.unknown += sum(
-                e - s >= limit and not any(_inside(r, (s, e)) for r in long) for s, e in u.what_if_bridged
-            )
-            for c in u.checks:
-                reason = reasons.get(c.alert_key)
-                if reason and any(s <= c.start <= e for s, e in long):
-                    row.harmless += reason in HARMLESS
-                    row.danger += reason in DANGER
+            row.busy += sum(state_at(u, s + limit) == "no_response" and not any(s <= c.start <= e for c in u.checks) for s, e in long)
+            starts = [c.start for c in u.checks]
+            for s, e in u.what_if_bridged:
+                over, question = e - s >= limit, any(s <= t <= e for t in starts)
+                if (over or question) and not any(_inside(r, (s, e)) for r in long):
+                    row.unknown += over
+                    row.after_question += not over
+        for outcome, runs in placed.items():
+            sure = sum(e - s >= limit for s, e in runs)
+            setattr(row, outcome, sure)
+            setattr(row, f"{outcome}_unknown", len(runs) - sure)
         out.append(row)
-    return out
+    return out, totals
+
+
+def missing_records(t: Tables, units: list[Unit], start: pd.Timestamp, end: pd.Timestamp) -> tuple[int, int]:
+    """나눠 받은 기록 파일이 빠졌는지 볼 단서: 원본 기록이 없는 알림 수, 모든 기기가 함께 1시간 넘게 빈 때의 수."""
+    made = t.alerts[t.alerts["seq"].notna()]
+    have = set(zip(t.records["device_id"], t.records["boot_id"], t.records["seq"]))
+    lost = sum(key not in have for key in zip(made["device_id"], made["boot_id"], made["seq"]))
+    received = t.records.loc[t.records["device_id"].isin({u.device_id for u in units}), "received_at"]
+    times = received[(received >= start) & (received <= end)].sort_values()
+    return lost, int((times.diff() > OFFLINE_AFTER).sum())
 
 
 # ---- 전체 ----
@@ -465,10 +512,12 @@ def analyze(t: Tables, first_day: dt.date = PILOT[0], last_day: dt.date = PILOT[
     # 한 가구에 기기가 겹쳐 있어도 하루는 하루로 센다.
     days = {h: total(_union([(u.start, u.end) for u in us])) / pd.Timedelta(days=1) for h, us in by_household.items()}
     hours = {h: total(_union([k for u in us for k in u.known])) / pd.Timedelta(hours=1) for h, us in by_household.items()}
+    limits, outcomes = compare_limits(units, alerts, households)
+    lost_sources, shared_gaps = missing_records(t, units, start, end)
     return Result(
         first_day, last_day, end, households, units, [h for h in households if not by_household[h]], days, hours,
         t.settings.assign(household=t.settings["household_id"].map(labels)), test_alerts, alerts, suspects, counts,
-        compare_limits(units, alerts, households),
+        limits, outcomes, len({u.device_id for u in units if u.boots}), lost_sources, shared_gaps,
     )
 
 

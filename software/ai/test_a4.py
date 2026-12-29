@@ -12,7 +12,7 @@ import pandas as pd
 from a2_threshold import daytime_idle_runs
 from a4_analysis import Result, alert_table, analyze
 from a4_load import InputError, load_tables
-from a4_report import frac, main, per_day, render
+from a4_report import frac, main, notices, per_day, render
 from a4_synthetic import Cloud, ask, home, seq_of
 from records import prepare
 from synthetic_records import Boot, at, frame
@@ -79,7 +79,7 @@ class LoadTest(unittest.TestCase):
             (folder / "settings.csv").unlink()
 
         message = self.error(drop)
-        self.assertIn("alerts.csv: 파일이 없습니다", message)
+        self.assertRegex(message, "alerts.csv: 파일이 없습니다.*--no-alerts")
         self.assertIn("settings.csv: 파일이 없습니다", message)
 
     def test_missing_column_is_named(self):
@@ -107,6 +107,25 @@ class LoadTest(unittest.TestCase):
         self.assertIn("records.csv: 줄이 없습니다", self.error(lambda f: (f / "records.csv").write_text("")))
         self.assertIn("--no-alerts", self.error(lambda f: (f / "alerts.csv").write_text("")))
         self.assertTrue(load(self.cloud, lambda f: (f / "alerts.csv").unlink(), no_alerts=True).alerts.empty)
+
+    def test_no_alerts_option_with_alerts_stops(self):
+        with self.assertRaisesRegex(InputError, "알림이 1줄 있는데 --no-alerts"):
+            load(self.cloud, no_alerts=True)
+        self.assertTrue(load(self.cloud, lambda f: (f / "alerts.csv").write_text(""), no_alerts=True).alerts.empty)
+
+    def test_numbers_shortened_by_excel_stop(self):
+        def excel(folder):
+            rows = pd.read_csv(folder / "records.csv", dtype="str")
+            rows["t_ms"] = "1.79856E+12"
+            rows.to_csv(folder / "records.csv", index=False)
+
+        self.assertRegex(self.error(excel), "`t_ms` 열에 읽을 수 없는 값이 64줄")
+
+    def test_ai_demo_households_stop(self):
+        self.cloud.add_household("a1de0000-0000-4000-8000-000000000001", "ai-demo-1")
+        message = self.error(lambda f: None)
+        self.assertIn("assignments.csv: AI 시연용으로 지어낸 자료가 1줄", message)
+        self.assertIn("settings.csv: AI 시연용으로 지어낸 자료가 1줄", message)
 
     def test_closed_alerts_without_any_action_stop(self):
         self.assertIn("처리 기록이 하나도 없습니다", self.error(lambda f: (f / "alert_actions.csv").write_text("")))
@@ -180,6 +199,15 @@ class FalseAlarmTest(unittest.TestCase):
         self.add("emergency", "2026-12-31 00:00")
         self.assertEqual(self.table()["emergency"]["all"], 2)
 
+    def test_daily_counts_stop_at_the_end_of_the_data(self):
+        self.add("emergency", reason="false_alarm")
+        self.add("emergency", "2026-12-31 09:00", reason="false_alarm")
+        self.table(dt.date(2026, 12, 31))
+        text = render(self.result)
+        self.assertIn("2/2건 (100%)", text)
+        self.assertIn("| 하루 오탐 수 (오작동) | 1건 / 1.0일 = 하루 1.00건 |", text)
+        self.assertIn("자료 끝 뒤에 생긴 알림 1건", text)
+
     def test_household_days(self):
         self.cloud.add_household("house-b", "dev-b", f"{DAY} 12:00").add_boot(home("dev-b", f"{DAY} 06:00", "2026-12-31 00:00"))
         self.table()
@@ -234,6 +262,17 @@ class IdleRunsTest(unittest.TestCase):
         cloud = one_house(boot).add_settings("house-a", f"{DAY} 10:00", away_until=f"{DAY} 15:00")
         cloud.add_settings("house-a", f"{DAY} 14:00", night_from="20:00:00")  # 일찍 돌아오심, 밤이 20시로 바뀜
         self.assertEqual(spans(run(cloud).units[0].runs), [("30 08:00", "30 10:00"), ("30 14:00", "30 20:00")])
+
+    def test_sensor_on_through_lost_records_until_release(self):
+        def boot() -> Boot:
+            b = Boot("dev-a", 1, f"{DAY} 07:00").env_every_minute(f"{DAY} 07:00", f"{DAY} 20:00").motion(f"{DAY} 08:00", "3h")
+            return b.motion(f"{DAY} 16:00")
+
+        released = Cloud().add_household("house-a", "dev-a").add_boot(boot(), lose=(f"{DAY} 09:00", f"{DAY} 09:03"))
+        self.assertEqual(spans(run(released).units[0].runs), [("30 07:00", "30 08:00"), ("30 11:00", "30 16:00"), ("30 16:00", "30 19:59")])
+        # 해제 기록까지 빠졌으면 언제 꺼졌는지 모르므로 빈 곳에서 끝낸다.
+        lost = Cloud().add_household("house-a", "dev-a").add_boot(boot(), lose=(f"{DAY} 10:59", f"{DAY} 11:02"))
+        self.assertEqual(spans(run(lost).units[0].runs)[1], ("30 11:05", "30 16:00"))
 
     def test_sensor_held_on_is_not_idle(self):
         boot = Boot("dev-a", 1, f"{DAY} 07:00").env_every_minute(f"{DAY} 07:00", f"{DAY} 20:00").motion(f"{DAY} 08:00", "3h")
@@ -347,17 +386,51 @@ class LimitsTest(unittest.TestCase):
         result = run(one_house(boot))
         self.assertEqual((counts_at(result, 6).runs["가구 1"], counts_at(result, 8).runs["가구 1"]), (1, 0))
 
+    def answered_late(self, reason: str, *, by: str = "member", lose=None) -> Result:
+        """8시간에 물었고 무응답 뒤 버튼을 누르고 움직이셨다. 무동작은 08:00~16:05."""
+        boot = ask(home("dev-a", f"{DAY} 07:00", f"{DAY} 22:00", [(f"{DAY} 08:00", f"{DAY} 17:00")]), f"{DAY} 16:00:10", "check_ok_late")
+        boot.motion(f"{DAY} 16:05")
+        cloud = Cloud().add_household("house-a", "dev-a").add_boot(boot, lose=lose)
+        cloud.add_alert("house-a", "dev-a", "no_response", f"{DAY} 16:15:10", reason=reason, by=by, seq=seq_of(boot, "check_no_response"))
+        return run(cloud)
+
     def test_alert_outcomes_by_limit(self):
-        for reason, expected in (("outing", (1, 0)), ("ems", (0, 1))):
-            boot = ask(home("dev-a", f"{DAY} 07:00", f"{DAY} 22:00", [(f"{DAY} 08:00", f"{DAY} 17:00")]), f"{DAY} 16:00:10", "check_ok_late")
-            boot.motion(f"{DAY} 16:05")
-            cloud = one_house(boot)
-            cloud.add_alert("house-a", "dev-a", "no_response", f"{DAY} 16:15:10", reason=reason, seq=seq_of(boot, "check_no_response"))
-            result = run(cloud)
-            self.assertEqual((counts_at(result, 8).harmless, counts_at(result, 8).danger), expected)
-            self.assertEqual((counts_at(result, 10).harmless, counts_at(result, 10).danger), (0, 0))
+        for reason, key in (("outing", "harmless"), ("ems", "danger")):
+            result = self.answered_late(reason)
+            sure = [(getattr(x, key), getattr(x, f"{key}_unknown")) for x in result.limits]
+            self.assertEqual(sure, [(1, 0), (1, 0), (1, 0), (0, 1), (0, 1)])
+            other = "danger" if key == "harmless" else "harmless"
+            self.assertEqual({(getattr(x, other), getattr(x, f"{other}_unknown")) for x in result.limits}, {(0, 0)})
             check = result.units[0].checks[0]
             self.assertEqual((check.outcome, check.moved, check.late_ok), ("no_response", True, True))
+
+    def test_run_that_ended_after_a_question_is_unknown_for_longer_limits(self):
+        result = self.answered_late("ems")
+        self.assertEqual([(x.runs["가구 1"], x.after_question) for x in result.limits], [(1, 0), (1, 0), (1, 0), (0, 1), (0, 1)])
+        text = render(result)
+        self.assertIn("- 10시간으로 늘리면: 1건 → 0건, 질문 뒤 끝나 모름 1건. 병원·119로 끝난 무응답 알림 1건은 모른다(늦어질 수 있음).", text)
+        self.assertIn("모름 1 (늦어질 수 있음)", text)
+        self.assertNotIn("병원·119로 끝난 무응답 알림이 없다", text)
+
+    def test_danger_is_never_denied(self):
+        """질문 기록이 빠지거나 운영자가 SQL로 닫아도 119 알림이 없었다고 쓰지 않는다."""
+        lost = self.answered_late("ems", lose=(f"{DAY} 15:58", f"{DAY} 16:02"))
+        self.assertEqual((lost.outcomes["danger"], lost.outcomes["danger_unplaced"]), (1, 1))
+        self.assertIn("병원·119로 끝난 무응답 알림 1건 가운데 1건은 기록이 끊겨 기준 견주기에 넣지 못했다", render(lost))
+        operator = self.answered_late("ems", by="system")
+        self.assertEqual((operator.outcomes["danger"], counts_at(operator, 8).danger), (1, 1))
+        for result in (lost, operator):
+            self.assertNotIn("병원·119로 끝난 무응답 알림이 없다", render(result))
+
+    def test_shorter_limits_do_not_promise_the_same_alerts(self):
+        text = render(run(one_house(home("dev-a", f"{DAY} 07:00", f"{DAY} 22:00", [(f"{DAY} 08:00", f"{DAY} 13:00")]))))
+        self.assertIn("4시간으로 줄이면: 1건. 늘어난 질문 1건이 무응답 알림이 됐을지는 이 자료로 알 수 없다", text)
+
+    def test_run_during_an_open_alert_is_told(self):
+        boot = ask(home("dev-a", f"{DAY} 00:00", f"{DAY} 22:00", [(f"{DAY} 09:00", f"{DAY} 18:00")]), f"{DAY} 07:50", "check_no_response")
+        cloud = one_house(boot)
+        cloud.add_alert("house-a", "dev-a", "no_response", f"{DAY} 08:05", seq=seq_of(boot, "check_no_response"))
+        self.assertEqual(counts_at(run(cloud), 8).busy, 1)
 
 
 class ReportTest(unittest.TestCase):
@@ -373,9 +446,20 @@ class ReportTest(unittest.TestCase):
         text = render(run(cloud))
         for hidden in ("house-a", "dev-a", "alert-1"):
             self.assertNotIn(hidden, text)
-        self.assertIn("가구 1곳, 기기 1대", text)
+        self.assertIn("> **먼저 확인:** 가구 1곳, 기록이 있는 기기 1대다", text)
         self.assertIn("1/1건 (100%)", text)
         self.assertIn("| 가구 1 | 무동작인데 확인 질문 없음 | 12-30 08:00 | 12-30 18:00 |", text)
+
+    def test_missing_records_file_is_told(self):
+        def two_houses(*boots_a) -> Cloud:
+            cloud = one_house(*boots_a).add_household("house-b", "dev-b")
+            return cloud.add_boot(home("dev-b", f"{DAY} 07:00", f"{DAY} 10:00")).add_boot(home("dev-b", f"{DAY} 13:00", f"{DAY} 15:00", boot_id=2))
+
+        whole = two_houses(home("dev-a", f"{DAY} 07:00", f"{DAY} 15:00"))
+        self.assertEqual(notices(run(whole)), [])
+        cut = two_houses(home("dev-a", f"{DAY} 07:00", f"{DAY} 10:00"), home("dev-a", f"{DAY} 13:00", f"{DAY} 15:00", boot_id=2))
+        cut.add_alert("house-a", "dev-a", "emergency", f"{DAY} 11:00", seq=999)
+        self.assertRegex("".join(notices(run(cut))), "기록이 없는 알림 1건, 모든 기기가 함께 1시간 넘게 빈 때 1번")
 
     def test_report_without_alerts(self):
         text = render(run(one_house(home("dev-a", f"{DAY} 07:00", f"{DAY} 12:00"))))

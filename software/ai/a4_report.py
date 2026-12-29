@@ -3,7 +3,7 @@
     software/ai/.venv/bin/python software/ai/a4_report.py          실제 자료 (software/ai/data/ → software/ai/out/)
     software/ai/.venv/bin/python software/ai/a4_report.py --demo   지어낸 자료로 연습
 
-실행 순서와 읽는 법은 docs/A4_시범운영_분석.md에 있다. 화면에는 파일 위치만 낸다.
+실행 순서와 읽는 법은 docs/A4_시범운영_분석.md에 있다. 화면에는 파일 위치와 먼저 확인할 것만 낸다.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from a4_load import ALERT_KINDS, CLOSE_REASONS, InputError, load_tables
 HERE = Path(__file__).resolve().parent
 KIND = {"no_response": "무응답", "offline": "연결 끊김", "temp_high": "온도 높음", "temp_low": "온도 낮음", "emergency": "비상"}
 REASON = {"normal": "정상", "outing": "외출", "hospital": "병원", "ems": "119 이송", "device_issue": "기기 문제", "false_alarm": "오작동"}
-NOT_OFFLINE = [k for k in ALERT_KINDS if k != "offline"]
+GROUPS = {"무응답": ("no_response",), "비상": ("emergency",), "온도": ("temp_high", "temp_low")}
 
 
 def frac(n: int, d: int) -> str:
@@ -44,33 +44,73 @@ def clock(value: pd.Timedelta) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-def render(r: Result, *, demo: bool = False) -> str:
+def runs_text(x: LimitRow) -> str:
+    """질문이 나갔을 구간 수. 알 수 없는 구간이 있으면 늘 함께 쓴다."""
+    text = f"{sum(x.runs.values())}건"
+    if x.after_question:
+        text += f", 질문 뒤 끝나 모름 {x.after_question}건"
+    if x.unknown:
+        text += f", 끊겨서 모름 {x.unknown}건"
+    return text
+
+
+def sure_text(sure: int, unknown: int, note: str = "") -> str:
+    if not unknown:
+        return str(sure)
+    return f"모름 {unknown}{note}" if not sure else f"{sure}, 모름 {unknown}{note}"
+
+
+def not_led(kinds: dict[str, Counter], group: tuple[str, ...]) -> str:
+    """사람이 닫은 알림 가운데 병원·119로 이어지지 않은 것."""
+    c = sum((kinds[k] for k in group), Counter())
+    n = sum(c[f"person:{x}"] for x in REASON if x not in DANGER)
+    return frac(n, n + sum(c[f"person:{x}"] for x in DANGER))
+
+
+def notices(r: Result) -> list[str]:
+    """보고서 첫머리와 화면에 함께 내는 경고."""
+    out = []
+    if len(r.households) != 2 or r.devices != 2:
+        out.append(f"가구 {len(r.households)}곳, 기록이 있는 기기 {r.devices}대다. 시범 운영은 가구 2곳, 기기 2대다. 다른 가구가 섞였거나 빠진 기기가 없는지 본다.")
+    lost = []
+    if r.lost_sources:
+        lost.append(f"알림을 만든 기록이 없는 알림 {r.lost_sources}건")
+    if r.shared_gaps:
+        lost.append(f"모든 기기가 함께 1시간 넘게 빈 때 {r.shared_gaps}번")
+    if lost:
+        out.append("records 파일이 빠졌거나 나눠 받은 날짜 사이가 비었을 수 있다: " + ", ".join(lost) + ". 파일이 맞다면 기기나 서버가 실제로 멈춘 것이다.")
+    return out
+
+
+def render(r: Result, *, demo: bool = False, made_at: dt.datetime | None = None) -> str:
     kinds = alert_table(r.alerts)
     everything = sum(kinds.values(), Counter())
-    acute = sum((kinds[k] for k in NOT_OFFLINE), Counter())
-    days = sum(r.household_days.values())
+    # 하루 수는 본 날 수와 맞게 자료 끝까지의 알림만 센다.
+    until_end = r.alerts[r.alerts["moment"] <= r.data_end]
+    daily = sum(alert_table(until_end).values(), Counter())
+    days, known_days = sum(r.household_days.values()), sum(r.known_hours.values()) / 24
     false_alarms, closed = everything["false_alarm"], everything["closed"]
-    harmless = sum(acute[f"person:{x}"] for x in REASON if x not in DANGER)
-    danger = sum(acute[f"person:{x}"] for x in DANGER)
     checks = [c for u in r.units for c in u.checks]
     outcomes = Counter(c.outcome for c in checks)
     now = next(x for x in r.limits if x.hours == 8)
+    seen = f"본 날 {days:.1f}일 (기록이 있는 날 {known_days:.1f}일, 끊긴 날 {max(days - known_days, 0):.1f}일)"
 
     out = ["# A4 시범 운영 오탐·미탐 분석", ""]
     if demo:
         out += ["> **지어낸 자료로 만든 연습 보고서다. 실제 결과가 아니다.**", ""]
+    for line in notices(r):
+        out += [f"> **먼저 확인:** {line}", ""]
+    made = made_at or dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
     out += [
-        f"기간 {r.first_day}~{r.last_day} (한국 시간), 자료는 {r.data_end:%Y-%m-%d %H:%M}까지. 가구 {len(r.households)}곳, 기기 {len({u.device_id for u in r.units})}대.",
+        f"만든 때 {made:%Y-%m-%d %H:%M}. 기간 {r.first_day}~{r.last_day} (한국 시간), 자료는 {r.data_end:%Y-%m-%d %H:%M}까지. 가구 {len(r.households)}곳, 기록이 있는 기기 {r.devices}대.",
         "",
         "## 결론",
         "",
-        f"- 실제 알림은 {everything['all']}건이다. 닫힌 알림 가운데 오작동은 {frac(false_alarms, closed)}이고, {per_day(false_alarms, days)}이다 (가구마다 하루씩 센 날 수).",
-        f"- 사람이 닫은 비상·무응답·온도 알림 가운데 위험하지 않았던 것(정상·외출·기기 문제·오작동)은 {frac(harmless, harmless + danger)}이다.",
-        f"- 기록으로 찾은 미탐 의심은 {len(r.suspects)}건이다. 기록이 끊겨 판단할 수 없는 무동작이 {r.counts['idle_unknown']}건 더 있다. 기록에 없는 사고는 여기서 알 수 없다 (6절).",
-        f"- 무동작 기준이 8시간이면 질문이 나갔을 구간은 {sum(now.runs.values())}건이고, "
-        + ", ".join(f"{x.hours}시간이면 {sum(x.runs.values())}건" for x in r.limits if x.hours != 8)
-        + "이다.",
-        f"- 가구 {len(r.households)}곳, 합쳐 {days:.1f}일의 자료다. \"이 자료에서는 이랬다\"까지만 말할 수 있고, 다른 가구에도 맞는 값이라고 말할 수 없다.",
+        f"- 실제 알림은 {everything['all']}건이다. 닫힌 알림 가운데 오작동은 {frac(false_alarms, closed)}이다. 하루 오탐 수는 {per_day(daily['false_alarm'], days)}이다 (가구마다 본 날을 더해 나눴다).",
+        f"- 사람이 닫은 무응답 알림 가운데 병원·119로 이어지지 않은 것은 {not_led(kinds, GROUPS['무응답'])}이다.",
+        f"- 기록으로 찾은 미탐 의심은 {len(r.suspects)}건이다. 기록이 끊겨 무동작이었는지 알 수 없는 구간이 {r.counts['idle_unknown']}개 더 있다. 기록에 없는 사고는 여기서 알 수 없다 (6절).",
+        "- 무동작 기준마다 질문이 나갔을 구간: " + "; ".join(f"{x.hours}시간 {runs_text(x)}" for x in r.limits) + ".",
+        f"- 가구 {len(r.households)}곳, {seen}의 자료다. \"이 자료에서는 이랬다\"까지만 말할 수 있고, 다른 가구에도 맞는 값이라고 말할 수 없다.",
         "",
         "## 1. 자료",
         "",
@@ -121,18 +161,25 @@ def render(r: Result, *, demo: bool = False) -> str:
     out += table(["재는 법", "값"], [
         ["오작동 / 닫힌 알림 (대시보드 통계와 같은 정의)", frac(false_alarms, closed)],
         ["오작동 / 사람이 닫은 알림", frac(everything["person:false_alarm"], everything["person"])],
-        ["위험하지 않았던 알림 / 사람이 사유를 고른 비상·무응답·온도 알림", frac(harmless, harmless + danger)],
-        ["하루 오탐 수 (오작동)", per_day(false_alarms, days)],
-        ["하루 알림 수 (모든 종류)", per_day(everything["all"], days)],
+        *([f"{name}: 병원·119로 이어지지 않은 알림 / 사람이 닫은 알림", not_led(kinds, group)] for name, group in GROUPS.items()),
+        ["하루 오탐 수 (오작동)", per_day(daily["false_alarm"], days)],
+        ["하루 알림 수 (모든 종류)", per_day(daily["all"], days)],
     ])
+    if late := everything["all"] - daily["all"]:
+        out += [f"- 자료 끝 뒤에 생긴 알림 {late}건은 하루 수에서만 뺐다.", ""]
+    led = sum(everything[x] - everything[f"person:{x}"] for x in DANGER)
+    if led:
+        out += [f"- 병원·119로 닫혔지만 사람의 종료 기록이 없는 알림 {led}건은 셋째~다섯째 줄에 없다.", ""]
     rows = []
     for h in r.households:
         c = sum(alert_table(r.alerts[r.alerts["household"] == h]).values(), Counter())
-        rows.append([h, c["all"], frac(c["false_alarm"], c["closed"]), per_day(c["false_alarm"], r.household_days[h])])
+        d = sum(alert_table(until_end[until_end["household"] == h]).values(), Counter())
+        rows.append([h, c["all"], frac(c["false_alarm"], c["closed"]), per_day(d["false_alarm"], r.household_days[h])])
     out += table(["가구", "알림", "오작동 / 닫힌 알림", "하루 오탐 수"], rows)
     out += [
-        "- 오작동만 세면 오탐이 적어 보일 수 있다. 외출이나 낮잠으로 생긴 무응답은 보통 외출·정상으로 닫히기 때문이다. 그래서 세 번째 줄을 함께 본다.",
-        "- 연결 끊김은 실제로 끊긴 것을 알린 것이라 세 번째 줄에서 뺐다.",
+        "- 오작동만 세면 오탐이 적어 보일 수 있다. 외출이나 낮잠으로 생긴 무응답은 보통 외출·정상으로 닫히기 때문이다. 그래서 무응답 줄을 함께 본다.",
+        "- 병원·119로 이어지지 않았다고 해서 필요 없는 알림이었다는 뜻은 아니다. 사유는 정상·외출·기기 문제·오작동 가운데 하나다.",
+        "- 연결 끊김은 실제로 끊긴 것을 알린 것이라 이 비율을 내지 않는다.",
         "",
         "### 2.5 확인 질문 (알림 전 단계)",
         "",
@@ -153,31 +200,43 @@ def render(r: Result, *, demo: bool = False) -> str:
     idle = what["무동작인데 확인 질문 없음"]
     temp = what["온도가 30분 넘게 벗어났는데 온도 사건 없음"]
     out += table(["찾은 것", "의심", "견준 수", "의심에서 뺀 것"], [
-        ["확인 시작 시간을 넘긴 무동작인데 확인 질문이 없음", idle, f"무동작 {idle + c['idle_asked'] + c['idle_busy'] + c['idle_unknown']}건", f"이미 확인·알림 중 {c['idle_busy']}, 기록이 끊겨 모름 {c['idle_unknown']}"],
+        ["확인 시작 시간을 넘긴 무동작인데 확인 질문이 없음", idle, f"무동작 {idle + c['idle_asked'] + c['idle_busy']}건", f"이미 확인·알림 중 {c['idle_busy']}"],
         ["알림이 필요한 사건인데 서버 알림이 없음", what["알림이 필요한 사건인데 알림 없음"], f"사건 {c['events']}건", f"앞 비상 알림에 합쳐짐 {c['events_merged']}"],
         ["1시간 넘게 끊겼는데 끊김 알림이 없음", what["1시간 넘게 끊겼는데 끊김 알림 없음"], f"끊김 {c['offline']}건", f"외출 설정 중 {c['offline_away']}"],
         ["33℃ 이상·15℃ 이하가 30분 넘었는데 온도 사건이 없음", temp, f"온도 사건 {c['temp_events']}건", "-"],
     ])
 
-    out += ["## 4. 무동작 기준 견주기", "", "같은 기록에서 확인 시작 시간만 바꾸면 질문이 나갔을 무동작 구간의 수다. 실제로 그렇게 운영한 결과가 아니다.", ""]
+    out += [
+        f"- 이 밖에 기록이 끊겨 무동작이었는지 알 수 없는 구간이 {c['idle_unknown']}개 있다. 의심에도 견준 수에도 넣지 않았다.",
+        "",
+        "## 4. 무동작 기준 견주기",
+        "",
+        "같은 기록에서 확인 시작 시간만 바꾸면 질문이 나갔을 무동작 구간의 수다. 실제로 그렇게 운영한 결과가 아니다.",
+        "",
+    ]
     out += table(
-        ["기준", *r.households, "합계", "하루", "질문 횟수 최대", "끊겨서 모름", "위험하지 않았던 무응답 알림", "병원·119로 끝난 무응답 알림"],
+        ["기준", *r.households, "합계", "하루 (기록이 있는 날)", "질문 횟수 최대", "질문 뒤 끝나 모름", "끊겨서 모름",
+         "실제 무응답 알림: 병원·119 아님", "실제 무응답 알림: 병원·119"],
         [
-            [f"{x.hours}시간" + (" (기본값)" if x.hours == 8 else ""), *x.runs.values(), sum(x.runs.values()),
-             f"{sum(x.runs.values()) / days:.2f}" if days else "-", x.most, x.unknown, x.harmless, x.danger]
+            [f"{x.hours}시간" + {8: " (기본값)", 10: " (지금 고를 수 없음)"}.get(x.hours, ""), *x.runs.values(), sum(x.runs.values()),
+             f"{sum(x.runs.values()) / known_days:.2f}" if known_days else "-", x.most, x.after_question, x.unknown,
+             sure_text(x.harmless, x.harmless_unknown), sure_text(x.danger, x.danger_unknown, " (늦어질 수 있음)")]
             for x in r.limits
         ],
     )
     out += [
-        f"- 확인: 기록에 남은 실제 확인 질문은 {len(checks)}번이다. 모든 가구가 내내 8시간이었으면 8시간 줄의 합계와 비슷해야 한다. 많이 다르면 설정 변경, 끊긴 시간, 7절을 먼저 본다.",
-        "- \"질문 횟수 최대\"는 물을 때마다 버튼만 누르고 다시 움직이지 않은 경우다. 답한 뒤 움직였으면 이보다 적다.",
+        "- **줄이는 쪽(4·6시간):** 마지막 두 칸은 실제로 있었던 알림만 센 것이라 늘 수 없다. 늘어난 질문이 무응답 알림이 됐을지는 이 자료로 알 수 없다. 오탐이 늘 수 있다.",
+        "- **늘리는 쪽(10·12시간):** 실제보다 적게 나올 수 있다. \"질문 뒤 끝나 모름\"은 실제 질문이 나간 뒤 그 기준에 못 미치고 끝난 구간이다. 질문을 듣고 움직였거나 누가 찾아와 끝났을 수 있어, 질문이 없었으면 더 이어졌을지 모른다.",
         "- \"끊겨서 모름\"은 끊긴 동안에도 움직임이 없었다면 기준을 넘겼을 구간이다.",
-        "- 마지막 두 칸은 실제 무응답 알림 가운데 그 기준에서도 질문이 나갔을 것의 수다. 실제 질문이 있던 때보다 짧은 기준에서는 더 일찍 물었을 것이다.",
-        "- 10·12시간은 실제보다 적게 나올 수 있다. 어르신이 실제 질문을 듣고 움직였다면 무동작이 거기서 끝났기 때문이다.",
+        "- \"질문 횟수 최대\"는 물을 때마다 버튼만 누르고 다시 움직이지 않은 경우다. 답한 뒤 움직였으면 이보다 적다.",
+        f"- 알림이 닫히지 않은 동안에는 기기가 묻지 않는다. 그런 구간은 8시간 줄에 {now.busy}건 들어 있다.",
+        "- 10시간은 견주려고 넣었다. 지금 앱과 기기에서는 4·6·8·12시간만 고를 수 있다.",
+        *unplaced(r),
+        f"- 확인: 기록에 남은 실제 확인 질문은 {len(checks)}번이다. 모든 가구가 내내 8시간이었으면 8시간 줄의 합계와 비슷해야 한다. 많이 다르면 설정 변경, 끊긴 시간, 7절을 먼저 본다.",
         "",
         "## 5. 하드웨어 담당에게 낼 조정안의 근거",
         "",
-        *advice(r.limits, r, checks, no_response, idle),
+        *advice(r, seen, checks, no_response, idle),
         "",
         "## 6. 이 자료로 알 수 없는 것",
         "",
@@ -200,20 +259,47 @@ def render(r: Result, *, demo: bool = False) -> str:
     return "\n".join(out)
 
 
-def advice(limits: list[LimitRow], r: Result, checks: list, no_response: list, idle: int) -> list[str]:
-    """값을 정해 주지 않고, 정할 때 볼 사실만 낸다."""
-    by = {x.hours: x for x in limits}
+def unplaced(r: Result) -> list[str]:
+    """견주기에 넣지 못한 무응답 알림. 없으면 빈 목록."""
+    names = {"harmless": "병원·119로 이어지지 않은 무응답 알림", "danger": "병원·119로 끝난 무응답 알림"}
+    return [
+        f"- {name} {r.outcomes[k]}건 가운데 {r.outcomes[f'{k}_unplaced']}건은 기록이 끊겨 기준 견주기에 넣지 못했다."
+        for k, name in names.items() if r.outcomes[f"{k}_unplaced"]
+    ]
+
+
+def advice(r: Result, seen: str, checks: list, no_response: list, idle: int) -> list[str]:
+    """값을 정해 주지 않고, 정할 때 볼 사실만 낸다. 이 절만 떼어 내도 읽히게 쓴다."""
+    by = {x.hours: x for x in r.limits}
     base = by[8]
     n = sum(base.runs.values())
-    out = ["아래는 이 자료의 사실이다. 값은 하드웨어 담당과 함께 정한다 (PRD D7).", ""]
-    for hours in (4, 6, 10, 12):
-        x = by[hours]
-        m = sum(x.runs.values())
+    danger = r.outcomes["danger"]
+    out = [
+        f"가구 {len(r.households)}곳, {seen}의 자료에서 센 사실이다. 값은 하드웨어 담당과 함께 정한다 (PRD D7).",
+        "10·12시간의 수는 실제보다 적게 나올 수 있다. 실제 질문이 나간 뒤 끝난 구간은 질문이 없었으면 더 이어졌을 수 있어 \"모름\"으로 따로 센다.",
+        "",
+        f"- 지금 기본값 8시간: 질문이 나갔을 구간 {runs_text(base)}.",
+    ]
+    for hours in (4, 6):
+        more = sum(by[hours].runs.values()) - n
         out.append(
-            f"- 8시간 → {hours}시간: 질문이 나갔을 구간 {n}건 → {m}건. "
-            f"위험하지 않았던 무응답 알림 {base.harmless}건 → {x.harmless}건, 병원·119로 끝난 무응답 알림 {base.danger}건 → {x.danger}건."
+            f"- {hours}시간으로 줄이면: {runs_text(by[hours])}. "
+            + (f"늘어난 질문 {more}건이 무응답 알림이 됐을지는 이 자료로 알 수 없다. 오탐이 늘 수 있다." if more else "이 자료에서는 늘어난 질문이 없다.")
         )
-    if not any(x.danger for x in limits):
+    for hours in (10, 12):
+        x = by[hours]
+        text = f"- {hours}시간으로 늘리면: {n}건 → {runs_text(x)}."
+        if placed := x.danger + x.danger_unknown:
+            text += f" 병원·119로 끝난 무응답 알림 {placed}건"
+            if not x.danger:
+                text += "은 모른다(늦어질 수 있음)."
+            elif x.danger_unknown:
+                text += f" 가운데 {x.danger}건은 질문이 더 늦게 나갔을 것이고, {x.danger_unknown}건은 모른다(늦어질 수 있음)."
+            else:
+                text += "은 질문이 더 늦게 나갔을 것이다."
+        out.append(text)
+    out += unplaced(r)
+    if not danger:
         out.append("- 병원·119로 끝난 무응답 알림이 없다. 그래서 기준을 늘려도 안전한지, 줄이면 더 일찍 찾는지는 이 자료로 말할 수 없다.")
     if no_response:
         moved = sum(c.moved for c in no_response)
@@ -226,7 +312,7 @@ def advice(limits: list[LimitRow], r: Result, checks: list, no_response: list, i
     if idle:
         out.append(f"- 기준을 넘겼는데 질문 기록이 없는 구간이 {idle}건이다. 값을 바꾸기 전에 펌웨어가 왜 묻지 않았는지 먼저 본다.")
     if r.counts["idle_unknown"]:
-        out.append(f"- 끊겨서 판단하지 못한 무동작이 {r.counts['idle_unknown']}건이다. 판정값보다 연결을 먼저 볼 근거가 된다.")
+        out.append(f"- 기록이 끊겨 무동작이었는지 알 수 없는 구간이 {r.counts['idle_unknown']}개다. 판정값보다 연결을 먼저 볼 근거가 된다.")
     return out
 
 
@@ -249,13 +335,15 @@ def main(argv: list[str] | None = None) -> int:
                 tables = load_tables(demo(args.first).write(Path(folder)))
         else:
             tables = load_tables(args.data, no_alerts=args.no_alerts)
-        text = render(analyze(tables, args.first, args.last), demo=args.demo)
+        result = analyze(tables, args.first, args.last)
     except InputError as error:
         print(error, file=sys.stderr)
         return 1
     args.out.mkdir(parents=True, exist_ok=True)
     path = args.out / ("A4_연습_보고서.md" if args.demo else "A4_보고서.md")
-    path.write_text(text, encoding="utf-8")
+    path.write_text(render(result, demo=args.demo), encoding="utf-8")
+    for line in notices(result):
+        print(f"먼저 확인: {line}")
     print(f"보고서를 만들었습니다: {path}")
     return 0
 
