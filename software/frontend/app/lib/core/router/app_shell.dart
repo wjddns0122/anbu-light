@@ -19,6 +19,24 @@ class TabLeaveGuard {
 
 final tabLeaveGuardProvider = Provider<TabLeaveGuard>((_) => TabLeaveGuard());
 
+/// 다른 탭에서 설정 탭의 [path]를 연다. 설정 탭에 두고 온 화면이 닫히므로,
+/// 저장하지 않은 것(녹음 등)이 있으면 설정 탭을 다시 누른 것처럼 먼저 묻는다.
+Future<void> openInSettings(
+  BuildContext context,
+  String path, {
+  Object? extra,
+}) async {
+  const tab = AppShell.settingsTab;
+  final guard = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(tabLeaveGuardProvider);
+  if (guard.ask case final ask?) {
+    if (!await ask(from: tab, to: tab)) return;
+  }
+  if (context.mounted) context.go(path, extra: extra);
+}
+
 /// 하단 탭(홈·알림·활동·설정)이 있는 화면 틀. Figma "앱/하단 탭".
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});

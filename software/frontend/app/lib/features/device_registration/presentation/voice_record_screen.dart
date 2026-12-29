@@ -318,6 +318,14 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
         _tellSaved();
         return true;
       }
+      // 답 없이 닫혔으면 누른 알림이 창을 닫고 위에 열리는 중이다 (app.dart).
+      // 지금 나가면 그 알림까지 닫히므로, 열린 뒤에 보이는지 보고 나간다.
+      if (out == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _finish();
+        });
+        return false;
+      }
       _finish();
       return false;
     }

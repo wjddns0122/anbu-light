@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/app_shell.dart';
 import '../../../../core/router/routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -114,7 +114,8 @@ class CheckingHomeView extends StatelessWidget {
                 variant: AppButtonVariant.outline,
                 size: AppButtonSize.sm,
                 // 외출·부재는 생활 시간(C6)에서 켠다 (F14)
-                onPressed: () => context.go(
+                onPressed: () => openInSettings(
+                  context,
                   Routes.settingsLife,
                   extra: RegisteredHousehold(
                     householdId: state.householdId,
