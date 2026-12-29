@@ -522,6 +522,21 @@
       "verify_jwt": false,
       "import_map": "./functions/voice-push/deno.json",
       "entrypoint": "./functions/voice-push/index.ts"
+    },
+    // AI 브리핑. 대시보드가 담당자의 로그인 토큰으로 부른다. 서명 방식(예전 비밀값, 새 비대칭 키)과 상관없이 되고
+    // 오류 모양이 하나이도록, 함수가 인증 서버에 물어 직접 확인한다 (_shared/staff-db.ts).
+    "briefing": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/briefing/deno.json",
+      "entrypoint": "./functions/briefing/index.ts"
+    },
+    // AI 채팅. briefing과 같은 방식으로 확인한다.
+    "chat": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/chat/deno.json",
+      "entrypoint": "./functions/chat/index.ts"
     }
   }
 }

@@ -116,7 +116,7 @@ begin
     select * from (values
       -- n, kind,        stage,      state,             day,      at,      보호자, 담당자, 방문 요청(누가), 방문 결과, 종료(누가), 사유
       (2, 'no_response', 'agency',   'open',            open_day, '12:05', null, null, null, null,       null, null, null,       null),
-      (3, 'temp_low',    'guardian', 'acknowledged',    open_day, '06:40', 12,   null, null, null,       null, null, null,       null),
+      (3, 'temp_low',    'guardian', 'acknowledged',    open_day, '06:20', 12,   null, null, null,       null, null, null,       null),
       (4, 'no_response', 'agency',   'visit_requested', 1,        '13:05', 15,   null, 20,   'guardian', null, null, null,       null),
       (5, 'offline',     'agency',   'open',            open_day, '05:50', null, null, null, null,       null, null, null,       null),
       -- 최근 7일
@@ -263,15 +263,17 @@ begin
   end loop;
 
   -- 7. 5호를 뺀 기기의 기록을 4분마다 이어 넣는 예약 작업. 10분 동안 기록이 없으면 끊김이 되기 때문이다.
-  -- 온습도는 15분마다, 나머지는 움직임 끝(value 0). 움직임은 어제 같은 시간의 횟수만큼 더한다 (2호는 넣지 않는다).
+  -- 온습도는 15분마다, 나머지는 움직임 끝(value 0). 움직임은 위 6번의 최근 7일과 같은 정도로 더한다:
+  -- 한 시간에 15번 도므로 한 번에 bands × 시간당 움직임 ÷ 15의 확률이다 (moves는 6번의 최근 7일 값, 2호는 0).
+  -- 어제 기록을 이어받지 않으므로 며칠이 지나도 줄지 않는다.
   -- 3주가 지나면 스스로 아무것도 넣지 않는다.
   perform cron.schedule('ai-demo-keepalive', '*/4 * * * *', format($job$
     insert into public.records (device_id, boot_id, seq, type, value, temp_c, humidity, simulated, t_ms, test_mode, fw, received_at, data)
     select d.device_id, 1, last.seq + k.i, k.type, k.value, case k.type when 'env' then v.temp_c end,
       case k.type when 'env' then v.humidity end, case k.type when 'env' then false end,
       extract(epoch from now()) * 1000 - 5000 + k.i, false, 'demo', now(), '{"demo": true}'
-    from (values ('ai-demo-1', 22.0, 44, true), ('ai-demo-2', 21.0, 41, false), ('ai-demo-3', 14.3, 38, true),
-      ('ai-demo-4', 21.6, 46, true), ('ai-demo-6', 22.6, 40, true)) v(device_id, temp_c, humidity, moving)
+    from (values ('ai-demo-1', 22.0, 44, 4.2), ('ai-demo-2', 21.0, 41, 0.0), ('ai-demo-3', 14.3, 38, 4.4),
+      ('ai-demo-4', 21.6, 46, 4.0), ('ai-demo-6', 22.6, 40, 3.2)) v(device_id, temp_c, humidity, moves)
     join public.devices d on d.device_id = v.device_id
     cross join lateral (select max(r.seq) as seq from public.records r where r.device_id = d.device_id and r.boot_id = 1) last
     cross join lateral (values
@@ -279,11 +281,8 @@ begin
         case when mod(extract(minute from now())::integer, 15) < 4 then null else 0 end),
       (2, 'motion', 1)) k(i, type, value)
     where now() < %L::timestamptz
-      and (k.i = 1 or (v.moving and random() * 20 < (
-        select h.motion from public.hourly_activity h
-        where h.household_id = d.household_id
-          and h.hour = date_trunc('hour', now(), 'Asia/Seoul') - interval '24 hours')))
-  $job$, now() + interval '21 days'));
+      and (k.i = 1 or random() * 15 < v.moves * (%L::numeric[])[1 + extract(hour from now() at time zone 'Asia/Seoul')::integer])
+  $job$, now() + interval '21 days', bands));
 
   -- 8. 예약 작업과 같은 계산을 한 번 돌려 화면에 바로 보이게 한다.
   perform private.refresh_hourly_activity();

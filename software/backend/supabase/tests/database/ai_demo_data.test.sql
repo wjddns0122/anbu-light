@@ -4,7 +4,7 @@
 -- 계정 이메일은 파일에 적힌 자리표시자와 같게 만든다. 모두 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(36);
 
 -- 준비: 시연 계정 둘과, 실제 가구를 흉내 낸 가구 하나 (보호자 G, 담당자 S, 기기, 기록, 알림)
 insert into auth.users (id, email) values
@@ -193,6 +193,36 @@ select is(
 select is((select last_motion_at from public.device_status where device_id = 'ai-demo-2'),
   (select last_motion_at from public.alerts where household_id::text like '%0002' and alert_no >= 900000 and state = 'open') - interval '12 minutes',
   '2호에는 움직임을 넣지 않는다');
+rollback to savepoint later;
+
+-- 예약 작업의 명령에서 now()만 바꿔 앞으로 7일 동안 4분마다 돌린 것처럼 넣는다. 무작위는 씨앗을 정해 늘 같게 한다.
+create function pg_temp.keepalive_at(p_at timestamptz) returns void language plpgsql as $$
+begin
+  execute (select replace(command, 'now()', quote_literal(p_at) || '::timestamptz') from cron.job where jobname = 'ai-demo-keepalive');
+end
+$$;
+select setseed(0.5);
+create temp table demo_days as
+select date_trunc('hour', now()) + interval '1 hour' as day_from;
+select count(pg_temp.keepalive_at(day_from + i * interval '4 minutes')) from demo_days, generate_series(0, 7 * 360 - 1) i;
+-- 1·3·4·6호의 마지막 날(7일째) 움직임을 처음 넣은 최근 엿새의 하루 평균과 견준다. 1호의 이레 합도 본다.
+select ok(
+  (select count(*) from public.records r, demo_days where r.device_id in ('ai-demo-1', 'ai-demo-3', 'ai-demo-4', 'ai-demo-6')
+     and r.type = 'motion' and r.value = 1 and r.received_at >= day_from + interval '6 days')
+  between x.per_day * 0.75 and x.per_day * 1.35
+  and (select count(*) / 7.0 from public.records r, demo_days where r.device_id = 'ai-demo-1'
+     and r.type = 'motion' and r.value = 1 and r.received_at >= day_from) between x.first_home * 0.8 and x.first_home * 1.3,
+  '이레를 이어 넣어도 하루 움직임이 처음과 비슷하다')
+from (
+  select sum(h.motion) / 6.0 as per_day, sum(h.motion) filter (where h.household_id::text like '%0001') / 6.0 as first_home
+  from public.hourly_activity h
+  where h.household_id::text similar to 'a1de0000-%(1|3|4|6)'
+    and h.hour >= date_trunc('day', now(), 'Asia/Seoul') - interval '144 hours'
+    and h.hour < date_trunc('day', now(), 'Asia/Seoul')
+) x;
+create temp table demo_count as select count(*) as n from public.records;
+select pg_temp.keepalive_at(now() + interval '22 days');
+select is((select count(*) from public.records), (select n from demo_count), '3주가 지나면 아무것도 넣지 않는다');
 rollback to savepoint later;
 
 -- 5. 두 번 넣기
