@@ -700,6 +700,61 @@ void main() {
       expect(find.text('아직 바꾸지 않은 기본값이에요.'), findsOneWidget);
     });
 
+    testWidgets('설정(C5)에서 읽지 못하면 그렇다고 하고, 다시 읽으면 값을 보인다', (tester) async {
+      repo.fetchError = Exception('offline');
+      final c = container();
+      await pumpApp(tester, c, signedIn: true, location: Routes.settings);
+      expect(find.text('읽지 못함'), findsOneWidget);
+      repo.fetchError = null;
+      c.invalidate(lifeSettingsProvider(MockHomeRepository.normalId));
+      await tester.pumpAndSettle();
+      expect(find.text('읽지 못함'), findsNothing);
+      expect(find.text('22:00~07:00 · 8시간'), findsOneWidget);
+    });
+
+    testWidgets('C6에서 누르는 곳은 48 이상이고 화면 읽기 이름이 있다', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await repo.save(
+        MockHomeRepository.normalId,
+        LifeSettings(awayUntil: AwayChoice.threeDays.untilFrom(DateTime.now())),
+      );
+      await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      for (final part in ['주무시는 시간', '날짜 고르기']) {
+        await tester.ensureVisible(find.text(part).first);
+        await tester.pumpAndSettle();
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('외출은 스위치가 아닌 줄의 글을 눌러도 켜고 끄고, 화면 읽기로도 켜짐을 안다', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settingsLife,
+      );
+      final label = find.text('외출·부재 중');
+      bool on() => tester.widget<Switch>(find.byType(Switch)).value;
+      expect(on(), isFalse);
+      await tap(tester, label);
+      expect(on(), isTrue);
+      expect(
+        tester.getSemantics(find.byType(Switch)),
+        isSemantics(hasToggledState: true, isToggled: true),
+      );
+      await tap(tester, label);
+      expect(on(), isFalse);
+      semantics.dispose();
+    });
+
     testWidgets('C6에서 시각·확인 시작·외출을 바꿔 저장하면 설정 요약이 바뀐다', (tester) async {
       await pumpApp(
         tester,

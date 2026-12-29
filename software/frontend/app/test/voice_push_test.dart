@@ -365,6 +365,20 @@ void main() {
       expect(v.log.last.label, '아침 7시를 기다리는 중');
     });
 
+    test('0시대에 일어나시는 집은 하루 뒤로 들리지 않게 쓴다', () {
+      final wake = _kst(25, 0, 30);
+      expect(morningDay(wake, _kst(24, 22)), '오늘');
+      expect(morningDay(wake, _kst(25, 0, 10)), '조금 뒤');
+      expect(morningDay(_kst(25, 1), _kst(24, 22)), '내일');
+      expect(morningDay(_kst(25, 7), _kst(25, 2)), '오늘');
+      final v = presentVoicePush(
+        _push(createdAt: _kst(24, 22), playAfter: wake),
+        alias: '하계동 E',
+        now: _kst(24, 22, 1),
+      );
+      expect(v.subtitle, '하계동 E 기기에서 오늘 밤 12시 30분에 재생돼요');
+    });
+
     test('보낸 날과 다른 날의 기록에는 날짜를 쓴다', () {
       final v = presentVoicePush(
         _push(

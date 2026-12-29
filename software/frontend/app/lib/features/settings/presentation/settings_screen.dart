@@ -201,7 +201,8 @@ class _LifeRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(lifeSettingsProvider(home.householdId)).value;
+    final life = ref.watch(lifeSettingsProvider(home.householdId));
+    final settings = life.value;
     return SettingsRow(
       icon: AppIcons.clock,
       label: '생활 시간',
@@ -209,7 +210,9 @@ class _LifeRow extends ConsumerWidget {
       // 글자를 키워도 넘치지 않게 요약이 줄을 바꾼다
       wideTrailing: true,
       trailing: settings == null
-          ? null
+          ? life.hasError
+                ? Text('읽지 못함', style: AppText.body13.muted)
+                : null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [

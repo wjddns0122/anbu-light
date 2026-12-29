@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/router/app_shell.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -40,7 +41,7 @@ class _AlertListScreenState extends ConsumerState<AlertListScreen> {
       header: TabTitleBar(
         title: '알림',
         trailing: IconButton(
-          onPressed: () => context.go(Routes.settings),
+          onPressed: () => openInSettings(context, Routes.settings),
           tooltip: '알림 설정',
           icon: const AppIcon(
             AppIcons.settings,

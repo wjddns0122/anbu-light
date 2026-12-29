@@ -17,7 +17,7 @@ enum NightPlay {
 }
 
 /// B12 음성 보내기 · 밤에 보낼 때. 고른 것을 돌려준다 (닫으면 null, 보내지 않는다).
-/// [day]는 일어나시는 시각이 오는 날이다 ("오늘"은 자정 넘어 보낼 때, 그 전에는 "내일").
+/// [day]는 일어나시는 시각이 오는 날이다 (`morningDay`: "오늘", "내일", "조금 뒤").
 /// [time]은 가구의 일어나시는 시각 글이다 (생활 시간 F14, 기본 "아침 7시").
 Future<NightPlay?> showNightPlaySheet(
   BuildContext context, {
