@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/platform/system_settings.dart';
+import '../../../core/router/app_shell.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -48,6 +49,7 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
 
   late final VoiceRecorder _recorder;
   late final VoicePlayer _player;
+  late final TabLeaveGuard _guard;
 
   _Step _step = _Step.ready;
   VoiceRecording? _recording;
@@ -80,12 +82,17 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
     super.initState();
     _recorder = ref.read(voiceRecorderProvider)();
     _player = ref.read(voicePlayerProvider)();
+    _guard = ref.read(tabLeaveGuardProvider);
     WidgetsBinding.instance.addObserver(this);
+    // 등록 중에는 하단 탭이 없다
+    if (widget.fromSettings) _guard.ask = _leaveTab;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // 다른 화면이 먼저 넣었으면 그대로 둔다
+    if (_guard.ask == _leaveTab) _guard.ask = null;
     unawaited(_input?.cancel());
     unawaited(_recorder.dispose());
     unawaited(_player.dispose());
@@ -243,17 +250,39 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
   /// 저장을 마쳤으면 나간다. 가려져 있으면 위에 있는 화면이 닫히므로 다시 보일 때 나간다.
   void _finish() {
     if (_step != _Step.saved || !_visible || _asking || _left) return;
+    _tellSaved();
+    _leave();
+  }
+
+  void _tellSaved() {
     _left = true;
     showAppMessage(context, '목소리를 저장했어요.');
-    _leave();
   }
 
   bool get _unsaved => _recording != null || _wav.isNotEmpty;
 
   /// 저장하지 않은 녹음이 있으면 묻고 나간다.
   Future<void> _close(VoidCallback leave) async {
-    if (_asking || _left) return;
-    if (!_unsaved) return leave();
+    if (_left) return;
+    if (await _confirmLeave() && mounted) leave();
+  }
+
+  /// 하단 탭을 눌렀을 때. 설정 탭을 다시 누르면 이 화면이 (위에 열린 알림과 함께) 닫히므로 묻는다.
+  /// 다른 탭으로 가면 녹음이 뒤에 그대로 남으므로 묻지 않는다.
+  Future<bool> _leaveTab({required int from, required int to}) async {
+    if (from != AppShell.settingsTab || to != from || _left) return true;
+    // 알림에 가려져 아직 나가지 못했을 뿐 저장은 끝났다
+    if (_step == _Step.saved && !_asking) {
+      _tellSaved();
+      return true;
+    }
+    return _confirmLeave(byTab: true);
+  }
+
+  /// 나가도 되면 true
+  Future<bool> _confirmLeave({bool byTab = false}) async {
+    if (_asking) return false;
+    if (!_unsaved) return true;
     _asking = true;
     _silence();
     final saving = _step == _Step.saving;
@@ -282,12 +311,25 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
       ),
     );
     _asking = false;
-    if (!mounted) return;
-    if (_step == _Step.saved) return _finish();
-    if (out ?? false) {
-      _left = true;
-      leave();
+    if (!mounted) return false;
+    if (_step == _Step.saved) {
+      // 묻는 동안 저장이 끝났다. 탭으로 나가기로 했으면 그 탭으로 보낸다.
+      if (byTab && (out ?? false)) {
+        _tellSaved();
+        return true;
+      }
+      // 답 없이 닫혔으면 누른 알림이 창을 닫고 위에 열리는 중이다 (app.dart).
+      // 지금 나가면 그 알림까지 닫히므로, 열린 뒤에 보이는지 보고 나간다.
+      if (out == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _finish();
+        });
+        return false;
+      }
+      _finish();
+      return false;
     }
+    return _left = out ?? false;
   }
 
   void _goBack() => context.canPop()

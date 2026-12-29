@@ -7,6 +7,7 @@ import '../../alerts/data/alert_rows.dart';
 import '../../home/data/home_presenter.dart';
 import '../../home/data/home_rows.dart';
 import '../../home/data/supabase_home_repository.dart';
+import '../../life_settings/data/supabase_life_settings_repository.dart';
 import '../domain/activity_models.dart';
 import '../domain/activity_repository.dart';
 import 'activity_presenter.dart';
@@ -51,10 +52,12 @@ class SupabaseActivityRepository implements ActivityRepository {
     final h = await readHousehold(_client, householdId);
     // 어제 이 시간과 견주려고 어제 0시부터 읽는다
     final from = kstDayStart(now).subtract(const Duration(days: 1));
-    final (device, installedAt, hours) = await (
+    // 밤 띠는 가구의 주무시는 시간(F14)으로 그린다
+    final (device, installedAt, hours, settings) = await (
       _device(h),
       readInstalledAt(_client, h.householdId),
       _hours(h.householdId, from),
+      readLifeSettings(_client, h.householdId),
     ).wait;
     return presentToday(
       h,
@@ -63,6 +66,7 @@ class SupabaseActivityRepository implements ActivityRepository {
       testMode: device?['test_mode'] as bool? ?? false,
       activityPending: device != null && device['activity_at'] == null,
       installedAt: installedAt,
+      settings: settings,
     );
   }
 

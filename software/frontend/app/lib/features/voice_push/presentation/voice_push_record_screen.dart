@@ -20,6 +20,9 @@ import '../../../core/widgets/form_fields.dart';
 import '../../../core/widgets/layout.dart';
 import '../../device_registration/domain/registration_models.dart';
 import '../../device_registration/presentation/registration_providers.dart';
+import '../../life_settings/data/life_settings_presenter.dart' show spokenTime;
+import '../../life_settings/domain/life_settings.dart';
+import '../../life_settings/presentation/life_settings_providers.dart';
 import '../../voice/domain/voice_audio.dart';
 import '../../voice/domain/voice_recording.dart';
 import '../../voice/presentation/voice_providers.dart';
@@ -32,7 +35,7 @@ import 'widgets/night_play_sheet.dart';
 enum _Step { ready, starting, recording, recorded, sending, sent }
 
 /// B10 음성 보내기 · 녹음 (F12)
-/// 녹음 → (들어 보기) → 보내기. 밤(22~7시)이면 B12에서 언제 틀지 고른다.
+/// 녹음 → (들어 보기) → 보내기. 가구의 주무시는 시간이면 B12에서 언제 틀지 고른다.
 /// 녹음한 소리는 보내기 전까지 폰의 메모리에만 있다.
 class VoicePushRecordScreen extends ConsumerStatefulWidget {
   const VoicePushRecordScreen({super.key, this.home});
@@ -249,18 +252,50 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
   /// 언제 틀지. `playAfter`가 null이면 바로 튼다. 보내지 않기로 했으면 null.
   Future<({DateTime? playAfter})?> _chooseWhen() async {
     final clock = ref.read(voicePushClockProvider);
-    // 밤에는 어르신이 주무실 수 있어 언제 틀지 묻는다 (B12)
-    if (isQuietHours(clock())) {
-      final morning = nextMorning(clock());
+    // 주무시는 시간(생활 시간 F14)에는 언제 틀지 묻는다 (B12)
+    final life = await _lifeSettings();
+    // 읽는 동안 나가려 했거나 다른 화면이 열렸으면 보내지 않고 녹음을 그대로 둔다
+    if (!mounted || !_visible) return null;
+    if (isQuietHours(clock(), life)) {
+      final morning = nextMorning(clock(), life);
       final choice = await showNightPlaySheet(
         context,
         day: morningDay(morning, clock()),
+        time: spokenTime(life.nightTo),
       );
       if (choice == null) return null;
       // 시트에 보인 그 아침이다. 고르는 사이에 지났으면 서버가 바로 틀게 한다.
       if (choice == NightPlay.morning) return (playAfter: morning);
     }
     return (playAfter: null);
+  }
+
+  /// 받을 가구의 생활 시간. 서버 전이거나 읽지 못하면 기본값(22~7시)으로 묻는다.
+  Future<LifeSettings> _lifeSettings() async {
+    Future<LifeSettings> read() async {
+      final home = _home ??= await ref
+          .read(voicePushActionsProvider)
+          .readHome();
+      if (!mounted) return LifeSettings.defaults;
+      final provider = lifeSettingsProvider(home.householdId);
+      // 미리 읽은 것이 실패했으면 다시 읽는다
+      if (ref.read(provider).hasError) ref.invalidate(provider);
+      final sub = ref.listenManual(provider, (_, _) {}); // 읽는 동안 버리지 않게
+      try {
+        return await ref.read(provider.future);
+      } finally {
+        sub.close();
+      }
+    }
+
+    try {
+      return await read().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // 다시 읽기가 늦거나 실패해도 받아 둔 값이 있으면 그것으로 정한다
+      final id = _home?.householdId;
+      if (!mounted || id == null) return LifeSettings.defaults;
+      return ref.read(lifeSettingsProvider(id)).value ?? LifeSettings.defaults;
+    }
   }
 
   Future<void> _upload(DateTime? playAfter) async {
@@ -356,6 +391,8 @@ class _VoicePushRecordScreenState extends ConsumerState<VoicePushRecordScreen>
   Widget build(BuildContext context) {
     final shown = ref.watch(registeredHouseholdProvider).value;
     final alias = (_home ??= shown)?.alias;
+    // 보낼 때 밤인지 보려고 미리 읽어 둔다
+    if (_home case final h?) ref.watch(lifeSettingsProvider(h.householdId));
     final recording = _recording;
     final recorded =
         _step == _Step.recorded ||

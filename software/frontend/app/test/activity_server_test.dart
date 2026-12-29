@@ -396,8 +396,16 @@ void main() {
       expect(requests.first.url.path, endsWith('/household_status'));
       expect(
         {for (final r in requests.skip(1)) r.url.path.split('/').last},
-        {'device_status', 'device_assignments', 'hourly_activity'},
+        {
+          'device_status',
+          'device_assignments',
+          'hourly_activity',
+          'household_settings',
+        },
       );
+      // 밤 띠는 가구의 주무시는 시간(F14). 정하지 않은 가구는 기본 22~7시
+      expect(query('household_settings')['household_id'], 'eq.h1');
+      expect((d.nightFrom, d.nightTo), (22 * 60, 7 * 60));
       final hours = query('hourly_activity');
       expect(hours['household_id'], 'eq.h1');
       // 어제(12.19) 0시 KST
