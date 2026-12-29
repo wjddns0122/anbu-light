@@ -106,6 +106,15 @@ class HomeTest(unittest.TestCase):
         self.assertIn("빠진 날 1일 (12-31)", text)
         self.assertIn("끊긴 동안에도 움직임이 없었다면 가장 긴 것이 15시간이고, 그때의 값은 12시간이다", text)
 
+    def test_first_day_is_the_first_record_in_the_period(self):
+        cloud = one_house(
+            home("dev-a", "2026-12-29 13:00", "2026-12-29 20:00"),  # 기간 앞의 기록 뒤로 이틀이 끊겼다
+            home("dev-a", "2027-01-01 00:00", "2027-01-02 00:00", boot_id=2),
+        )
+        one = only(cloud, "2027-01-01")
+        self.assertEqual((one.first_day, list(one.days.values())), (dt.date(2027, 1, 1), ["full"]))
+        self.assertEqual(one.bridged["length"].max(), one.runs["length"].max())  # 첫날 앞의 끊김은 세지 않는다
+
     def test_day_in_progress_is_left_out(self):
         boot = home("dev-a", f"{DAY} 00:00", "2026-12-31 15:00", [("2026-12-31 08:00", "2026-12-31 15:00")])
         one = only(one_house(boot), "2026-12-31")

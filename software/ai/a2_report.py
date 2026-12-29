@@ -101,10 +101,13 @@ def homes_of(r: Result) -> list[Home]:
         now = pd.Timedelta(minutes=int(periods[-1][2]["idle_limit_min"]))
         units = [u for u in r.units if u.household == name]
         runs, bridged = runs_of(units)
-        if not units:
+        known = [start for u in units for start, _ in u.known]
+        if not known:
             out.append(Home(name, now, None, None, {}, runs, bridged))
             continue
-        first_day = min(u.start for u in units).date()
+        # 관찰 구간의 시작이 아니라 실제 기록으로 정한다. 기간 앞에 기록이 있고 기간의 처음이 끊겼으면 둘이 다르다.
+        first_day = min(known).date()
+        runs, bridged = (x[x["date"] >= first_day] for x in (runs, bridged))
         # 자료가 끝난 날은 낮이 다 지났을 때만 쓴다. 덜 지난 날의 가장 긴 구간은 더 길어질 수 있다.
         end = max(u.end for u in units)
         midnight = end.normalize() + DAY
