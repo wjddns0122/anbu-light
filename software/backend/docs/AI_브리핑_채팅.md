@@ -80,14 +80,16 @@ AI를 쓰지 못하면 `fallback`에 까닭을 남기고 서버 문장만 준다
 - 위급은 넓게 잡고, 119 안내와 지금 상태를 준다. 번호를 가리면 "101-1204 119"의 119도 가려질 수 있어 가리기 전의 글로 본다.
 - 자료로 답하지 않는 안내(의료, 범위 밖, 모르겠음, 어느 집인지 모름)에는 모두 119를 적고, 이름이 나온 집의 지금 상태를 붙인다. Gemini를 못 쓰거나 설정에 없는 집이어도 같다.
 - 움직임, 활동, 감지 가까이에 "없", "안", "않", "못"이 있으면 위급으로 본다. 한 집의 활동을 물으면 그 집의 열린 알림을 먼저 적는다.
+- "없습니다"가 이상 없음으로 읽히지 않게 한다. 확인이 필요한 집이 없으면 "기관 단계 알림이 열린 집은 없습니다."라고 무엇을 센 것인지 밝히고, 보호자 단계로 열린 알림을 함께 준다. 기록이 오지 않는 집은 확인이 필요한 집이 있든 없든 적는다. 최근 7일 알림이 0건일 때도 기록이 오지 않는 집을 적는다.
+- 맡은 집이 없는 담당자에게는 어떤 질문이든 "지금 맡은 집이 없습니다. 배정을 확인해 주세요."를 주고 수를 세지 않는다. 위급이면 119 안내가 먼저다.
 - 알림과 움직임은 최근 7일로만 센다. "오늘 알림 몇 건?"처럼 다른 기간을 물으면 규칙이 골랐든 Gemini가 골랐든 답의 첫머리에 최근 7일을 센 것이라고 적는다. 기간별로 세는 것은 만들지 않았다.
 - 별칭은 엄격하게 찾되, 가린 뒤의 글에 등록된 별칭이 느슨하게라도 남아 있으면 Gemini를 부르지 않는다 (`unclear_name`). 이름이 분명하지 않다고 말하고 그 이름의 집 상태를 함께 적는다. 별칭이 흔한 낱말이면 상관없는 질문도 여기에 걸린다.
 - 같은 별칭의 집이 여럿이면 모두 답한다. 그 가운데 하나라도 설정에 없으면 Gemini로 보내지 않는다.
-- "상계 9호"처럼 집 이름 모양인데 등록되지 않은 말이 있으면 찾지 못했다고 먼저 말한다. 전체의 수를 그 집의 답으로 주지 않는다. 모양은 "이름 + 숫자 + 호", "○○동 + 영문", 등록된 별칭과 앞 글자가 같은 것만 알아본다.
+- "상계 9호"처럼 집 이름 모양인데 등록되지 않은 말이 있으면 찾지 못했다고 먼저 말한다. 전체의 수를 그 집의 답으로 주지 않는다. 모양은 "이름 + 숫자 + 호", "○○동 + 영문", 등록된 별칭과 앞 글자가 같은 것, 직접 쓴 "가구 B"만 알아본다. "Q 댁"처럼 홀로 쓴 영문은 규칙으로 고르지 않는다.
 - 다섯 질문은 문장의 낱말을 규칙이 모두 알 때만 규칙으로 고른다. 낱말 하나만 보고 고르면 "수면제 괜찮나"에 가구 상태로 답하는 일이 생긴다 (평가에서 나왔다). 그래서 규칙이 고르는 비율은 낮고, 자연스러운 말은 대부분 Gemini가 고른다.
 - Gemini는 목록에서 하나를 고를 뿐이고 그 글은 화면에 나가지 않는다. 질문 속 지시가 답을 바꾸지 못한다.
 - Gemini를 쓸 수 없으면 규칙이 못 고른 질문은 "모르겠음" 안내와 예시로 간다.
-- 질문에 쓴 글은 등록된 별칭과 전화번호 모양만 가린다. 등록되지 않은 이름, 별칭의 일부, 주소는 그대로 Gemini로 갈 수 있다. 화면에 이름을 쓰지 말라는 안내를 둔다.
+- 질문에 쓴 글은 등록된 별칭과 전화번호 모양만 가린다. 보이지 않는 글자가 끼어 있으면 지우고 찾는다. 등록되지 않은 이름, 별칭의 일부, 한글 숫자로 쓴 별칭("상계일호"), 주소, 어르신의 이야기는 그대로 Gemini로 갈 수 있다. 화면에 이름과 이야기를 쓰지 말라는 안내를 둔다.
 
 ## 5. 시험과 평가
 
@@ -157,8 +159,9 @@ deno test --no-check software/backend/supabase/functions/tests/briefing-stats-te
 deno test --allow-net --allow-env --allow-read --allow-sys --allow-run=supabase software/backend/supabase/functions/tests/briefing-local-test.ts
 ```
 
-- `briefing-stats-test.ts`는 대시보드의 `stats-view.ts`를 그대로 불러 주간 알림 수, 종료 사유, 확인 시간이 같은지 본다. 대시보드가 이 파일을 옮기면 시험의 경로도 고친다.
-- `briefing-local-test.ts`는 지어낸 담당자 셋, 보호자 하나, 집 다섯 곳을 로컬 DB에 넣고 끝나면 지운다. CI에서는 "함수 권한 시험 (로컬 스택)"이라는 별도 작업이다. 클라우드 반영은 이 작업을 기다리지 않으므로 PR에서 통과한 것을 보고 병합한다.
+- `briefing-stats-test.ts`는 대시보드의 `stats-view.ts`를 그대로 불러 주간 알림 수, 종료 사유, 확인 시간이 같은지 본다. 대시보드가 이 파일을 옮기면 시험의 경로도 고친다. 대시보드만 고친 PR에서는 돌지 않으므로, 어긋난 것은 다음 백엔드 PR에서 드러난다.
+- `briefing-local-test.ts`는 지어낸 담당자 셋, 보호자 하나, 집 다섯 곳을 로컬 DB에 넣고 끝나면 지운다.
+- CI에서는 이 둘을 "함수 권한·통계 시험 (로컬 스택)"이라는 별도 작업으로 돌린다. 클라우드 반영은 이 작업을 기다리지 않으므로 PR에서 통과한 것을 보고 병합한다. 대시보드가 바뀌어 통계 시험이 어긋나도 비상 푸시 같은 다른 함수의 배포가 막히지 않는다.
 
 ## 6. 함수의 동작
 
@@ -187,7 +190,8 @@ POST /functions/v1/briefing, /functions/v1/chat
 
 - 키나 `AI_HOUSEHOLD_IDS`가 없으면 부르지 않는다.
 - 브리핑은 설정에 있는 집의 문장만, 별칭을 가려서 보낸다.
-- 채팅의 질문 글에는 이름을 대지 않은 실제 어르신의 이야기가 있을 수 있다. 그래서 **그 담당자에게 보이는 집이 모두 설정에 있을 때만** 질문을 보낸다. 하나라도 없으면 규칙으로만 고른다. 시연용 집은 시연용 담당자에게만 배정한다.
+- 채팅의 질문은 **그 담당자에게 보이는 집이 모두 설정에 있을 때만** 보낸다. 하나라도 없으면 규칙으로만 고른다. 실제 집을 맡은 담당자의 질문이 나가지 않게 하는 것이다. 시연용 집은 시연용 담당자에게만 배정한다.
+- **이 관문은 글의 내용을 보지 않는다.** 시연용 담당자가 질문 칸에 실제 어르신의 이야기를 쓰면 별칭과 전화번호 모양만 가리고 그대로 나간다. 그래서 화면에 쓰지 말라는 안내가 꼭 필요하다 (7절).
 
 **시간.** 로그인 확인과 조회는 4초, 답까지는 4.6초를 넘지 않는다. AI는 조회하고 남은 시간만 쓴다 (최대 4초). 2026-12-29에 로컬에서 쟀다: 로그인 확인과 조회 30~140ms (처음 부를 때 약 0.5초), 진짜 Gemini까지 넣은 브리핑 2.0초와 2.5초, Gemini가 고른 질문 0.7~1.3초, 규칙이 고른 질문 0.2초 아래. 클라우드에서는 재지 못했다.
 
@@ -196,19 +200,31 @@ POST /functions/v1/briefing, /functions/v1/chat
 로그인한 뒤 `src/data/supabase.ts`의 `supabase`로 부른다. 로그인 토큰은 자동으로 들어간다.
 
 ```ts
-import { FunctionsHttpError } from '@supabase/supabase-js'
+import { FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js'
+
+/** 함수가 준 코드. 플랫폼이 준 오류(켜지지 않음, 시간 초과의 HTML 등)에는 코드가 없으므로 unavailable로 본다. */
+async function errorCode(error: unknown): Promise<AiErrorCode | 'network'> {
+  if (!(error instanceof FunctionsHttpError || error instanceof FunctionsRelayError)) return 'network'
+  try {
+    const body = await error.context.json()
+    return typeof body?.error === 'string' && body.error ? body.error : 'unavailable'
+  } catch {
+    return 'unavailable'
+  }
+}
 
 async function callAi<T>(name: 'briefing' | 'chat', body: BriefingRequest | ChatRequest): Promise<T> {
-  const { data, error } = await supabase!.functions.invoke<T>(name, { body })
-  if (!error) return data as T
-  // 함수가 준 오류면 코드가 있고, 연결이 끊긴 것이면 없다.
-  const code: AiErrorCode | 'network' = error instanceof FunctionsHttpError ? (await error.context.json()).error : 'network'
-  throw new Error(code)
+  // 함수는 5초 안에 답한다. 처음 켜질 때를 생각해 15초까지 기다린다. 넘으면 network다.
+  const { data, error } = await supabase!.functions.invoke<T>(name, { body, timeout: 15_000 })
+  if (error) throw new Error(await errorCode(error))
+  return data as T
 }
 
 const briefing = await callAi<BriefingResult>('briefing', { kind: 'daily' })
 const answer = await callAi<ChatResult>('chat', { question: '지금 확인이 필요한 집은?' })
 ```
+
+주소나 키가 없어 `supabase`가 `null`인 예시 자료 모드에서는 부르지 않고, 아래 응답 예와 같은 모양의 지어낸 값을 보인다.
 
 ### 형
 
@@ -301,7 +317,9 @@ type AiErrorCode =
   "by": "rule",
   "answer": [
     "위급하면 지금 바로 119에 전화해 주세요. 이 서비스는 쓰러짐이나 몸 상태를 알 수 없습니다. 아래는 기기가 기록한 상태입니다.",
-    "상계 1호: 12월 28일 5시 40분에 생긴 무응답 알림이 기관 단계이고, 아직 아무도 확인하지 않았습니다."
+    "상계 1호: 12월 28일 5시 40분에 생긴 무응답 알림이 기관 단계이고, 아직 아무도 확인하지 않았습니다.",
+    "상계 1호: 마지막 움직임 감지는 12월 27일 21시 10분입니다.",
+    "상계 1호: 마지막으로 잰 실내 온도는 22.0도, 습도 41%입니다."
   ],
   "fallback": null
 }
@@ -317,32 +335,55 @@ type AiErrorCode =
 | 503 | `unavailable` | 자료를 모두 읽지 못함 | "불러오지 못했어요"와 다시 시도 |
 | 500 | `internal` | 함수의 오류 | 503과 같다 |
 | 405 | `method_not_allowed` | POST가 아님 | `invoke`로 부르면 나오지 않는다 |
+| 없음 | `network` | 연결이 끊겼거나 15초를 넘음 | 503과 같다 |
+| 그 밖 | 표에 없는 코드 | 플랫폼의 오류 등 | 503과 같다 |
 
 ### 화면에서 지킬 것
 
 1. **요약 아래에 사실 문장(`facts`)을 늘 함께 보인다.** 접어서 숨기지 않는다. 검사가 요약의 틀린 말을 다 잡지는 못한다 (3절).
 2. **`notice`가 있으면 요약 바로 옆에 보인다.** 숨기면 확인이 필요한 집이 가려진다.
-3. 요약에는 **"AI가 쓴 요약"**이라고 밝힌다. `summary`가 `null`이면 이 말과 요약 칸을 빼고 사실 문장만 보인다. 오류처럼 보이게 하지 않는다.
-4. 채팅의 입력 칸 옆에 **"어르신의 이름, 전화번호, 주소를 쓰지 마세요. 집은 별칭으로 적어 주세요."**라고 적는다. 등록된 별칭과 전화번호 모양만 가리고, 나머지는 쓴 그대로 AI로 갈 수 있다.
-5. `answer`를 줄이거나 접지 않는다. **119 안내가 있는 줄을 가리지 않는다.** 답을 불러오지 못했을 때(503, 500, 연결 끊김)는 서버가 119 안내를 주지 못하므로, 채팅 화면에 "위급하면 119에 전화해 주세요"를 늘 적어 둔다.
+3. 요약에는 **"AI가 쓴 요약"**이라고 밝힌다. 할 일이 남은 집이 없는 날에는 `summary`에 서버 문장만 있다. 그래서 요약이 가리키는 사실(`facts` 번호) 가운데 `household_id`가 있는 문장이 하나라도 있을 때만 이 말을 붙인다. `summary`가 `null`이면 이 말과 요약 칸을 빼고 사실 문장만 보인다. 오류처럼 보이게 하지 않는다.
+4. 채팅의 입력 칸 옆에 **"어르신의 이름, 전화번호, 주소를 쓰지 마세요. 실제 어르신의 이야기를 적지 마세요. 집은 별칭으로 적어 주세요."**라고 적는다. 등록된 별칭과 전화번호 모양만 가린다. 이름을 가려도 이야기는 쓴 그대로 AI로 나간다.
+5. `answer`를 줄이거나 접지 않는다. **119 안내가 있는 줄을 가리지 않는다.** 답을 불러오지 못했을 때(표의 모든 오류)는 서버가 119 안내를 주지 못하므로, 채팅 화면에 "위급하면 119에 전화해 주세요"를 늘 적어 둔다.
 6. 오류일 때 "0건"이나 "이상 없음"으로 보이지 않게 한다.
 7. 글은 문자로만 넣는다 (`dangerouslySetInnerHTML`을 쓰지 않는다).
-8. 브리핑은 화면을 열 때와 사람이 새로 고칠 때만 부른다. 짧은 간격으로 되풀이해 부르지 않는다. 답까지 몇 초 걸릴 수 있으니 기다리는 표시를 둔다.
+8. 브리핑은 화면을 열 때와 사람이 새로 고칠 때만 부른다. 답까지 몇 초 걸릴 수 있으니 기다리는 표시를 둔다. 대시보드의 `queryClient`(`src/data/queries.ts`)는 기본으로 1분마다, 뒤에 있는 탭에서도 다시 읽는다. 그대로 쓰면 열어 둔 화면마다 1분에 한 번 Gemini를 부르므로 브리핑에서는 끈다. 채팅은 `useMutation`으로 부른다 (저절로 다시 부르지 않는다).
+
+   ```ts
+   useQuery({
+     queryKey: ['briefing', kind],
+     queryFn: () => callAi<BriefingResult>('briefing', { kind }),
+     refetchInterval: false,
+     refetchOnWindowFocus: false,
+     refetchOnReconnect: false,
+     staleTime: Infinity, // 새로 고침은 버튼의 refetch()로 한다
+     retry: false,
+   })
+   useMutation({ mutationFn: (question: string) => callAi<ChatResult>('chat', { question }) })
+   ```
 
 ## 8. 켜기, 끄기, 문제 찾기
 
 12월 31일 뒤에는 Claude로 고칠 수 없으므로 사람이 할 일을 적는다. 비밀값은 클라우드 프로젝트의 관리자(노정운 님)가 넣는다.
 
+> **경고: 동의서를 고치기 전에는 `AI_HOUSEHOLD_IDS`에 실제 가구 ID를 넣지 않는다. 넣으면 그 집의 알림과 기기 상태가 구글로 나간다.**
+>
+> - 지어낸 시연용 가구의 ID만 넣는다. 준비 순서는 `AI_시연_준비.md`(PR #103)에 있다.
+> - 시연 담당자는 **새 계정**으로 만든다. 실제 집을 맡은 적이 있는 계정은 쓰지 않는다.
+> - 시연 계정의 화면에 실제 집이 보이면 **먼저 `GEMINI_API_KEY`를 지우고** 까닭을 찾는다.
+> - 동의서를 고쳐 실제 가구를 넣게 되는 날에는, 그 전에 결제가 연결된 키인지 확인한다. 무료 키로 보낸 내용은 구글이 제품 개선에 쓸 수 있다.
+
 | 하고 싶은 것 | 방법 |
 |---|---|
-| AI 켜기 | `GEMINI_API_KEY`와 `AI_HOUSEHOLD_IDS`(시연용 가구 ID)를 넣는다. 대시보드의 Edge Functions → Secrets, 또는 `supabase secrets set --project-ref <프로젝트 ref> 이름=값`. 함수를 다시 올리지 않아도 된다 |
-| **AI만 끄기** | `GEMINI_API_KEY`를 지운다 (`supabase secrets unset --project-ref <프로젝트 ref> GEMINI_API_KEY`). 브리핑과 채팅은 서버 문장으로 계속 답한다 |
+| AI 켜기 | `GEMINI_API_KEY`와 `AI_HOUSEHOLD_IDS`(시연용 가구 ID)를 넣는다. 대시보드의 Edge Functions → Secrets, 또는 `supabase secrets set --remote=<프로젝트 ref> 이름=값`. 함수를 다시 올리지 않아도 된다 |
+| 켜졌는지 확인하기 | 시연 담당자로 브리핑을 부르고 아래 로그를 본다. `calls`가 1 이상이고 `fallback`이 `null`이면 켜진 것이다. 할 일이 남은 시연용 집이 없으면 AI를 부르지 않아 `calls`가 0이다 |
+| **AI만 끄기** | 대시보드의 Edge Functions → Secrets에서 `GEMINI_API_KEY`를 지운다. 명령으로는 `supabase secrets unset --remote=<프로젝트 ref> GEMINI_API_KEY`다. 브리핑과 채팅은 서버 문장으로 계속 답한다 |
 | 어떤 집을 AI에서 빼기 | `AI_HOUSEHOLD_IDS`에서 그 ID를 뺀다. 그 집이 보이는 담당자의 질문은 모두 규칙으로만 답한다 |
 | 모델 바꾸기 | `GEMINI_MODEL` |
 
 비상 알림과 푸시는 이 함수들과 상관없다. 이 함수가 멈춰도 그대로 간다.
 
-볼 곳은 Supabase 대시보드의 Edge Functions → `briefing` 또는 `chat` → Logs다. 부를 때마다 한 줄이 남는다.
+볼 곳은 Supabase 대시보드의 Edge Functions → `briefing` 또는 `chat` → Logs다. 부를 때마다 한 줄이 남는다. 무료 요금제는 로그를 1일만 보관하므로 문제가 생긴 날에 본다.
 
 ```json
 {"fn":"chat","status":200,"ms":943,"read_ms":56,"intent":"weekly_alerts","by":"ai","fallback":null,"calls":1,"tokens":{"input":680,"output":13,"thought":0}}
@@ -355,10 +396,18 @@ type AiErrorCode =
 | `no_key`, `no_allowed_households` | 비밀값이 없다. 끈 것이면 정상이다 |
 | `household_not_allowed` | 그 담당자에게 보이는 집 가운데 설정에 없는 집이 있다. 시연용 담당자에게 다른 집이 배정되었는지 본다 |
 | `http_400`, `http_401`, `http_403` | Gemini 키가 틀렸거나 막혔다 |
+| `http_500`, `http_503` | Gemini 쪽의 오류. 기다린다. 서버 문장은 나간다 |
 | `http_402`, `http_429` | Gemini 잔액이나 한도. Google AI Studio에서 본다 |
 | `http_404` | 모델이 없어졌다. `GEMINI_MODEL`을 바꾼다 |
 | `timeout`, `network` | Gemini가 늦거나 연결되지 않는다. 서버 문장은 나간다 |
 | `check_failed` | 요약이 검사에 걸렸다. 가끔이면 정상이다 |
-| `unavailable:timeout` | 조회가 4초를 넘었다. DB 상태를 본다 |
+| `bad_response` | Gemini의 답이 정해진 모양이 아니다. 가끔이면 정상이다. 계속되면 `GEMINI_MODEL`을 본다 |
+| `unclear_name` | 질문 속의 이름이 등록된 별칭인지 분명하지 않아 AI로 보내지 않았다. 정상이다 |
+| `unauthorized` | 로그인하지 않았거나 만료되었다. **모든 담당자가 이러면** 프로젝트의 publishable 키 가운데 이름이 `default`인 것이 있는지 본다. 함수는 그 이름의 키를 먼저 쓰고, 없으면 예전 anon 키를 쓴다 |
+| `not_staff` | 담당자가 아닌 계정이다. 담당자인데 이러면 `members.role`을 본다 |
+| `invalid_body`, `question_too_long` | 화면이 보낸 요청의 모양이 틀렸다 (7절) |
+| `internal:<종류>` | 함수의 오류. 이 문서와 시험으로 찾는다 |
+| `unavailable:timeout` | 로그인 확인과 조회가 4초를 넘었다. 인증 서버나 DB가 늦은 것이다. Supabase 상태를 본다 |
+| `unavailable:alert_actions:incomplete` | 처리 기록이 1000건을 넘은 알림이 있다. 그 알림을 닫고 방문 결과까지 넣으면 7일 뒤에 풀린다 |
 | `unavailable:<표>:<코드>` | 그 표를 읽지 못했다. `42501`은 권한, `incomplete`는 줄 수가 맞지 않은 것이다 |
 | `unavailable:auth:<상태>` | 인증 서버가 답하지 않는다 |
