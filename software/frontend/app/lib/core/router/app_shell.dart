@@ -27,6 +27,8 @@ Future<void> openInSettings(
   Object? extra,
 }) async {
   const tab = AppShell.settingsTab;
+  // 묻는 동안 누른 버튼이 사라져도(홈이 바뀜) 나가기로 했으면 연다
+  final router = GoRouter.of(context);
   final guard = ProviderScope.containerOf(
     context,
     listen: false,
@@ -34,7 +36,7 @@ Future<void> openInSettings(
   if (guard.ask case final ask?) {
     if (!await ask(from: tab, to: tab)) return;
   }
-  if (context.mounted) context.go(path, extra: extra);
+  router.go(path, extra: extra);
 }
 
 /// 하단 탭(홈·알림·활동·설정)이 있는 화면 틀. Figma "앱/하단 탭".

@@ -8,6 +8,8 @@ import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
 import 'package:anbu_guardian/features/device_registration/presentation/registration_providers.dart';
+import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
+import 'package:anbu_guardian/features/home/presentation/home_providers.dart';
 import 'package:anbu_guardian/features/voice/data/supabase_voice_repository.dart';
 import 'package:anbu_guardian/features/voice/domain/voice_audio.dart';
 import 'package:anbu_guardian/features/voice/domain/voice_models.dart';
@@ -336,6 +338,7 @@ void main() {
       WidgetTester tester, {
       String location = Routes.registerVoice,
       RegisteredHousehold? home = _home,
+      String Function()? shownHome,
       double textScale = 1,
     }) => pumpApp(
       tester,
@@ -345,6 +348,10 @@ void main() {
           voicePlayerProvider.overrideWithValue(() => speaker),
           voiceRepositoryProvider.overrideWithValue(repo),
           registeredHouseholdProvider.overrideWith((ref) async => home),
+          if (shownHome != null)
+            homeStateProvider.overrideWith(
+              (ref) => const MockHomeRepository().fetchHome(shownHome()),
+            ),
         ],
       ),
       signedIn: true,
@@ -645,9 +652,8 @@ void main() {
       repo.saving!.complete();
       await tester.pumpAndSettle();
       // 알림을 누르면 창을 닫고 상세를 연다 (app.dart)
-      Navigator.of(
-        tester.element(find.text('아직 저장하고 있어요')),
-      ).popUntil((r) => r is! PopupRoute);
+      Navigator.of(tester.element(find.text('아직 저장하고 있어요')))
+          .popUntil((r) => r is! PopupRoute);
       pushAlertDetail(router, 'a-102');
       await tester.pumpAndSettle();
       expect(find.byType(AlertDetailScreen), findsOneWidget);
@@ -673,6 +679,33 @@ void main() {
       await tap(tester, find.byTooltip('알림 설정'));
       await tap(tester, find.text('나가기'));
       expect(locationOf(router), Routes.settings);
+    });
+
+    testWidgets('홈의 "외출 중이에요"도 두고 온 녹음을 묻고, 묻는 동안 홈이 바뀌어도 나간다', (tester) async {
+      var shown = MockHomeRepository.checkingId;
+      final router = await open(
+        tester,
+        location: Routes.voice,
+        shownHome: () => shown,
+      );
+      unawaited(router.push(Routes.voiceRecord));
+      await tester.pumpAndSettle();
+      await recorded(tester);
+      await tap(tester, find.text('홈'));
+      await tap(tester, find.text('외출 중이에요'));
+      expect(find.text('녹음을 지우고 나갈까요?'), findsOneWidget);
+      await tap(tester, find.text('머무르기'));
+      expect(locationOf(router), Routes.home);
+
+      await tap(tester, find.text('외출 중이에요'));
+      shown = MockHomeRepository.normalId;
+      ProviderScope.containerOf(tester.element(find.text('나가기')))
+          .invalidate(homeStateProvider);
+      await tester.pumpAndSettle();
+      expect(find.text('외출 중이에요', skipOffstage: false), findsNothing);
+      await tap(tester, find.text('나가기'));
+      expect(locationOf(router), Routes.settingsLife);
+      expect(find.text('이 목소리로 저장', skipOffstage: false), findsNothing);
     });
 
     testWidgets('녹음하지 않았으면 설정 탭으로 묻지 않고 나간다', (tester) async {
