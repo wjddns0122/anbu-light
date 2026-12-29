@@ -8,6 +8,7 @@
 2. [share_ai/README.md](../../hardware/share_ai/README.md) 5장 기록 종류와 판정값, 6장 학습 데이터(전처리 예시, 한계)
 3. [백엔드 역할 안내](../backend/README.md)의 "알림 만들기 기준", [백엔드 기능 목록](../backend/docs/README.md)의 B1(종료 사유)과 B2(권한 규칙)
 4. [docs/참고자료.md](../../docs/참고자료.md)의 "AI (무동작 이상 판정)"
+5. [AI의 한계와 개인정보 대책](docs/AI의_한계와_개인정보_대책.md): AI가 틀린 예와 바꾼 설계, 개인정보 위험과 대책, 발표에 옮길 문장
 
 ## 할 일
 
