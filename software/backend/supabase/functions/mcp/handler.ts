@@ -5,7 +5,7 @@
 import { createMcpHandler, McpServer } from "npm:@modelcontextprotocol/server@2.6.0";
 import { z } from "npm:zod@4.6.7";
 import { readSettings } from "../_shared/briefing/ai.ts";
-import { activityFact, attentionFacts, type FactDraft, householdStatusFacts, openAlertFacts, visitPendingFacts, weeklyAlertFacts } from "../_shared/briefing/facts.ts";
+import { activityFacts, attentionFacts, type FactDraft, householdStatusFacts, visitPendingFacts, weeklyAlertFacts } from "../_shared/briefing/facts.ts";
 import { timeText } from "../_shared/briefing/format.ts";
 import { letters } from "../_shared/briefing/mask.ts";
 import type { BriefingData, HouseholdRow } from "../_shared/briefing/types.ts";
@@ -78,9 +78,8 @@ const TOOLS: Record<string, Tool> = {
   },
   activity: {
     title: "한 집의 최근 활동",
-    description: `"가구 A의 최근 활동은?"에 쓴다. 한 집의 최근 7일 움직임을 그 전 7일과 견주고, 열린 알림이 있으면 먼저 준다. 움직임이 달라진 까닭은 알 수 없다. ${CANNOT}`,
-    // 주간 평균이 지금 열린 알림을 가리지 않게 알림을 먼저 적는다.
-    one: (row, data, now) => [...openAlertFacts(row, data, now), activityFact(row, data, now)],
+    description: `"가구 A의 최근 활동은?"에 쓴다. 한 집의 최근 7일 움직임을 그 전 7일과 견준다. 열린 알림이 있거나 지금 기록이 오지 않으면 그것을 먼저 준다. 움직임이 달라진 까닭은 알 수 없다. ${CANNOT}`,
+    one: activityFacts,
   },
   visit_pending: {
     title: "방문 결과가 없는 집",
@@ -125,7 +124,10 @@ function buildServer(call: (name: string, household?: string) => Promise<Answer>
   return server;
 }
 
-export async function handle(req: Request, deps: StaffDeps, limits = { readMs: READ_LIMIT_MS }): Promise<Response> {
+/** 요청 하나를 여는 시간의 한도(ms). 넘으면 본문 읽기든 답이든 끊는다. */
+const TOTAL_LIMIT_MS = READ_LIMIT_MS + 1000;
+
+export async function handle(req: Request, deps: StaffDeps, limits = { readMs: READ_LIMIT_MS, totalMs: TOTAL_LIMIT_MS }): Promise<Response> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   const refuse = (error: string, status: number, detail?: string, headers: Record<string, string> = {}) => {
@@ -173,7 +175,9 @@ export async function handle(req: Request, deps: StaffDeps, limits = { readMs: R
       maxSubscriptions: 0, // 바뀐 것을 알리는 긴 연결은 두지 않는다
       maxRequestBodySize: 64 * 1024,
     });
-    const response = await mcp.fetch(req);
+    // 끝나지 않는 본문이나 취소된 요청이 연결을 붙잡지 않게 한다. SDK는 본문을 읽을 때 신호를 보지 않아 본문에도 건다.
+    const signal = AbortSignal.any([req.signal, AbortSignal.timeout(Math.max(0, limits.totalMs - elapsed()))]);
+    const response = await mcp.fetch(new Request(req, { signal, body: req.body?.pipeThrough(new TransformStream(), { signal }) }));
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

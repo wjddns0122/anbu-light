@@ -225,6 +225,18 @@ Deno.test("없다고 답할 때도 기록이 오지 않는 집과 보호자 단�
   assertEquals(none[1], "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 가구 B.");
 });
 
+Deno.test("활동을 물어도 지금 기록이 오지 않으면 먼저 말한다", async () => {
+  const data = pick("quiet", "noRecord");
+  data.households[0].last_seen_at = "2026-12-27T14:00:00+09:00"; // 열린 알림은 없다
+  const { deps } = setup({ env: allow(idOf("quiet"), idOf("noRecord")), data });
+  const lines = async (household: string) => (await call(deps, "activity", { household })).text.split("\n").slice(1, -1);
+  const [cut, week, ...rest] = await lines("가구 A");
+  assertStringIncludes(cut, "가구 A: 기기 연결이 끊겨 있습니다. 마지막 수신은 12월 27일 14시이고 24시간 30분 지났습니다.");
+  assertStringIncludes(week, "최근 7일 움직임은 하루 평균");
+  assertEquals(rest, []);
+  assertStringIncludes((await lines("가구 B"))[0], "한 번도 기록을 보내지 않았습니다");
+});
+
 Deno.test("같은 집은 상태, 순서, 배정이 바뀌어도 같은 이름이다", async () => {
   const env = allow(idOf("quiet"), idOf("emergency"), idOf("noResponse"));
   const homes = [HOMES.noResponse, HOMES.emergency, HOMES.quiet];
@@ -276,7 +288,7 @@ Deno.test("읽지 못하면 0건이나 정상으로 읽히지 않게 답하고, 
   ];
   for (const [db, error] of cases) {
     const { deps, logs } = setup({ db, env: allow(idOf("quiet")) });
-    const res = await handle(post(request("tools/call", { name: "attention", arguments: {} })), deps, { readMs: 60 });
+    const res = await handle(post(request("tools/call", { name: "attention", arguments: {} })), deps, { readMs: 60, totalMs: 1000 });
     const { result } = await rpc(res);
     assertEquals([result.isError, logs[0].error], [true, error]);
     assertStringIncludes(result.content[0].text, "알림이 없거나 정상이라는 뜻이 아닙니다");
@@ -284,7 +296,25 @@ Deno.test("읽지 못하면 0건이나 정상으로 읽히지 않게 답하고, 
     assertFalse((JSON.stringify(logs) + result.content[0].text).includes("상계"));
   }
   const { deps } = setup({ db: { userId: () => new Promise(() => {}) } });
-  assertEquals((await handle(post(INIT), deps, { readMs: 60 })).status, 503);
+  assertEquals((await handle(post(INIT), deps, { readMs: 60, totalMs: 1000 })).status, 503);
+});
+
+Deno.test("본문이 끝나지 않거나 도중에 취소된 요청도 한도가 되면 닫힌다", async () => {
+  const limits = { readMs: 60, totalMs: 150 };
+  const started = performance.now();
+  const { deps } = setup({ env: allow(idOf("quiet")) });
+  const endless = new Request("http://localhost/mcp", {
+    method: "POST",
+    headers: post(INIT).headers,
+    body: new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('{"jsonrpc":')) }),
+  });
+  const res = await handle(endless, deps, limits);
+  await res.body?.cancel();
+  assertEquals(res.status, 400);
+  // 부르자마자 취소한 요청에는 SDK가 답하지 않는다. 연결만 닫힌다.
+  const cancelled = [request("tools/call", { name: "attention", arguments: {} }), { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } }];
+  await (await handle(post(cancelled), deps, limits)).text();
+  assert(performance.now() - started < 1500);
 });
 
 Deno.test("기록에는 도구 이름, 시간, 오류 코드만 남는다", async () => {

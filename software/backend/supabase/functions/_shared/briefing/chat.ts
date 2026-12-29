@@ -3,10 +3,10 @@
 import { type Ai, AI_BUDGET_MS, AiError, type AiUsage, type Fallback, withinBudget } from "./ai.ts";
 import {
   activityFact,
+  activityFacts,
   attentionFacts,
   type FactDraft,
   householdStatusFacts,
-  openAlertFacts,
   sortHouseholds,
   visitPendingFacts,
   weeklyAlertFacts,
@@ -259,8 +259,7 @@ function answerFor(intent: Intent, { named, unknownNames, unclear, aboutActivity
       case "weekly_alerts":
         return named.length > 0 ? named.flatMap((row) => texts(weeklyAlertFacts(data, now, row))) : [GUIDE.all_homes, ...texts(weeklyAlertFacts(data, now, null))];
       case "activity":
-        // 주간 평균이 지금 열린 알림을 가리지 않게 알림을 먼저 적는다.
-        return named.flatMap((row) => [...texts(openAlertFacts(row, data, now)), activityFact(row, data, now).text]);
+        return named.flatMap((row) => texts(activityFacts(row, data, now)));
       case "household_status":
         return status();
     }

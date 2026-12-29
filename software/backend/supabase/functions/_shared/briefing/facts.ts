@@ -293,6 +293,10 @@ function deviceFacts(row: HouseholdRow, now: Date): FactDraft[] {
   return facts;
 }
 
+/** 기기에서 지금 기록이 오지 않는다는 문장 (끊김, 기록을 보낸 적 없음, 기기 없음). 기록이 오고 있으면 빈 배열. */
+const silentDeviceFacts = (row: HouseholdRow, now: Date): FactDraft[] =>
+  deviceFacts(row, now).filter((f) => f.tags.some((tag) => tag === "disconnected" || tag === "never_seen" || tag === "no_device"));
+
 /** 한 가구의 지금 상태 (채팅 "○○ 댁은 지금 어때?"). */
 export function householdStatusFacts(row: HouseholdRow, data: BriefingData, now: Date): FactDraft[] {
   const facts = [...currentAlertFacts(row, data, now), ...deviceFacts(row, now)];
@@ -588,6 +592,16 @@ export function visitPendingFacts(data: BriefingData, only: HouseholdRow[] | nul
   return only ? facts : [draft(null, `방문 결과가 아직 없는 집은 ${homes}곳입니다.`, ["visit_pending"]), ...facts];
 }
 
+/**
+ * 한 집의 최근 활동. 주간 평균이 지금 일을 가리지 않게 열린 알림을 먼저 적고, 지금 기록이 오지 않으면 그것도 적는다.
+ * 외출로 설정했거나 끊김 알림을 닫은 집은 열린 알림이 없어, 적지 않으면 "그 전 7일과 같습니다"만 남는다.
+ */
+export const activityFacts = (row: HouseholdRow, data: BriefingData, now: Date): FactDraft[] => [
+  ...openAlertFacts(row, data, now),
+  ...silentDeviceFacts(row, now),
+  activityFact(row, data, now),
+];
+
 /** 최근 7일의 알림. 가구를 주면 그 가구만 센다. 0건이면 기록이 오지 않는 집을 함께 적는다. 적지 않으면 이상 없음으로 읽힌다. */
 export function weeklyAlertFacts(data: BriefingData, now: Date, only: HouseholdRow | null): FactDraft[] {
   const rows = only ? [only] : data.households;
@@ -597,7 +611,7 @@ export function weeklyAlertFacts(data: BriefingData, now: Date, only: HouseholdR
   const stats = alertStatFacts(rows, data, range, prefix, id);
   if (!stats[0].tags.includes("no_alert")) return [...stats, ...ackFact(rows, data, range, prefix, id)];
   const silent = only
-    ? deviceFacts(only, now).filter((f) => f.tags.some((tag) => tag === "disconnected" || tag === "never_seen" || tag === "no_device"))
+    ? silentDeviceFacts(only, now)
     : silentFact(sortHouseholds(rows, data), now);
   return [...stats, ...silent];
 }
