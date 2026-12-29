@@ -386,3 +386,17 @@ Deno.test("보이지 않는 글자가 끼어도 별칭을 가린다", () => {
     assertEquals(mask.question(`상${hidden}계${hidden}1${hidden}호 어때?`).text, "가구 A 어때?", hidden.codePointAt(0)!.toString(16));
   }
 });
+
+Deno.test("확인이 필요한 집이 있어도 그 밖에 보호자 단계 알림이 열린 집의 이름을 적는다", () => {
+  const list = attentionFacts(pick("noResponse", "offlineEarly", "quiet"), NOW).map((f) => f.text);
+  assertEquals([list[0], ...list.slice(-2)], [
+    "지금 확인이 필요한 집은 1곳입니다.",
+    "그 밖에 보호자 단계 알림이 열린 집은 1곳입니다: 하계 13호.",
+    "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 하계 13호.",
+  ]);
+  assertFalse(list.join().includes("하계 13호: "));
+  // 확인이 필요한 집의 보호자 단계 알림은 그 집의 문장에 이미 있다.
+  const data = pick("noResponse");
+  data.alerts.push({ ...data.alerts[0], id: "early", stage: "guardian" });
+  assertFalse(attentionFacts(data, NOW).some((f) => f.text.startsWith("그 밖에")));
+});

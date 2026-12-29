@@ -540,14 +540,14 @@ function silentFact(rows: HouseholdRow[], now: Date): FactDraft[] {
 /**
  * 지금 확인이 필요한 집 (열린 기관 단계 알림이 있는 집).
  * 없을 때 "없습니다"만 주면 이상 없음으로 읽힌다. 무엇을 센 것인지 밝히고 보호자 단계의 열린 알림을 함께 준다.
- * 기록이 오지 않는 집은 있든 없든 적는다.
+ * 있을 때는 그 밖에 보호자 단계 알림이 열린 집의 이름만 적는다. 기록이 오지 않는 집은 있든 없든 적는다.
  */
 export function attentionFacts(data: BriefingData, now: Date): FactDraft[] {
   const rows = sortHouseholds(data.households, data).filter((row) => needsAttention(row, data));
   const silent = silentFact(sortHouseholds(data.households, data), now);
+  const early = sortHouseholds(data.households, data).filter((row) => !needsAttention(row, data))
+    .map((row) => ({ row, facts: openAlertFacts(row, data, now) })).filter(({ facts }) => facts.length > 0);
   if (rows.length === 0) {
-    const early = sortHouseholds(data.households, data)
-      .map((row) => ({ row, facts: openAlertFacts(row, data, now) })).filter(({ facts }) => facts.length > 0);
     return [
       draft(null, "기관 단계 알림이 열린 집은 없습니다.", ["no_attention"]),
       ...silent,
@@ -561,6 +561,9 @@ export function attentionFacts(data: BriefingData, now: Date): FactDraft[] {
       ...openAlertFacts(row, data, now),
       ...deviceFacts(row, now).filter((f) => f.tags.includes("disconnected")),
     ]),
+    ...(early.length > 0
+      ? [draft(null, `그 밖에 보호자 단계 알림이 열린 집은 ${early.length}곳입니다: ${early.map(({ row }) => row.alias).join(", ")}.`, ["guardian_stage", "unclosed"])]
+      : []),
     ...silent,
   ];
 }
