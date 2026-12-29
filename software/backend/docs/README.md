@@ -36,6 +36,7 @@ PR을 올리면 GitHub Actions([`.github/workflows/backend.yml`](../../../.githu
 | API | `http://127.0.0.1:54321` |
 | 수신 함수 | `http://127.0.0.1:54321/functions/v1/ingest` |
 | 음성 바로 보내기 함수 (B13) | `http://127.0.0.1:54321/functions/v1/voice-push` |
+| AI 브리핑·채팅 함수 | `http://127.0.0.1:54321/functions/v1/briefing`, `http://127.0.0.1:54321/functions/v1/chat` |
 | Studio (웹 관리 화면) | `http://127.0.0.1:54323` |
 | DB | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
 
@@ -115,7 +116,8 @@ software/backend/
     ├── functions/push/     보호자 푸시 함수 (B6). push.ts가 처리, index.ts가 연결
     ├── functions/weather/  기상청 특보 조회 함수 (B10). kma.ts가 응답 읽기, weather.ts가 처리, index.ts가 연결
     ├── functions/voice-push/ 음성 바로 보내기 기기용 함수 (B13). voice-push.ts가 처리, index.ts가 연결
-    ├── functions/_shared/briefing/ AI 브리핑·채팅의 안쪽 코드. 함수가 아니라 배포되지 않는다
+    ├── functions/briefing/, functions/chat/ AI 브리핑·채팅 함수 (담당자용). handler.ts가 처리, index.ts가 연결
+    ├── functions/_shared/  두 함수가 함께 쓰는 코드. briefing/은 문장·AI·조회, staff-*.ts는 로그인 확인과 입구. 따로 배포되지 않는다
     ├── functions/tests/    함수 단위 시험 (Deno)
     ├── migrations/         표 정의와 접근 제어
     ├── tests/database/     DB 시험 (pgTAP)
@@ -349,7 +351,9 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 기관 담당자에게 먼저 볼 집과 까닭을 요약하고, 정해진 질문 다섯 가지에 답한다. 동작, 설정값, 검사 규칙과 한계, 평가 방법은 [AI 브리핑·채팅](AI_브리핑_채팅.md)에 있다.
 
 - [x] 1단계: 사실 문장, 이름 가리기, Gemini 연결, 요약 검사, 질문 고르기와 답, 시험과 평가 명령 (`functions/_shared/briefing/`)
-- [ ] 2단계: 담당자 권한으로 조회하는 `briefing`·`chat` 함수와 권한 시험
+- [x] 2단계: 담당자 권한으로 조회하는 `briefing`·`chat` 함수 (`functions/briefing/`, `functions/chat/`, 조회 도구 `_shared/briefing/load.ts`)
+- [x] 시험: 함수의 입구 `functions/tests/briefing-functions-test.ts`, 대시보드 통계와 견주기 `briefing-stats-test.ts`, 진짜 로컬 스택의 권한 `briefing-local-test.ts`
+- [ ] 후속: 대시보드 화면 (조성은 님, 호출 안내는 위 문서 7절), 클라우드 비밀값, I3에 넣기 (프론트 합의), `mcp` 함수
 
 ### P1·P2
 

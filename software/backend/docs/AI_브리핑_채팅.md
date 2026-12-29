@@ -1,6 +1,10 @@
-# AI 브리핑·채팅 (1단계: 서버 안쪽 코드)
+# AI 브리핑·채팅
 
-상태: PRD 번호 없음 (2026-12-28 구승민 결정으로 진행). DB 조회와 `briefing`·`chat` 함수는 2단계다. 지금은 어디에서도 부르지 않는다.
+상태: PRD 번호 없음 (2026-12-28 구승민 결정으로 진행). 1단계(문장, Gemini, 검사)와 2단계(DB 조회, `briefing`·`chat` 함수)를 만들었다. 대시보드 화면은 아직 없다.
+
+- 화면을 만들 때는 [7절 대시보드에서 부르기](#7-대시보드에서-부르기)만 보면 된다.
+- 켜고 끄는 법과 문제가 생겼을 때 볼 곳은 [8절](#8-켜기-끄기-문제-찾기)이다.
+- 화면 약속(I3)에 넣는 것은 프론트 합의 뒤에 한다. 그 전까지 요청과 응답의 기준은 이 문서다.
 
 기관 담당자가 대시보드를 열면 먼저 볼 집과 까닭을 요약해 보이고, 정해진 질문 다섯 가지에 답한다. 집과 알림을 센 말, 순서, 답은 서버가 쓴다. AI(Gemini)는 할 일이 남은 집의 상황을 잇고 줄이는 것과 모호한 질문 고르기만 한다. 비상 알림은 이 코드와 상관없다.
 
@@ -22,6 +26,9 @@
 | `check.ts` | 요약 검사 |
 | `briefing.ts` | `createBriefing(kind, data, options)` |
 | `chat.ts` | `answerQuestion(question, data, options)` |
+| `load.ts` | 조회 도구. 호출자의 연결로 `BriefingData`를 채운다 |
+
+함수의 입구는 `functions/briefing/`, `functions/chat/`(각각 `handler.ts`, `index.ts`)이고, 둘이 함께 쓰는 로그인 확인·오류·기록은 `_shared/staff-function.ts`, DB 연결은 `_shared/staff-db.ts`에 있다.
 
 사실 문장의 정의는 I3 5·7·10절과 대시보드 `alert-view.ts`·`stats-view.ts`를 따른다. 여기서 정한 것은 다음과 같다.
 
@@ -45,7 +52,7 @@
 
 요청은 Interactions API(`store: false`, `response_format`, `thinking_level: minimal`)를 쓴다. AI에 쓰는 시간은 다시 쓰게 하는 것까지 합쳐 4초다 (`AI_BUDGET_MS`). 5초 안에 끝나도록 DB 조회에 1초를 남긴 것이다.
 
-AI를 쓰지 못하면 `fallback`에 까닭을 남기고 서버 문장만 준다: `no_key`, `no_allowed_households`, `household_not_allowed`(채팅에서 설정에 없는 가구를 말함), `unclear_name`(별칭인지 분명하지 않은 말이 있음), `timeout`, `network`, `http_402` 같은 상태 코드, `bad_response`, `check_failed`. 구글이 준 오류 글은 키가 섞일 수 있어 읽지도 남기지도 않는다.
+AI를 쓰지 못하면 `fallback`에 까닭을 남기고 서버 문장만 준다: `no_key`, `no_allowed_households`, `household_not_allowed`(채팅에서 설정에 없는 가구를 말했거나, 보이는 집 가운데 설정에 없는 집이 있음), `unclear_name`(별칭인지 분명하지 않은 말이 있음), `timeout`, `network`, `http_402` 같은 상태 코드, `bad_response`, `check_failed`. 구글이 준 오류 글은 키가 섞일 수 있어 읽지도 남기지도 않는다.
 
 ## 3. 요약 검사
 
@@ -141,8 +148,217 @@ OUT=~/anbu-ai-eval && mkdir -p "$OUT" && deno run --env-file="$HOME/.config/anbu
 
 4차에서 규칙이 고른 질문은 3개, Gemini가 고른 질문은 37개다. 위급 질문 5개 가운데 2개를 Gemini가 의료로 골랐고, 그때 의료 안내에는 119가 없었다. 지금은 모든 안내에 119가 있다.
 
-## 6. 2단계에서 이을 것
+함수의 시험은 셋이다. 앞의 둘은 네트워크 없이 돈다.
 
-- 담당자(`staff`)인지 확인하고, 그 담당자의 권한으로 조회해 `BriefingData`를 채운다. 알림은 최근 7일, 열린 것, 방문 결과가 없는 것(닫힌 것 포함)을 모두 읽는다. `hourly_activity`는 최근 14일이다.
-- API는 한 번에 1000행까지만 준다 (`config.jsonc`의 `max_rows`). 활동은 가구마다 14일에 336행이라 세 곳부터 나누어 읽어야 한다. 잘리면 기록이 없는 것처럼 보인다.
-- `trace`는 가린 이름과 검사 결과가 든 기록용 값이다. 화면으로 내보내지 않는다.
+```bash
+deno test software/backend/supabase/functions/tests/briefing-functions-test.ts
+deno test --no-check software/backend/supabase/functions/tests/briefing-stats-test.ts
+# 권한 시험: supabase start 뒤에, functions/.env에 GEMINI_API_KEY가 없는 상태로
+deno test --allow-net --allow-env --allow-read --allow-sys --allow-run=supabase software/backend/supabase/functions/tests/briefing-local-test.ts
+```
+
+- `briefing-stats-test.ts`는 대시보드의 `stats-view.ts`를 그대로 불러 주간 알림 수, 종료 사유, 확인 시간이 같은지 본다. 대시보드가 이 파일을 옮기면 시험의 경로도 고친다.
+- `briefing-local-test.ts`는 지어낸 담당자 셋, 보호자 하나, 집 다섯 곳을 로컬 DB에 넣고 끝나면 지운다. CI에서는 "함수 권한 시험 (로컬 스택)"이라는 별도 작업이다. 클라우드 반영은 이 작업을 기다리지 않으므로 PR에서 통과한 것을 보고 병합한다.
+
+## 6. 함수의 동작
+
+```
+POST /functions/v1/briefing, /functions/v1/chat
+  → 로그인 확인 (401) → 담당자인지 (403) → 본문 검사 (400) → 조회 (503) → 1단계의 문장·AI → 200
+```
+
+**로그인.** `verify_jwt`는 끄고 함수가 인증 서버에 토큰을 물어 확인한다 (`auth.getUser`). 인증 서버가 판단하므로 토큰을 예전 비밀값으로 서명했든 새 비대칭 키로 서명했든 되고, 클라우드 설정을 바꿀 것이 없다. 로그아웃한 토큰도 거른다. 로컬에서 두 서명 방식(HS256, ES256)으로 모두 확인했다. 참고: [Securing Edge Functions](https://supabase.com/docs/guides/functions/auth), [JWT Signing Keys](https://supabase.com/docs/guides/auth/signing-keys).
+
+**권한.** 호출자의 토큰으로만 읽으므로 맡지 않은 집은 DB가 주지 않는다. `service_role` 키는 쓰지 않는다. 보호자도 같은 접근 정책으로 자기 집을 읽을 수 있어, `members.role`이 `staff`인지 따로 본다.
+
+**조회** (`load.ts`)
+
+| 자료 | 범위 |
+|---|---|
+| `household_status` | 보이는 집 모두. `device_id`는 있는지만 본다 |
+| `alerts`와 처리 기록, 방문 결과가 있는지 | 최근 7일에 일어난 것, 열린 것, 방문을 요청했는데 결과가 없는 것(닫힌 것 포함). 조회 하나로 읽어 서로 어긋나지 않는다 |
+| `hourly_activity` | 최근 7일과 그 전 7일. 진행 중인 시간은 뺀다 |
+| `device_assignments` | 보이는 집 모두 |
+
+- API는 한 번에 1000줄까지만 주고 넘으면 말없이 자른다. 그래서 서버가 센 전체 수를 함께 받아 견주고, 모자라면 이어서 읽는다. 읽는 사이에 바뀌었으면 한 번 더 읽는다.
+- 하나라도 읽지 못하거나 수가 맞지 않으면 503으로 끝낸다. 있는 것만 주면 "0건"이나 "모두 정상"으로 읽히기 때문이다.
+
+**Gemini로 가는 것.** 동의서를 고치기 전에는 지어낸 자료만 보낼 수 있다.
+
+- 키나 `AI_HOUSEHOLD_IDS`가 없으면 부르지 않는다.
+- 브리핑은 설정에 있는 집의 문장만, 별칭을 가려서 보낸다.
+- 채팅의 질문 글에는 이름을 대지 않은 실제 어르신의 이야기가 있을 수 있다. 그래서 **그 담당자에게 보이는 집이 모두 설정에 있을 때만** 질문을 보낸다. 하나라도 없으면 규칙으로만 고른다. 시연용 집은 시연용 담당자에게만 배정한다.
+
+**시간.** 로그인 확인과 조회는 4초, 답까지는 4.6초를 넘지 않는다. AI는 조회하고 남은 시간만 쓴다 (최대 4초). 2026-12-29에 로컬에서 쟀다: 로그인 확인과 조회 30~140ms (처음 부를 때 약 0.5초), 진짜 Gemini까지 넣은 브리핑 2.0초와 2.5초, Gemini가 고른 질문 0.7~1.3초, 규칙이 고른 질문 0.2초 아래. 클라우드에서는 재지 못했다.
+
+## 7. 대시보드에서 부르기
+
+로그인한 뒤 `src/data/supabase.ts`의 `supabase`로 부른다. 로그인 토큰은 자동으로 들어간다.
+
+```ts
+import { FunctionsHttpError } from '@supabase/supabase-js'
+
+async function callAi<T>(name: 'briefing' | 'chat', body: BriefingRequest | ChatRequest): Promise<T> {
+  const { data, error } = await supabase!.functions.invoke<T>(name, { body })
+  if (!error) return data as T
+  // 함수가 준 오류면 코드가 있고, 연결이 끊긴 것이면 없다.
+  const code: AiErrorCode | 'network' = error instanceof FunctionsHttpError ? (await error.context.json()).error : 'network'
+  throw new Error(code)
+}
+
+const briefing = await callAi<BriefingResult>('briefing', { kind: 'daily' })
+const answer = await callAi<ChatResult>('chat', { question: '지금 확인이 필요한 집은?' })
+```
+
+### 형
+
+```ts
+type BriefingRequest = { kind: 'daily' | 'weekly' } // 오늘 | 주간
+type ChatRequest = { question: string } // 앞뒤 빈칸을 빼고 1~200자. 앞 대화는 받지 않는다
+
+type BriefingResult = {
+  kind: 'daily' | 'weekly'
+  /** 요약. 앞의 몇 문장은 서버가, 뒤는 AI가 썼다. null이면 facts만 보인다. facts는 근거가 된 사실 문장의 id다. */
+  summary: { text: string; facts: number[] }[] | null
+  /** 사실 문장. 늘 있다. household_id가 null이면 여러 집을 센 문장이다. */
+  facts: { id: number; household_id: string | null; text: string }[]
+  /** 할 일이 남았는데 요약에 상황을 적지 않은 집. null이 아니면 꼭 보인다. */
+  notice: string | null
+  /** 요약이 없는 까닭. 화면에 그대로 쓰지 않는다. */
+  fallback: string | null
+}
+
+type ChatResult = {
+  intent:
+    | 'attention' | 'household_status' | 'weekly_alerts' | 'activity' | 'visit_pending' // 답한 것
+    | 'emergency' | 'medical' | 'out_of_scope' | 'unknown' // 안내한 것
+  by: 'rule' | 'ai' | 'none'
+  /** 답. 한 칸이 한 줄이다. 순서를 바꾸거나 빼지 않는다. */
+  answer: string[]
+  fallback: string | null
+}
+
+type AiErrorCode =
+  | 'unauthorized' | 'not_staff' | 'invalid_body' | 'question_too_long' | 'method_not_allowed' | 'unavailable' | 'internal'
+```
+
+### 응답 예 (지어낸 값)
+
+브리핑, 정상:
+
+```json
+{
+  "kind": "daily",
+  "summary": [
+    { "text": "12월 28일 14시 30분 기준, 맡은 가구 3곳 가운데 지금 확인이 필요한 집은 2곳입니다.", "facts": [1] },
+    { "text": "12월 27일 0시부터 지금까지 알림은 2건입니다 (무응답 1건, 비상 1건).", "facts": [2] },
+    { "text": "상계 1호는 12월 28일 5시 40분에 생긴 무응답 알림이 기관 단계이고 아직 아무도 확인하지 않았습니다.", "facts": [5] }
+  ],
+  "facts": [
+    { "id": 1, "household_id": null, "text": "12월 28일 14시 30분 기준, 맡은 가구 3곳 가운데 지금 확인이 필요한 집은 2곳입니다." },
+    { "id": 2, "household_id": null, "text": "12월 27일 0시부터 지금까지 알림은 2건입니다 (무응답 1건, 비상 1건)." },
+    { "id": 5, "household_id": "00000000-0000-4000-8000-000000000001", "text": "상계 1호: 12월 28일 5시 40분에 생긴 무응답 알림이 기관 단계이고, 아직 아무도 확인하지 않았습니다." }
+  ],
+  "notice": "위 요약에 상황을 적지 않은 집: 중계 2호 (비상, 기관 단계). 아래 사실 문장에서 확인해 주세요.",
+  "fallback": null
+}
+```
+
+(예에서는 사실 문장 몇 개를 줄였다. 실제로는 요약이 가리키는 번호가 모두 있다.)
+
+브리핑, AI 없이 (키를 넣기 전, AI가 늦거나 검사에 걸렸을 때). 오류가 아니다:
+
+```json
+{
+  "kind": "daily",
+  "summary": null,
+  "facts": [{ "id": 1, "household_id": null, "text": "12월 28일 14시 30분 기준, 맡은 가구 3곳 가운데 지금 확인이 필요한 집은 없습니다." }],
+  "notice": null,
+  "fallback": "no_key"
+}
+```
+
+채팅, 답:
+
+```json
+{
+  "intent": "household_status",
+  "by": "rule",
+  "answer": [
+    "상계 11호: 정상입니다. 열린 알림이 없고 기기가 연결되어 있습니다.",
+    "상계 11호: 마지막 움직임 감지는 12월 28일 14시 20분입니다.",
+    "상계 11호: 마지막으로 잰 실내 온도는 22.0도, 습도 41%입니다."
+  ],
+  "fallback": null
+}
+```
+
+채팅, 안내 (답하지 않는 질문. 이것도 200이다):
+
+```json
+{
+  "intent": "emergency",
+  "by": "rule",
+  "answer": [
+    "위급하면 지금 바로 119에 전화해 주세요. 이 서비스는 쓰러짐이나 몸 상태를 알 수 없습니다. 아래는 기기가 기록한 상태입니다.",
+    "상계 1호: 12월 28일 5시 40분에 생긴 무응답 알림이 기관 단계이고, 아직 아무도 확인하지 않았습니다."
+  ],
+  "fallback": null
+}
+```
+
+오류: `{ "error": "not_staff" }`
+
+| 상태 | 코드 | 뜻 | 화면 |
+|---|---|---|---|
+| 401 | `unauthorized` | 로그인하지 않았거나 만료됨 | 다시 로그인하게 한다 |
+| 403 | `not_staff` | 담당자가 아님 | 카드와 채팅을 숨긴다 |
+| 400 | `invalid_body`, `question_too_long` | 요청의 모양이 틀림, 200자를 넘음 | 입력 칸에서 먼저 막는다 |
+| 503 | `unavailable` | 자료를 모두 읽지 못함 | "불러오지 못했어요"와 다시 시도 |
+| 500 | `internal` | 함수의 오류 | 503과 같다 |
+| 405 | `method_not_allowed` | POST가 아님 | `invoke`로 부르면 나오지 않는다 |
+
+### 화면에서 지킬 것
+
+1. **요약 아래에 사실 문장(`facts`)을 늘 함께 보인다.** 접어서 숨기지 않는다. 검사가 요약의 틀린 말을 다 잡지는 못한다 (3절).
+2. **`notice`가 있으면 요약 바로 옆에 보인다.** 숨기면 확인이 필요한 집이 가려진다.
+3. 요약에는 **"AI가 쓴 요약"**이라고 밝힌다. `summary`가 `null`이면 이 말과 요약 칸을 빼고 사실 문장만 보인다. 오류처럼 보이게 하지 않는다.
+4. 채팅의 입력 칸 옆에 **"어르신의 이름, 전화번호, 주소를 쓰지 마세요. 집은 별칭으로 적어 주세요."**라고 적는다. 등록된 별칭과 전화번호 모양만 가리고, 나머지는 쓴 그대로 AI로 갈 수 있다.
+5. `answer`를 줄이거나 접지 않는다. **119 안내가 있는 줄을 가리지 않는다.** 답을 불러오지 못했을 때(503, 500, 연결 끊김)는 서버가 119 안내를 주지 못하므로, 채팅 화면에 "위급하면 119에 전화해 주세요"를 늘 적어 둔다.
+6. 오류일 때 "0건"이나 "이상 없음"으로 보이지 않게 한다.
+7. 글은 문자로만 넣는다 (`dangerouslySetInnerHTML`을 쓰지 않는다).
+8. 브리핑은 화면을 열 때와 사람이 새로 고칠 때만 부른다. 짧은 간격으로 되풀이해 부르지 않는다. 답까지 몇 초 걸릴 수 있으니 기다리는 표시를 둔다.
+
+## 8. 켜기, 끄기, 문제 찾기
+
+12월 31일 뒤에는 Claude로 고칠 수 없으므로 사람이 할 일을 적는다. 비밀값은 클라우드 프로젝트의 관리자(노정운 님)가 넣는다.
+
+| 하고 싶은 것 | 방법 |
+|---|---|
+| AI 켜기 | `GEMINI_API_KEY`와 `AI_HOUSEHOLD_IDS`(시연용 가구 ID)를 넣는다. 대시보드의 Edge Functions → Secrets, 또는 `supabase secrets set --project-ref <프로젝트 ref> 이름=값`. 함수를 다시 올리지 않아도 된다 |
+| **AI만 끄기** | `GEMINI_API_KEY`를 지운다 (`supabase secrets unset --project-ref <프로젝트 ref> GEMINI_API_KEY`). 브리핑과 채팅은 서버 문장으로 계속 답한다 |
+| 어떤 집을 AI에서 빼기 | `AI_HOUSEHOLD_IDS`에서 그 ID를 뺀다. 그 집이 보이는 담당자의 질문은 모두 규칙으로만 답한다 |
+| 모델 바꾸기 | `GEMINI_MODEL` |
+
+비상 알림과 푸시는 이 함수들과 상관없다. 이 함수가 멈춰도 그대로 간다.
+
+볼 곳은 Supabase 대시보드의 Edge Functions → `briefing` 또는 `chat` → Logs다. 부를 때마다 한 줄이 남는다.
+
+```json
+{"fn":"chat","status":200,"ms":943,"read_ms":56,"intent":"weekly_alerts","by":"ai","fallback":null,"calls":1,"tokens":{"input":680,"output":13,"thought":0}}
+```
+
+질문 글, 답, 별칭, 사용자 ID, 토큰은 남기지 않는다. `fallback`과 `error`로 까닭을 찾는다.
+
+| 보이는 것 | 까닭과 할 일 |
+|---|---|
+| `no_key`, `no_allowed_households` | 비밀값이 없다. 끈 것이면 정상이다 |
+| `household_not_allowed` | 그 담당자에게 보이는 집 가운데 설정에 없는 집이 있다. 시연용 담당자에게 다른 집이 배정되었는지 본다 |
+| `http_400`, `http_401`, `http_403` | Gemini 키가 틀렸거나 막혔다 |
+| `http_402`, `http_429` | Gemini 잔액이나 한도. Google AI Studio에서 본다 |
+| `http_404` | 모델이 없어졌다. `GEMINI_MODEL`을 바꾼다 |
+| `timeout`, `network` | Gemini가 늦거나 연결되지 않는다. 서버 문장은 나간다 |
+| `check_failed` | 요약이 검사에 걸렸다. 가끔이면 정상이다 |
+| `unavailable:timeout` | 조회가 4초를 넘었다. DB 상태를 본다 |
+| `unavailable:<표>:<코드>` | 그 표를 읽지 못했다. `42501`은 권한, `incomplete`는 줄 수가 맞지 않은 것이다 |
+| `unavailable:auth:<상태>` | 인증 서버가 답하지 않는다 |
