@@ -45,7 +45,7 @@ class PrivacyScreen extends StatelessWidget {
           _Item(
             AppIcons.mic,
             '녹음한 목소리',
-            '어르신께 들려 드리는 데 써요. 가족 음성은 함께 받는 가족과 기관 담당자가 들을 수 있어요. 바로 보낸 음성은 담당자가 들을 수 없어요.',
+            '어르신께 들려 드리는 데 써요. 가족 음성은 함께 받는 가족과 기관 담당자가 들을 수 있어요. 바로 보낸 음성은 함께 받는 가족이 들을 수 있고, 담당자는 들을 수 없어요.',
           ),
           _Item(
             AppIcons.clock,
@@ -75,7 +75,7 @@ class PrivacyScreen extends StatelessWidget {
           _Item(
             AppIcons.users,
             '함께 받는 가족, 연결된 기관 담당자',
-            '연결된 집의 움직임, 온도·습도, 생활 시간, 알림과 처리 기록을 봐요. 연결되지 않은 집은 볼 수 없어요.',
+            '연결된 집의 움직임, 온도·습도, 안부 확인, 기기 연결, 생활 시간, 알림과 처리 기록을 봐요. 연결되지 않은 집은 볼 수 없어요.',
           ),
           _Item(
             AppIcons.settings,
@@ -102,7 +102,11 @@ class PrivacyScreen extends StatelessWidget {
             '보관 기간은 아직 정하지 않았어요',
             '정할 때까지 기록과 녹음은 지우지 않아요. 이름과 연락처는 내 정보에서 비우면 지워져요.',
           ),
-          _Item(AppIcons.lock, '보관하는 곳', '서울에 있는 클라우드 서버(Supabase)에 보관해요.'),
+          _Item(
+            AppIcons.lock,
+            '보관하는 곳',
+            '서울에 있는 클라우드 서버(Supabase)에 보관해요. 가족 음성은 어르신 댁 기기에도 저장돼요.',
+          ),
         ]),
       ],
     ),
