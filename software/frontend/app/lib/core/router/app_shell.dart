@@ -13,8 +13,15 @@ import '../widgets/app_icon.dart';
 /// 탭으로 떠나는 것은 PopScope를 거치지 않는다.
 class TabLeaveGuard {
   /// [from] 탭에서 [to] 탭을 눌렀을 때 떠나도 되면 true. 둘이 같으면 그 탭의 첫 화면으로 가서
-  /// 위의 화면이 닫히고, 다르면 화면이 뒤에 남는다.
-  Future<bool> Function({required int from, required int to})? ask;
+  /// 위의 화면이 닫히고, 다르면 화면이 뒤에 남는다. [openInSettings]가 물으면 열려는 [path]와
+  /// [extra]도 온다.
+  Future<bool> Function({
+    required int from,
+    required int to,
+    String? path,
+    Object? extra,
+  })?
+  ask;
 }
 
 final tabLeaveGuardProvider = Provider<TabLeaveGuard>((_) => TabLeaveGuard());
@@ -34,7 +41,7 @@ Future<void> openInSettings(
     listen: false,
   ).read(tabLeaveGuardProvider);
   if (guard.ask case final ask?) {
-    if (!await ask(from: tab, to: tab)) return;
+    if (!await ask(from: tab, to: tab, path: path, extra: extra)) return;
   }
   router.go(path, extra: extra);
 }

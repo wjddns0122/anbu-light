@@ -72,6 +72,7 @@ class _LifeSettingsScreenState extends ConsumerState<LifeSettingsScreen> {
               value: ref.watch(lifeSettingsProvider(home.householdId)),
               builder: (settings) => _LifeForm(
                 key: _form,
+                openedFor: widget.home?.householdId,
                 householdId: home.householdId,
                 alias: home.alias,
                 settings: settings,
@@ -87,11 +88,14 @@ void _goBack(BuildContext context) =>
 class _LifeForm extends ConsumerStatefulWidget {
   const _LifeForm({
     super.key,
+    required this.openedFor,
     required this.householdId,
     required this.alias,
     required this.settings,
   });
 
+  /// 화면을 열 때 받은 가구. 라우터가 이것으로 같은 화면인지 가른다. 받지 못했으면 null.
+  final String? openedFor;
   final String householdId;
   final String alias;
   final LifeSettings settings;
@@ -156,7 +160,18 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
 
   /// 하단 탭을 눌렀을 때. 이 화면 위에 알림이 열려 있어도 함께 닫히므로 묻는다.
   /// 다른 탭으로 가면 이 화면이 뒤에 남아 저장한 결과를 알리므로, 저장 중에는 묻지 않는다.
-  Future<bool> _leaveTab({required int from, required int to}) async {
+  /// 홈의 "외출 중이에요"로 같은 집을 다시 열면 고치던 화면이 그대로 보이므로 묻지 않는다.
+  Future<bool> _leaveTab({
+    required int from,
+    required int to,
+    String? path,
+    Object? extra,
+  }) async {
+    if (path == Routes.settingsLife &&
+        extra is RegisteredHousehold &&
+        extra.householdId == widget.openedFor) {
+      return true;
+    }
     final closes = to == from;
     if (from != AppShell.settingsTab || _busy && !closes) return true;
     if (!await _confirmLeave()) return false;
