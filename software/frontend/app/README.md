@@ -131,5 +131,8 @@ test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서�
 
 ## 글꼴
 
-디자인 글꼴은 Pretendard다. 글꼴 파일은 아직 넣지 않았다 (지금은 기기 기본 글꼴로 보인다).
-`assets/fonts/`에 Pretendard Regular·Medium·SemiBold·Bold를 넣고 `pubspec.yaml`의 `fonts:`에 등록하면 테마(`AppText.fontFamily`)가 그대로 쓴다.
+디자인 글꼴은 Pretendard다. `assets/fonts/`에 Regular·Medium·SemiBold·Bold(400·500·600·700)를 넣고 `pubspec.yaml`의 `fonts:`에 등록했다. 테마(`AppText.fontFamily`)가 이 이름으로 쓴다.
+
+- 받은 곳: [orioncactus/pretendard](https://github.com/orioncactus/pretendard) `v1.3.9`의 `packages/pretendard/dist/public/static/*.otf`. 고치지 않은 원본이다.
+- 라이선스: SIL Open Font License 1.1. 앱에 넣어 나눠 줄 수 있고, 저작권 글(`assets/fonts/OFL.txt`)을 함께 넣어야 한다.
+- 한글 글자 폭은 0.86em이다. 위젯 시험의 글꼴은 1em이라, 시험에서 넘치지 않으면 이 글꼴로도 넘치지 않는다.
