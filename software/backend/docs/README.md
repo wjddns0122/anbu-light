@@ -138,7 +138,7 @@ software/backend/
 - [x] `test_mode` 표시가 없는 묶음은 시험 기록으로 본다
 - [x] 묶음의 `dropped`(이번 부팅에서 기기가 버린 기록의 누적 수)를 새로 넣는 기록의 `records.dropped`에 저장한다. 기기별·부팅별 최신 값은 `max(dropped)`로 본다 (2026-12-21, 앱·대시보드에는 열지 않는다)
 - [x] 로컬 Supabase에서 `send_sample.py` 4항목을 통과한다
-- [ ] 실제 기기의 클라우드 전송을 확인한다 (하드웨어 H2와 함께)
+- [x] 실제 기기의 클라우드 전송을 확인한다 (하드웨어 H2와 함께. 12.27 1호기 실제 모드, PR #91)
 - [ ] 옛 `service_role` 키를 새 secret 키로 바꾼다
 
 예외 상황 (지금 동작)
@@ -217,7 +217,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 - [x] 새 비상 알림에 시스템 `notified_agency` 기록을, `temp_normal`로 자동으로 닫은 알림에 시스템 `closed` 기록을 남긴다 (I3 5절)
 - [x] `alerts`에 `alert_no`(짧은 번호, 전체 순번. 번호 방식은 I3 10절 22번에서 정한다), `last_motion_at`(알림을 만들 때 그 배정 구간의 마지막 움직임), `check_started_at`(무응답 알림의 확인 시작 시각)을 채운다
 - [x] I2 응답: 수신 함수 응답에 `alerts`·`commands`·`voice`(B8, 기기가 `voice_version`을 보낼 때만)를 넣는다. 제안서 8절은 2026.12.17에 제안대로 정했다 (기한까지 하드웨어 응답 없음, 구승민 결정). 응답은 DB 함수 `public.ingest_response`(service_role 전용, 권한 시험의 `b2_service_rpc`)가 기록을 넣은 뒤의 DB 상태로 계산한다
-- [ ] 하드웨어 문서(`openapi.yaml`, `share_ai/README.md`)와 PRD 8장 반영: 하드웨어 문서 PR (하드웨어 담당 승인 대기)
+- [x] 하드웨어 문서(`openapi.yaml`, `share_ai/README.md`)와 PRD 8장 반영 (PR #38, 12.21 병합)
 
 알림을 읽는 범위는 단계와 상관없이 그 가구의 보호자·담당자 전체다 (B2). 단계(`stage`)는 대시보드에서 위험으로 보일지(B7)를 정하는 데 쓴다. 보호자 푸시(B6)는 단계와 상관없이 새 알림마다 보낸다. 트리거가 남기는 처리 기록(`alert_actions.type`)은 `notified_agency`, `emergency_repeated`, `temp_normal`, `closed`, `check_ok_late`이고 모두 시스템 기록(`actor = 'system'`, `member_id` 없음)이다. 이름은 I3 5절의 표를 따른다.
 
@@ -230,8 +230,8 @@ I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫�
 알고 있는 한계:
 
 - 비상 합치기와 `check_ok_late` 짝 찾기는 기기가 한 부팅의 기록을 `seq` 순서로 보낸다는 것(펌웨어 보장)에 기댄다.
-- 기기는 부팅하면 온도 상태를 정상에서 다시 시작한다. 부팅 뒤 온도가 정상이면 `temp_normal`이 오지 않아 이전 부팅의 온도 알림이 열린 채 남는다. 부팅 뒤 첫 판정을 기록하는 펌웨어 변경을 I2 제안서 8절에 적었다. 부팅 뒤에도 위험 온도면 온도 알림이 하나 더 생긴다.
-- 기기 큐(2,000개)가 넘치면 오래된 기록부터 버려진다. 버려진 비상·무응답 기록으로는 알림이 생기지 않는다. 사건 기록을 버리지 않는 펌웨어 변경을 I2 제안서 8절에 적었다. 수신 함수는 묶음의 `dropped`를 아직 저장하지 않는다. 기기 상태(B5·B7)에 보일지 그때 정한다.
+- 기기는 부팅하면 온도 상태를 정상에서 다시 시작한다. `fw 0.5.0`부터는 부팅 뒤 첫 판정이 정상이면 `temp_normal`을 보내, 이전 부팅에서 생기고 아무도 처리하지 않은 온도 알림이 닫힌다 (PR #70). 부팅 뒤에도 위험 온도면 온도 알림이 하나 더 생긴다.
+- 기기 큐가 넘치면 오래된 기록부터 버려진다. `fw 0.7.0`부터 사건 기록(200개)은 움직임·버튼·온습도(1,800개)와 큐가 따로라 센서 기록에 밀려나지 않는다 (PR #74). 사건 큐까지 넘쳐 버려진 비상·무응답 기록으로는 알림이 생기지 않는다. 묶음의 `dropped`는 `records.dropped`에 저장한다 (B0). 기기 상태(B5·B7)에는 보이지 않는다.
 - 가구에 등록되지 않은 기기(B9 전)의 사건과, 배정 전에 생긴 기록으로는 알림을 만들지 않는다. 기기를 다른 가구로 옮길 때는 이전 가구의 열린 알림을 사람이 처리한 뒤 옮긴다 (2026.12.17 결정, I3 10절 21번). 이동 함수 `private.move_device`(B9)는 이전 가구에 그 기기의 열린 알림이 있으면 거절한다.
 
 ### B4·B5·B10 예약 작업
@@ -290,7 +290,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] `alert_actions.actor`(`member`·`system`)와 `type`·`actor` 제약 (I3 5절). actor를 적지 않은 기록은 `system`이다
 - [x] `ack_alert`: 사람마다 확인 기록 하나, `state`는 `open`일 때만 바꾼다. 누가 확인하든 B4의 30분 올림이 멈춘다 (12.17 결정)
 - [x] `close_alert(reason)`: 먼저 닫은 사람 기준, 사유에 `outing` 포함. 기관 단계 `offline` 알림도 사람이 닫는다 (12.17 결정)
-- [x] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령). 서버 쪽은 PR #37(I2 응답의 `commands`)로 구현했다. 기기가 명령을 받아 알림 상태를 푸는 처리는 펌웨어(노정운) 몫이다
+- [x] `close_alert`가 비상·무응답 종료를 기기에 전한다 (I2 `alert_closed` 명령). 서버 쪽은 PR #37(I2 응답의 `commands`)로 구현했다. 기기가 명령을 받아 알림 상태를 푸는 처리는 `fw 0.5.0`에 들어갔다 (H4, PR #70)
 - [x] `request_visit`, `submit_visit_result`, `visit_results` (I3 5·6절, 12.23). 시험은 `tests/database/b7_visit_results.test.sql`
   - `visit_results`는 알림마다 한 행이고, 그 가구의 보호자와 배정된 담당자가 읽는다 (I3 10절 2번)
   - `request_visit`: `open`·`acknowledged`이면 `visit_requested`로 바꾸고, 보호자 단계이면 기관 단계로 올리며 시스템 `notified_agency`를 남긴다. 이미 방문 요청한 알림은 그대로 돌려주고, 닫힌 알림은 `alert_already_closed`다
@@ -307,7 +307,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
   - 비공개 Storage 버킷 `voice`: 크기 640 KiB(16 kHz 모노 16비트 20초 = 640,044바이트) 이하, `audio/wav`·`audio/x-wav`만 받는다. 경로는 `<household_id>/<uuid>.wav`이다
   - `storage.objects` 정책은 경로 앞의 가구 ID(`storage.foldername(name)[1]`)를 `private.member_household_ids()`로 거른다. 올리기(INSERT)는 그 가구의 보호자, 읽기(SELECT, 재생용 `createSignedUrl` 포함)는 그 가구의 보호자·담당자다. 덮어쓰기(UPDATE·`upsert`)와 지우기는 열지 않는다
   - `add_voice_message(p_household_id, p_storage_path, p_duration_ms)`: 그 가구의 보호자만 부른다 (담당자·다른 가구 보호자는 `not_guardian`). 경로 모양과 버킷의 파일을 확인하고(`invalid_path`), 길이를 확인한 뒤(`invalid_input`) 모든 가구가 함께 쓰는 번호(시퀀스 `private.voice_version_seq`)의 다음 값으로 행을 만든다. 같은 경로로 다시 부르면 새 번호 없이 그 행을 돌려준다 (앱의 재시도)
-  - 기기 내려받기: 기기가 묶음에 `voice_version`을 보내고 그 번호가 가구의 지금 음성 번호(가장 큰 번호, 없으면 0)와 다르면 응답의 `voice`에 `{ version, url }`을 준다. 주소는 1시간 유효한 서명 주소다. 지금 펌웨어는 `voice_version`을 보내지 않으므로 `null`이다. `ingest_response`에 `p_voice_version`(기본값 null)을 더했다
+  - 기기 내려받기: 기기가 묶음에 `voice_version`을 보내고 그 번호가 가구의 지금 음성 번호(가장 큰 번호, 없으면 0)와 다르면 응답의 `voice`에 `{ version, url }`을 준다. 주소는 1시간 유효한 서명 주소다. 펌웨어는 `fw 0.6.0`부터 `voice_version`을 보낸다 (H9, PR #72). 보내지 않는 옛 펌웨어에는 `null`이다. `ingest_response`에 `p_voice_version`(기본값 null)을 더했다
   - 음성 번호 규칙 (2026.12.22 구승민 결정, ETag 방식. `20261222024829_voice_version_etag.sql`): 전체 규칙과 경우별 응답 표는 `I2_응답_제안.md` 5절이다
     - 번호는 가구마다 세지 않고 모든 가구가 함께 쓴다 (1부터 2³¹-1까지, 0은 "펌웨어 내장 음성만"). 한 가구 안에서 1, 2, 3으로 이어지지 않을 수 있다. 고유 조건도 가구별에서 전체로 바꿨다
     - 서버는 기기 번호가 가구의 지금 음성 번호와 같은지만 본다. 같으면 `null`, 다르면 지금 음성을 준다 (기기 번호가 더 커도 준다)
@@ -315,7 +315,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
     - 바꾼 까닭: 앞의 규칙(가구마다 1부터, 더 큰 번호만)으로는 기기를 다른 가구로 옮기면(B9) 새 가구의 음성을 받지 못하거나 앞 가구의 음성이 기기에 남았다
     - 이미 있는 행은 가구끼리 번호가 겹칠 때만 마이그레이션이 새로 매긴다. `add_voice_message`의 인자·이름·오류는 그대로다 (돌려주는 `version`의 뜻만 바뀐다)
   - 시험은 `tests/database/b8_voice.test.sql`(버킷·정책·`add_voice_message`·번호), `i2_response.test.sql` 6절(기기 응답, 옮긴 기기), `functions/tests/ingest-test.ts`(서명 주소, `url: null`)다
-- [ ] B8 후속: 요청(I1) `openapi.yaml`에 `voice_version`을 더하는 하드웨어 문서 PR, 펌웨어의 내려받기(H9), I3 6절 표에 `add_voice_message` 더하기, `device_status.voice_version`(기기 반영 여부, I3 8절)
+- [ ] B8 후속: 요청(I1) `openapi.yaml`에 `voice_version`을 더하는 하드웨어 문서 PR(#58), `device_status.voice_version`(기기 반영 여부, I3 8절)
 - [x] B9: QR의 기기 ID로 기기를 가구에 등록한다. `register_device`가 등록 코드(해시만 저장, 한 번 쓰면 무효)를 확인하고 가구를 만들고, 보호자와 기기를 연결한다. 기기 추가(`private.add_device`)가 기기 토큰과 등록 코드를 함께 만든다 (2026.12.21 운영자 결정)
 - [x] B9: 기기 이동 함수(`private.move_device`). 이전 가구에 그 기기의 열린 알림이 있으면 거절하고, 운영 절차서에 순서를 적는다 (I3 제안 10절 21번)
 
@@ -342,7 +342,7 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] I2 응답: `ingest_response`가 모든 응답에 `settings`(`night_from_min`·`night_to_min`·`idle_limit_min`·`away_until`)를 넣고 수신 함수가 전한다
 - [x] B5: 부재 중 연결 끊김 알림 멈춤 (위 B4·B5 절)
 - [x] 시험: `tests/database/b14_household_settings.test.sql`, `i2_response.test.sql`(응답 전체에 기본 settings), `functions/tests/ingest-test.ts`
-- [ ] 후속: `openapi.yaml`의 `IngestResponse`에 `settings` (하드웨어 문서), I3 6절 표에 함수·뷰 더하기 (프론트 합의), 앱·대시보드·펌웨어 적용 확인
+- [ ] 후속: I3 6절 표에 함수·뷰 더하기 (프론트 합의), 앱·대시보드·펌웨어 적용 확인
 
 ### AI 브리핑·채팅 (PRD 번호 없음, 2026-12-28 구승민 결정으로 진행)
 
