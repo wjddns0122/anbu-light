@@ -6,7 +6,6 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
-import '../../../core/widgets/app_actions.dart';
 import '../../../core/widgets/app_bars.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_icon.dart';
@@ -131,7 +130,7 @@ class SettingsScreen extends ConsumerWidget {
               SettingsRow(
                 icon: AppIcons.shieldCheck,
                 label: '개인정보 · 수집 항목',
-                onTap: () => notReady(context),
+                onTap: () => context.go(Routes.settingsPrivacy),
               ),
               SettingsRow(
                 icon: AppIcons.logOut,

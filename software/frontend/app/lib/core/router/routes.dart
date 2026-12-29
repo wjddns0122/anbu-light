@@ -30,6 +30,7 @@ abstract final class Routes {
   static const settingsWifi = '/settings/wifi';
   static const settingsTextSize = '/settings/text-size';
   static const settingsNotifications = '/settings/notifications';
+  static const settingsPrivacy = '/settings/privacy';
 
   /// C6 생활 시간 (F14). 고칠 가구(`RegisteredHousehold`)를 `extra`로 넘긴다.
   static const settingsLife = '/settings/life';
