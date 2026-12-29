@@ -1,9 +1,10 @@
 # AI 브리핑·채팅
 
-상태: PRD 번호 없음 (2026-12-28 구승민 결정으로 진행). 1단계(문장, Gemini, 검사)와 2단계(DB 조회, `briefing`·`chat` 함수)를 만들었다. 대시보드 화면은 아직 없다.
+상태: PRD 번호 없음 (2026-12-28 구승민 결정으로 진행). 1단계(문장, Gemini, 검사)와 2단계(DB 조회, `briefing`·`chat` 함수), 5단계(`mcp` 함수)를 만들었다. 대시보드 화면은 아직 없다.
 
 - 화면을 만들 때는 [7절 대시보드에서 부르기](#7-대시보드에서-부르기)만 보면 된다.
 - 켜고 끄는 법과 문제가 생겼을 때 볼 곳은 [8절](#8-켜기-끄기-문제-찾기)이다.
+- 같은 조회 도구를 MCP로 여는 함수와 시연 순서는 [9절](#9-mcp로-여는-조회-도구)이다.
 - 화면 약속(I3)에 넣는 것은 프론트 합의 뒤에 한다. 그 전까지 요청과 응답의 기준은 이 문서다.
 
 기관 담당자가 대시보드를 열면 먼저 볼 집과 까닭을 요약해 보이고, 정해진 질문 다섯 가지에 답한다. 집과 알림을 센 말, 순서, 답은 서버가 쓴다. AI(Gemini)는 할 일이 남은 집의 상황을 잇고 줄이는 것과 모호한 질문 고르기만 한다. 비상 알림은 이 코드와 상관없다.
@@ -48,7 +49,7 @@
 |---|---|---|
 | `GEMINI_API_KEY` | Gemini 키 (비밀값) | AI를 부르지 않는다 (`no_key`) |
 | `GEMINI_MODEL` | 모델 | `gemini-3.5-flash-lite` |
-| `AI_HOUSEHOLD_IDS` | AI로 문장을 보내도 되는 가구 ID, 쉼표로 나눈다 | 아무 가구도 보내지 않는다 (`no_allowed_households`) |
+| `AI_HOUSEHOLD_IDS` | AI로 문장을 보내도 되는 가구 ID, 쉼표로 나눈다. `mcp`에서는 적힌 순서가 이름(가구 A, B…)이 된다 | 아무 가구도 보내지 않는다 (`no_allowed_households`) |
 
 요청은 Interactions API(`store: false`, `response_format`, `thinking_level: minimal`)를 쓴다. AI에 쓰는 시간은 다시 쓰게 하는 것까지 합쳐 4초다 (`AI_BUDGET_MS`). 5초 안에 끝나도록 DB 조회에 1초를 남긴 것이다.
 
@@ -148,10 +149,11 @@ OUT=~/anbu-ai-eval && mkdir -p "$OUT" && deno run --env-file="$HOME/.config/anbu
 
 4차에서 규칙이 고른 질문은 3개, Gemini가 고른 질문은 37개다. 위급 질문 5개 가운데 2개를 Gemini가 의료로 골랐고, 그때 의료 안내에는 119가 없었다. 지금은 모든 안내에 119가 있다.
 
-함수의 시험은 셋이다. 앞의 둘은 네트워크 없이 돈다.
+함수의 시험은 넷이다. 앞의 셋은 네트워크 없이 돈다.
 
 ```bash
 deno test software/backend/supabase/functions/tests/briefing-functions-test.ts
+deno test software/backend/supabase/functions/tests/mcp-test.ts
 deno test --no-check software/backend/supabase/functions/tests/briefing-stats-test.ts
 # 권한 시험: supabase start 뒤에, functions/.env에 GEMINI_API_KEY가 없는 상태로
 deno test --allow-net --allow-env --allow-read --allow-sys --allow-run=supabase software/backend/supabase/functions/tests/briefing-local-test.ts
@@ -362,3 +364,97 @@ type AiErrorCode =
 | `unavailable:timeout` | 조회가 4초를 넘었다. DB 상태를 본다 |
 | `unavailable:<표>:<코드>` | 그 표를 읽지 못했다. `42501`은 권한, `incomplete`는 줄 수가 맞지 않은 것이다 |
 | `unavailable:auth:<상태>` | 인증 서버가 답하지 않는다 |
+
+## 9. MCP로 여는 조회 도구
+
+`mcp` 함수는 채팅의 다섯 질문과 같은 사실 문장을 MCP(Model Context Protocol) 도구로 준다. 1.11 시연에서 "에이전트가 도구를 불러 답한다"를 개발자용 시험 도구(MCP Inspector)로 보여 주는 데 쓴다. Gemini는 부르지 않는다. 코드는 `functions/mcp/handler.ts`다.
+
+### 주는 것과 주지 않는 것
+
+| 도구 | 질문 | 인자 |
+|---|---|---|
+| `attention` | 지금 확인이 필요한 집은? | 없음 |
+| `household_status` | 가구 A는 지금 어때? | `household` |
+| `weekly_alerts` | 이번 주 알림을 정리해 줘 | 없음 |
+| `activity` | 가구 A의 최근 활동은? | `household` |
+| `visit_pending` | 방문 결과가 아직 없는 집은? | 없음 |
+
+도구의 답은 부른 쪽의 AI 회사로 나간다고 보고 막는다.
+
+- **`AI_HOUSEHOLD_IDS`에 있고, 로그인한 담당자가 맡은 집만 준다.** 비어 있으면 DB를 읽지 않고 "볼 수 있는 집이 없습니다"라고 답한다. 모든 수도 이 집들만 센 것이다.
+- 맡은 집 가운데 뺀 집이 있으면 "설정에 없는 집은 넣지 않았습니다"라고 적는다. 몇 곳인지, 이름과 상태는 주지 않는다.
+- **집 이름은 `AI_HOUSEHOLD_IDS`에 적힌 순서로 붙인다** (첫 번째가 가구 A). 상태나 배정이 바뀌어도, 누가 불러도 같은 이름이다. 그래서 담당자가 맡지 않은 집의 이름은 건너뛴다 (가구 A, 가구 C). 새 집은 설정의 맨 뒤에 붙인다. 중간에 끼우거나 빼면 뒤의 이름이 바뀐다.
+- 별칭, 가구 ID, 전화번호, 메모, 보호자 이름, 기기 번호는 주지 않는다. 별칭을 인자로 넣어도 찾지 못한다.
+- 답마다 119 안내와 "위급을 판단하지 않습니다"가 붙는다.
+- 쓰기, 자유 SQL, 원본 기록을 주는 도구는 없다.
+
+### 연결과 권한
+
+- 주소는 `https://<프로젝트 ref>.supabase.co/functions/v1/mcp`이고, 상태 없는 Streamable HTTP다. 공식 SDK(`@modelcontextprotocol/server` 2.6.0)를 쓰고, 2026-07-28 규격과 그 전의 초기화 방식을 모두 받는다. 배포할 때마다 새로 받으므로 버전을 고정했다.
+- 담당자의 로그인 토큰을 `Authorization: Bearer`로 보낸다. 없거나 틀리면 401, 담당자가 아니면 403이고, 초기화와 도구 목록도 같다. 외부 AI 앱에서 로그인하는 방식(OAuth)은 없다.
+- 웹 화면(`Origin`이 있는 요청)에서는 부를 수 없다 (403).
+- 자료를 읽지 못하면 HTTP는 200이고 도구의 답이 오류(`isError`)다. "알림이 없거나 정상이라는 뜻이 아닙니다"라고 적는다.
+
+참고: [Streamable HTTP 규격](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), [Supabase의 MCP 안내](https://supabase.com/docs/guides/ai-tools/byo-mcp), [MCP Inspector](https://modelcontextprotocol.io/docs/tools/inspector)
+
+### 시연 순서
+
+**준비 (전날까지).** 8절대로 `AI_HOUSEHOLD_IDS`에 지어낸 시연용 가구 ID를 넣는다. 시연용 담당자의 이메일과 비밀번호, 프로젝트 주소와 publishable 키(대시보드의 Settings → API Keys)를 준비한다. [Node.js](https://nodejs.org) 22.23.4 이상(22.x), 24.22.1 이상(24.x), 26.12.1 이상 가운데 하나를 깐다. `node --version`으로 본다.
+
+> **로그인 토큰은 비밀번호처럼 다룬다.** 가진 사람은 그 담당자가 볼 수 있는 것을 모두 읽는다. 채팅, 문서, 저장소에 붙이지 않는다. 1번과 2번은 **화면 공유를 켜기 전에** 끝내고, 터미널과 Inspector의 서버 설정·Network 화면은 공유하지 않는다. 시범 운영 담당자의 계정은 쓰지 않는다.
+
+**1. 토큰을 얻는다.** 터미널(맥의 zsh)에서 한 줄씩 넣는다. 비밀번호는 화면에 보이지 않고, 토큰도 보이지 않게 변수에만 담는다.
+
+```bash
+URL=https://<프로젝트 ref>.supabase.co
+KEY=<publishable 키>
+EMAIL=<시연용 담당자 이메일>
+read -s "PW?비밀번호: "
+TOKEN=$(printf '{"email":"%s","password":"%s"}' "$EMAIL" "$PW" | curl -s "$URL/auth/v1/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' --data @- | python3 -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))'); unset PW
+echo "토큰 길이: ${#TOKEN}"
+```
+
+길이가 수백이면 된다. 0이면 이메일, 비밀번호, 키 가운데 하나가 틀렸다. 비밀번호에 `"`나 `\`가 있으면 되지 않는다. 토큰은 1시간 뒤에 끝난다. **시연 직전에 새로 얻는다.**
+
+**2. Inspector를 켠다.** 같은 터미널에서 한다. 이렇게 켜면 토큰이 설정 파일에 저장되지 않는다. 화면에서 서버를 직접 더하면 토큰이 `~/.mcp-inspector/mcp.json`에 그대로 남으므로 그렇게 하지 않는다.
+
+```bash
+npx --yes @modelcontextprotocol/inspector@2.21.0 --server-url "$URL/functions/v1/mcp" --transport http --header "Authorization: Bearer $TOKEN"
+```
+
+터미널에 나온 `http://127.0.0.1:6274?MCP_INSPECTOR_API_TOKEN=…` 주소를 브라우저로 연다. 서버를 연결하고 Tools 탭을 연다. 도구 다섯 개가 보이면 된다.
+
+**3. 여기서부터 화면을 공유하고 도구를 부른다.** 도구를 고르고 칸을 채운 뒤 실행한다.
+
+| 보여 줄 질문 | 도구와 인자 | 말할 것 |
+|---|---|---|
+| 지금 확인이 필요한 집은? | `attention` | 집을 "가구 A"로 가려서 준다. 119 안내가 늘 붙는다 |
+| 그 집은 지금 어때? | `household_status`, `household`에 앞의 답에 나온 이름 | 앞의 답을 보고 다음 도구를 부르는 것이 에이전트가 하는 일이다 |
+| 이번 주 알림을 정리해 줘 | `weekly_alerts` | 숫자는 AI가 아니라 서버가 셌다 |
+
+**4. 끝나면** 터미널에서 `Ctrl+C`로 끄고 `unset TOKEN`을 한다.
+
+화면이 되지 않으면 1번 뒤에 명령줄로 같은 것을 보여 준다 (명령에는 `$TOKEN`이라는 글자만 보인다).
+
+```bash
+npx --yes @modelcontextprotocol/inspector@2.21.0 --cli "$URL/functions/v1/mcp" --transport http --header "Authorization: Bearer $TOKEN" --method tools/list
+npx --yes @modelcontextprotocol/inspector@2.21.0 --cli "$URL/functions/v1/mcp" --transport http --header "Authorization: Bearer $TOKEN" --method tools/call --tool-name attention
+npx --yes @modelcontextprotocol/inspector@2.21.0 --cli "$URL/functions/v1/mcp" --transport http --header "Authorization: Bearer $TOKEN" --method tools/call --tool-name household_status --tool-arg 'household=가구 A'
+```
+
+### 막혔을 때
+
+기록은 Edge Functions → `mcp` → Logs에 있다. 도구를 부르거나 거절할 때마다 한 줄이 남고, 도구 이름, 걸린 시간, 오류 코드만 있다. 초기화와 도구 목록이 성공한 것은 남기지 않는다.
+
+| 보이는 것 | 까닭과 할 일 |
+|---|---|
+| Inspector가 OAuth 로그인을 하려 함, `auth_required`, 기록에 `unauthorized` | 토큰이 틀렸거나 1시간이 지났다. 1번부터 다시 한다 |
+| 403, `not_staff` | 담당자 계정이 아니다 |
+| "볼 수 있는 집이 없습니다" | `AI_HOUSEHOLD_IDS`가 비었거나, 그 담당자가 맡은 집이 설정에 없다 |
+| "설정에 없는 집은 넣지 않았습니다" | 시연용 담당자에게 설정에 없는 집이 배정되어 있다. 답은 맞다 |
+| `unknown_household` | 답 첫머리의 "볼 수 있는 집"에 있는 이름을 넣는다 |
+| "자료를 모두 읽지 못했습니다", `unavailable:…` | 8절의 표와 같다 |
+| 405, `method_not_allowed` | Inspector가 연결할 때 GET을 한 번 해 본다. 정상이다 |
+| 404 | 함수가 아직 배포되지 않았거나 주소가 틀렸다 |
+
+끄려면 `AI_HOUSEHOLD_IDS`를 비운다. 브리핑과 채팅도 함께 AI를 쓰지 않게 된다.
