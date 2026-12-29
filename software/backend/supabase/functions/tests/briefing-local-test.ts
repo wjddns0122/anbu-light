@@ -1,4 +1,4 @@
-// briefing·chat의 권한 시험. 진짜 로컬 스택(로그인, 접근 정책, API의 1000줄 한도)으로 돈다. 자료는 모두 지어낸 것이고 끝나면 지운다.
+// briefing·chat·mcp의 권한 시험. 진짜 로컬 스택(로그인, 접근 정책, API의 1000줄 한도)으로 돈다. 자료는 모두 지어낸 것이고 끝나면 지운다.
 // - 권한: 켜져 있는 함수를 주소로 부른다 (config.jsonc의 verify_jwt까지 본다).
 // - Gemini로 나가는 본문: 같은 처리 코드를 이 시험 안에서 HTTP로 열고, Gemini만 가짜로 바꾼다. DB와 로그인은 진짜다.
 // 실행 (저장소 루트, supabase start 뒤, functions/.env에 GEMINI_API_KEY가 없어야 한다):
@@ -13,6 +13,7 @@ import { connectAsCaller } from "../_shared/staff-db.ts";
 import type { StaffDeps } from "../_shared/staff-function.ts";
 import { handle as briefing } from "../briefing/handler.ts";
 import { handle as chat } from "../chat/handler.ts";
+import { handle as mcp } from "../mcp/handler.ts";
 
 // 키는 여기서만 읽고 화면에 내지 않는다.
 const status = await new Deno.Command("supabase", { args: ["status", "--workdir", "software/backend", "-o", "json"], stderr: "null" }).output();
@@ -138,11 +139,15 @@ async function clean() {
 const call = (url: string, token: string | null, body: unknown) =>
   fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", apikey: local.PUBLISHABLE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", apikey: local.PUBLISHABLE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   });
 const url = (fn: string) => `${local.API_URL}/functions/v1/${fn}`;
 const CALLS: [string, unknown][] = [["briefing", { kind: "daily" }], ["chat", { question: "지금 확인이 필요한 집은?" }]];
+
+const tool = (name: string, args: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
+/** 로그인과 역할을 보는 시험에는 mcp도 넣는다. */
+const AUTH_CALLS: [string, unknown][] = [...CALLS, ["mcp", tool("attention")]];
 
 /** 예전 방식(비밀값, HS256)으로 서명한 로그인 토큰. */
 async function legacyToken(sub: string, secondsLeft: number): Promise<string> {
@@ -163,7 +168,7 @@ function assertClean(text: string, others: Home[]) {
 }
 
 Deno.test({
-  name: "briefing·chat 권한 (로컬 스택)",
+  name: "briefing·chat·mcp 권한 (로컬 스택)",
   sanitizeResources: false, // DB 연결과 로그인 클라이언트는 파일 끝까지 쓴다
   sanitizeOps: false,
   async fn(t) {
@@ -179,7 +184,7 @@ Deno.test({
           ["만료", await legacyToken(users.staff1, -60)], ["없는 사람", await legacyToken(crypto.randomUUID(), 600)],
           ["공개 키", local.PUBLISHABLE_KEY], ["예전 anon 키", local.ANON_KEY], ["service_role 키", local.SERVICE_ROLE_KEY], ["로그아웃한 토큰", out.token],
         ];
-        for (const [fn, body] of CALLS) {
+        for (const [fn, body] of AUTH_CALLS) {
           for (const [what, token] of wrong) {
             const res = await call(url(fn), token, body);
             assertEquals([res.status, await res.json()], [401, { error: "unauthorized" }], `${fn}: ${what}`);
@@ -188,7 +193,7 @@ Deno.test({
       });
 
       await t.step("보호자는 403", async () => {
-        for (const [fn, body] of CALLS) {
+        for (const [fn, body] of AUTH_CALLS) {
           const res = await call(url(fn), tokens.guardian, body);
           assertEquals([res.status, await res.json()], [403, { error: "not_staff" }]);
         }
@@ -278,6 +283,56 @@ Deno.test({
         const { answer } = await (await call(url("chat"), tokens.staff1, { question: "방문 결과가 아직 없는 집은?" })).json() as ChatResult;
         assertEquals([answer.length, answer[0]], [2, "방문 결과가 아직 없는 집은 1곳입니다."]);
         assertStringIncludes(answer[1], MINE[2].alias);
+      });
+
+      await t.step("mcp는 설정에 있고 맡은 집만 가린 이름으로 준다", async () => {
+        // 켜져 있는 함수에는 설정이 없다. 어떤 집의 자료도 주지 않는다. 예전 서명의 토큰도 된다.
+        for (const token of [tokens.staff1, await legacyToken(users.staff1, 600)]) {
+          const res = await call(url("mcp"), token, tool("attention"));
+          const text = await res.text();
+          assertEquals(res.status, 200);
+          assertStringIncludes(text, "볼 수 있는 집이 없습니다");
+          assertClean(text, HOMES);
+        }
+        // 담당자 1의 집 두 곳과 다른 담당자의 집을 설정에 넣는다.
+        const secret: Record<string, string> = { ...env, AI_HOUSEHOLD_IDS: [MINE[2], OTHER, MINE[0]].map((h) => h.id).join(",") };
+        const deps: StaffDeps = {
+          env: (name) => secret[name],
+          connect: (token, signal) => connectAsCaller((name) => secret[name], token, signal),
+          fetch: () => Promise.reject(new Error("Gemini를 부르면 안 된다")),
+          now: () => new Date(),
+          log: () => {},
+        };
+        const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (req) => mcp(req, deps));
+        const ask = async (token: string, name: string, household?: string) => {
+          const res = await call(`http://127.0.0.1:${server.addr.port}/mcp`, token, tool(name, household ? { household } : {}));
+          assertEquals(res.status, 200);
+          const text = await res.text();
+          for (const h of HOMES) for (const value of [h.alias, h.id]) assertFalse(text.includes(value));
+          return text;
+        };
+        try {
+          const all = [
+            await ask(tokens.staff1, "attention"), await ask(tokens.staff1, "weekly_alerts"), await ask(tokens.staff1, "visit_pending"),
+            await ask(tokens.staff1, "household_status", "가구 A"), await ask(tokens.staff1, "activity", "가구 A"),
+            await ask(tokens.staff1, "household_status", "가구 B"), await ask(tokens.staff1, "activity", "가구 B"),
+          ];
+          for (const text of all) {
+            assertStringIncludes(text, "볼 수 있는 집: 가구 A, 가구 C.");
+            assertStringIncludes(text, "설정에 없는 집은 넣지 않았습니다");
+            assertClean(text, [MINE[1], MINE[3], OTHER]);
+          }
+          assertStringIncludes(all[0], "지금 확인이 필요한 집은 1곳입니다.");
+          assertStringIncludes(all[2], "방문 결과가 아직 없는 집은 1곳입니다.");
+          assertStringIncludes(all[3], `${MINE[2].temp}도`);
+          assertStringIncludes(all[4], `하루 평균 ${MINE[2].motion * 24}회`);
+          for (const text of all.slice(5)) assertStringIncludes(text, "찾지 못했습니다");
+          // 같은 집은 누가 불러도 같은 이름이다.
+          assertStringIncludes(await ask(tokens.staff2, "household_status", "가구 B"), `${OTHER.temp}도`);
+          assertStringIncludes(await ask(tokens.staff0, "attention"), "볼 수 있는 집이 없습니다");
+        } finally {
+          await server.shutdown();
+        }
       });
 
       await t.step("Gemini로 나가는 본문에 별칭, 번호, 메모, 기기 ID, 설정에 없는 집의 것이 없다", async () => {
