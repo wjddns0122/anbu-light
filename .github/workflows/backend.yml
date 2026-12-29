@@ -43,8 +43,8 @@ jobs:
         run: supabase test db --workdir software/backend
 
   # 함수 단위 시험 (DB·FCM·기상청은 흉내 낸다). B6 push, I2 수신(ingest), B10 특보(weather), B13 음성 바로 보내기(voice-push),
-  # AI 브리핑·채팅의 안쪽 코드(_shared/briefing, 가짜 AI만 쓴다. 진짜 Gemini 평가 briefing-eval.ts는 돌리지 않는다)
-  # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts software/backend/supabase/functions/tests/briefing-facts-test.ts software/backend/supabase/functions/tests/briefing-summary-test.ts software/backend/supabase/functions/tests/briefing-chat-test.ts
+  # AI 브리핑·채팅(_shared/briefing과 briefing·chat 함수의 입구, 가짜 AI만 쓴다. 진짜 Gemini 평가 briefing-eval.ts는 돌리지 않는다)
+  # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts software/backend/supabase/functions/tests/briefing-facts-test.ts software/backend/supabase/functions/tests/briefing-summary-test.ts software/backend/supabase/functions/tests/briefing-chat-test.ts software/backend/supabase/functions/tests/briefing-functions-test.ts
   function-test:
     name: 함수 시험 (Deno)
     runs-on: ubuntu-latest
@@ -62,9 +62,39 @@ jobs:
           deno check --config software/backend/supabase/functions/ingest/deno.json software/backend/supabase/functions/ingest/index.ts
           deno check --config software/backend/supabase/functions/weather/deno.json software/backend/supabase/functions/weather/index.ts
           deno check --config software/backend/supabase/functions/voice-push/deno.json software/backend/supabase/functions/voice-push/index.ts
+          deno check --config software/backend/supabase/functions/briefing/deno.json software/backend/supabase/functions/briefing/index.ts
+          deno check --config software/backend/supabase/functions/chat/deno.json software/backend/supabase/functions/chat/index.ts
 
       - name: 단위 시험
-        run: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts software/backend/supabase/functions/tests/briefing-facts-test.ts software/backend/supabase/functions/tests/briefing-summary-test.ts software/backend/supabase/functions/tests/briefing-chat-test.ts
+        run: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts software/backend/supabase/functions/tests/briefing-facts-test.ts software/backend/supabase/functions/tests/briefing-summary-test.ts software/backend/supabase/functions/tests/briefing-chat-test.ts software/backend/supabase/functions/tests/briefing-functions-test.ts
+
+      # 대시보드의 계산(stats-view.ts)과 견준다. 대시보드의 형이 아이콘(svg)까지 이어져 형 검사 없이 돌린다.
+      - name: 대시보드 통계와 같은 정의인지
+        run: deno test --no-check software/backend/supabase/functions/tests/briefing-stats-test.ts
+
+  # 진짜 로컬 스택(로그인, 접근 정책, API)으로 보는 briefing·chat 권한 시험. 컨테이너를 여럿 받아 오래 걸리므로 따로 돌린다.
+  # 클라우드 반영(db-push)은 이 작업을 기다리지 않는다. PR에서 통과한 뒤에 병합한다.
+  function-auth-test:
+    name: 함수 권한 시험 (로컬 스택)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0 # db-test와 같은 버전
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      # 시작하면서 키를 출력하므로 화면에 내지 않는다. 쓰지 않는 컨테이너는 뺀다 (storage는 마이그레이션이 쓴다).
+      - name: 로컬 스택 시작
+        run: supabase start --workdir software/backend -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector > /dev/null
+
+      - name: 권한 시험
+        run: deno test --allow-net --allow-env --allow-read --allow-sys --allow-run=supabase software/backend/supabase/functions/tests/briefing-local-test.ts
 
   changes:
     name: 반영할 변경 확인
