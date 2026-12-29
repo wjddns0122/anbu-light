@@ -49,6 +49,8 @@ void _screens(double scale, TextSize size, String name) {
     Routes.settingsNotifications,
     Routes.settingsProfile,
     Routes.settingsTextSize,
+    Routes.settingsLife,
+    Routes.settingsPrivacy,
   ];
 
   for (final path in signedOut) {

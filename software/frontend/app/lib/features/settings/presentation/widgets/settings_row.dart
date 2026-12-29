@@ -16,6 +16,8 @@ class SettingsRow extends StatelessWidget {
     this.onTap,
     this.showChevron = true,
     this.danger = false,
+    this.minHeight = AppSize.buttonSm,
+    this.wideTrailing = false,
   });
 
   final AppIcons icon;
@@ -28,12 +30,31 @@ class SettingsRow extends StatelessWidget {
   final bool showChevron;
   final bool danger;
 
+  /// 줄의 최소 높이. 값을 고르는 줄(C6)은 누르는 곳을 48로 둔다.
+  final double minHeight;
+
+  /// 오른쪽 요소가 긴 글(요약)이면 true: 한 줄에 들어가면 이름과 양 끝에 두고,
+  /// 글자를 키워 들어가지 않으면 이름 아래 줄로 내린다 (이름이 쪼개지지 않는다).
+  final bool wideTrailing;
+
   @override
   Widget build(BuildContext context) {
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: danger
+              ? AppText.body15.withColor(AppColors.red700)
+              : AppText.body15,
+        ),
+        if (detail case final d?) Text(d, style: AppText.caption12.muted),
+      ],
+    );
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: AppSize.buttonSm),
+        constraints: BoxConstraints(minHeight: minHeight),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.s14),
           child: Row(
@@ -44,22 +65,23 @@ class SettingsRow extends StatelessWidget {
                 size: AppIconSize.lg,
                 color: danger ? AppColors.red600 : AppColors.mutedForeground,
               ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: danger
-                          ? AppText.body15.withColor(AppColors.red700)
-                          : AppText.body15,
+              if (wideTrailing)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.s6),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpace.s12,
+                      runSpacing: AppSpace.s2,
+                      children: [name, ?trailing],
                     ),
-                    if (detail case final d?)
-                      Text(d, style: AppText.caption12.muted),
-                  ],
-                ),
-              ),
-              ?trailing,
+                  ),
+                )
+              else ...[
+                Expanded(child: name),
+                ?trailing,
+              ],
               if (showChevron)
                 const AppIcon(
                   AppIcons.chevronRight,

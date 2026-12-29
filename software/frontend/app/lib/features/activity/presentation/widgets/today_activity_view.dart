@@ -11,8 +11,8 @@ import '../../../../core/widgets/charts/chart_parts.dart';
 import '../../../../core/widgets/form_fields.dart';
 import '../../../../core/widgets/layout.dart';
 import '../../../../core/widgets/segmented_tabs.dart';
-import '../../../home/data/home_presenter.dart'
-    show nightFrom, nightTo, tempLow;
+import '../../../home/data/home_presenter.dart' show tempLow;
+import '../../../life_settings/data/life_settings_presenter.dart';
 import '../../domain/activity_models.dart';
 
 /// 하루 막대 수 (0시~24시)
@@ -26,6 +26,17 @@ const _dayHours = 24;
     v.fold(lo, (m, x) => x - 1 < m ? x - 1 : m),
     v.fold(hi, (m, x) => x + 1 > m ? x + 1 : m),
   );
+}
+
+/// 주무시는 시간 [from]~[to](0시부터 분)을 하루 막대(시간 칸) 위의 띠로.
+/// 자정을 넘으면 0시부터와 24시까지 두 띠다. 10분 단위라 칸 중간에서 끝날 수 있다.
+List<ChartBand> _nightBands(int from, int to) {
+  double at(int minute) => minute / 60;
+  ChartBand band(double a, double b) =>
+      ChartBand(from: a, to: b, color: AppColors.zinc100);
+  return from < to
+      ? [band(at(from), at(to))]
+      : [if (to > 0) band(0, at(to)), band(at(from), _dayHours.toDouble())];
 }
 
 /// C2 최근 활동 · 오늘
@@ -100,27 +111,20 @@ class _TodayActivityViewState extends State<TodayActivityView> {
                 gap: AppSpace.s2,
                 emptyColor: AppColors.zinc300,
                 colorAt: (i) => i == d.nowIndex ? AppColors.chart4 : null,
-                // 기기의 밤 시간 (수면을 판정하지는 않는다, I3 7절)
-                bands: const [
-                  ChartBand(from: 0, to: nightTo, color: AppColors.zinc100),
-                  ChartBand(
-                    from: nightFrom,
-                    to: _dayHours,
-                    color: AppColors.zinc100,
-                  ),
-                ],
+                // 가구의 주무시는 시간 (F14, 수면을 판정하지는 않는다, I3 7절)
+                bands: _nightBands(d.nightFrom, d.nightTo),
               ),
               const ChartAxis(labels: ['0시', '6시', '12시', '18시', '24시']),
-              const Wrap(
+              Wrap(
                 spacing: AppSpace.s14,
                 children: [
-                  LegendItem(color: AppColors.chart2, label: '움직임'),
-                  LegendItem(color: AppColors.zinc300, label: '기록 없음'),
+                  const LegendItem(color: AppColors.chart2, label: '움직임'),
+                  const LegendItem(color: AppColors.zinc300, label: '기록 없음'),
                   LegendItem(
                     color: AppColors.zinc200,
-                    label: '밤 $nightFrom~$nightTo시',
+                    label: '주무시는 시간 ${nightRangeShort(d.nightFrom, d.nightTo)}',
                   ),
-                  LegendItem(color: AppColors.chart4, label: '지금'),
+                  const LegendItem(color: AppColors.chart4, label: '지금'),
                 ],
               ),
               if (d.notice case final notice?)

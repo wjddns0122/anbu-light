@@ -11,6 +11,7 @@ import '../../alerts/data/alert_presenter.dart';
 import '../../alerts/data/alert_rows.dart';
 import '../../home/data/home_presenter.dart';
 import '../../home/data/home_rows.dart';
+import '../../life_settings/domain/life_settings.dart';
 import '../domain/activity_models.dart';
 
 /// 7일 그래프의 날 수 (오늘 포함)
@@ -73,6 +74,7 @@ TodayActivity presentToday(
   bool testMode = false,
   bool activityPending = false,
   DateTime? installedAt,
+  LifeSettings settings = LifeSettings.defaults,
 }) {
   final start = kstDayStart(now);
   final n = hourOf(now).difference(start).inHours + 1;
@@ -121,8 +123,9 @@ TodayActivity presentToday(
   final endedCovered = today.any(
     (x) => x.covered && x.hour.isBefore(hourOf(now)),
   );
+  // 가구의 주무시는 시간에 걸친 시간이 있으면 "밤 포함" (F14)
   final night = [for (var i = restFrom; i < restFrom + restHours; i++) i]
-      .any(isNightHour);
+      .any(settings.nightTouchesHour);
 
   final t = h.tempC;
   final rh = h.humidity;
@@ -178,6 +181,8 @@ TodayActivity presentToday(
       period: '오늘',
       empty: '오늘 받은 움직임 기록이 아직 없어요',
     ),
+    nightFrom: settings.nightFrom,
+    nightTo: settings.nightTo,
   );
 }
 
