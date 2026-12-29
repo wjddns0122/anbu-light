@@ -276,6 +276,31 @@ class MissTest(unittest.TestCase):
         result = run(cloud)
         self.assertEqual((whats(result), result.counts["events"], result.counts["events_merged"]), ([], 2, 1))
 
+    def test_new_emergency_after_release_is_not_merged(self):
+        boot = home("dev-a", f"{DAY} 07:00", f"{DAY} 12:00")
+        for clock, name in (("09:00", "emergency"), ("09:05", "emergency"), ("09:30", "alert_closed"), ("10:00", "emergency")):
+            boot.add(f"{DAY} {clock}", "event", name=name)
+        cloud = one_house(boot)
+        cloud.add_alert("house-a", "dev-a", "emergency", f"{DAY} 09:00", seq=seq_of(boot, "emergency"), actions=("emergency_repeated",))
+        result = run(cloud)
+        self.assertEqual((result.counts["events_merged"], [s.start for s in result.suspects]), (1, [at(f"{DAY} 10:00")]))
+
+    def test_going_out_later_does_not_excuse_a_missing_offline_alert(self):
+        cloud = one_house(home("dev-a", f"{DAY} 07:00", f"{DAY} 09:00"), home("dev-a", f"{DAY} 15:00", f"{DAY} 16:00", boot_id=2))
+        cloud.add_settings("house-a", f"{DAY} 12:00", away_until=f"{DAY} 14:30")
+        self.assertEqual(whats(run(cloud)), ["1시간 넘게 끊겼는데 끊김 알림 없음"])
+
+    def test_state_is_carried_over_the_start_of_the_period(self):
+        """기간 전날 이미 알린 고온과 비상은 자정 뒤에 다시 알리지 않는다."""
+        boot = home("dev-a", "2026-12-29 20:00", f"{DAY} 18:00", [("2026-12-29 21:00", f"{DAY} 18:00")])
+        for _, fields in boot.items:
+            if fields["type"] == "env":
+                fields["temp_c"] = 34.0
+        boot.add("2026-12-29 20:30", "event", name="temp_high").add("2026-12-29 21:00", "event", name="emergency")
+        result = run(one_house(boot))
+        self.assertEqual((whats(result), result.counts["idle_busy"], result.counts["events"]), ([], 1, 0))
+        self.assertEqual(result.units[0].start, at(f"{DAY} 00:00"))
+
     def test_offline_without_alert(self):
         cloud = one_house(home("dev-a", f"{DAY} 07:00", f"{DAY} 10:00"), home("dev-a", f"{DAY} 12:00", f"{DAY} 13:00", boot_id=2))
         self.assertEqual(whats(run(cloud)), ["1시간 넘게 끊겼는데 끊김 알림 없음"])

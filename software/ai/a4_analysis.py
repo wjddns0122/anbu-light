@@ -174,13 +174,16 @@ def sensor_on(dev: pd.DataFrame, end: pd.Timestamp) -> list[Interval]:
 
 
 def observe(dev: pd.DataFrame, known: list[Interval], periods, unit: Unit) -> Unit:
-    """`dev`: 그 기기의 실제 모드이고 시각이 있는 기록 (관찰 구간 안, 부팅·seq 순)."""
+    """`dev`: 그 기기의 실제 모드이고 시각이 있는 기록 (시각 순).
+
+    관찰 구간 앞의 기록도 받는다. 기간이 시작할 때의 기기 상태(확인 중, 알림 중)를 알기 위해서고, 결과는 구간 안의 것만 낸다.
+    """
     start, end = unit.start, unit.end
     unit.known = clip(known, start, end)
     nights, unit.away = night_and_away(periods, start, end)
     on = sensor_on(dev, end)
-    unit.stuck = sum(e - s > STUCK for s, e in on)
-    unit.boots = dev["boot_id"].nunique()
+    unit.stuck = sum(e - s > STUCK for s, e in on if e > start)
+    unit.boots = dev.loc[dev["time"] >= start, "boot_id"].nunique()
 
     restarts: list[pd.Timestamp] = []
     responses: list[pd.Timestamp] = []  # 확인 질문 때문에 생긴 다시 세기
@@ -224,6 +227,7 @@ def observe(dev: pd.DataFrame, known: list[Interval], periods, unit: Unit) -> Un
         if state == "emergency":
             emergencies.append((since, boot["time"].iloc[-1]))
     unit.states.sort(key=lambda item: item[0])
+    unit.checks = [c for c in unit.checks if c.start >= start]
 
     unknown = gaps(unit.known, start, end)
     base = [*on, *nights, *unit.away, *((t, t) for t in restarts)]
@@ -278,7 +282,7 @@ def temperature_misses(dev: pd.DataFrame, unit: Unit, suspects: list[Suspect], c
         for type_, name, temp, time in zip(boot["type"], boot["name"], boot["temp_c"], boot["time"]):
             if type_ == "event":
                 state = {"temp_high": "hot", "temp_low": "cold"}.get(name, "ok")
-                counts["temp_events"] += state != "ok"
+                counts["temp_events"] += state != "ok" and time >= unit.start
                 since = None
                 continue
             now = "hot" if temp >= 33 else "cold" if temp <= 15 else "ok"
@@ -287,7 +291,8 @@ def temperature_misses(dev: pd.DataFrame, unit: Unit, suspects: list[Suspect], c
             elif since is None or now != target or time - last > SLOT:
                 since, target = time, now
             elif time - since >= TEMP_HOLD + GRACE:
-                suspects.append(Suspect(unit.household, "온도가 30분 넘게 벗어났는데 온도 사건 없음", since, time))
+                if time >= unit.start:
+                    suspects.append(Suspect(unit.household, "온도가 30분 넘게 벗어났는데 온도 사건 없음", since, time))
                 state, since = now, None
             last = time
 
@@ -297,27 +302,47 @@ def event_misses(dev: pd.DataFrame, unit: Unit, t: Tables, suspects: list[Suspec
     made = t.alerts[(t.alerts["device_id"] == unit.device_id) & t.alerts["seq"].notna()]
     keys = set(zip(made["boot_id"], made["seq"]))
     repeated = set(t.actions.loc[t.actions["type"] == "emergency_repeated", "alert_id"])
-    merged = made[(made["kind"] == "emergency") & made["id"].isin(repeated)]
-    for row in dev[(dev["type"] == "event") & dev["name"].isin(ALERT_EVENTS)].itertuples():
+    emergencies = made[made["kind"] == "emergency"].sort_values("seq")
+    released = dev[(dev["type"] == "event") & (dev["name"] == "alert_closed")]
+
+    def merged(row) -> bool:
+        """B3와 같이, 같은 부팅의 바로 앞 비상 알림이 아직 이어지고 있을 때만 합쳐진 것이다."""
+        before = emergencies[(emergencies["boot_id"] == row.boot_id) & (emergencies["seq"] < row.seq)]
+        if before.empty:
+            return False
+        last = before.iloc[-1]
+        between = (released["boot_id"] == row.boot_id) & released["seq"].between(last["seq"], row.seq)
+        still_open = pd.isna(last["closed_at"]) or row.received_at < last["closed_at"]
+        return last["id"] in repeated and still_open and not between.any()
+
+    for row in dev[(dev["type"] == "event") & dev["name"].isin(ALERT_EVENTS) & (dev["time"] >= unit.start)].itertuples():
         counts["events"] += 1
         if (row.boot_id, row.seq) in keys:
             continue
-        if row.name == "emergency" and ((merged["boot_id"] == row.boot_id) & (merged["seq"] < row.seq)).any():
+        if row.name == "emergency" and merged(row):
             counts["events_merged"] += 1
             continue
         suspects.append(Suspect(unit.household, "알림이 필요한 사건인데 알림 없음", row.time, row.time))
 
 
-def offline_misses(received: list[pd.Timestamp], unit: Unit, t: Tables, suspects: list[Suspect], counts: Counter) -> None:
-    """1시간 넘게 받은 기록이 없는데 끊김 알림이 없는 구간 (B5). 받은 시각으로 보고, 외출 중은 뺀다 (B14)."""
+def offline_misses(
+    received: list[pd.Timestamp], unit: Unit, periods, t: Tables, suspects: list[Suspect], counts: Counter
+) -> None:
+    """1시간 넘게 받은 기록이 없는데 끊김 알림이 없는 구간 (B5). 받은 시각으로 본다.
+
+    외출 중에는 알림이 없고, 외출이 끝나면 그때부터 다시 1시간을 센다 (B14). 외출 앞에 이미 1시간이 찼으면 알림이 있어야 한다.
+    알림이 나갔어야 할 때가 관찰 구간 앞이면 세지 않는다.
+    """
     offline = t.alerts[(t.alerts["kind"] == "offline") & (t.alerts["device_id"] == unit.device_id)]
-    edges = [*received, unit.end]
-    for lo, hi in zip(edges, edges[1:]):
-        if hi - lo <= OFFLINE_AFTER + GRACE:
+    wait = OFFLINE_AFTER + GRACE
+    for lo, hi in zip(received, [*received[1:], unit.end]):
+        if hi - lo <= wait or hi <= unit.start:
+            continue
+        due = [s + wait for s, e in gaps(night_and_away(periods, lo, hi)[1], lo, hi) if e - s > wait]
+        if due and due[0] < unit.start:
             continue
         counts["offline"] += 1
-        since = max([lo, *(e for s, e in unit.away if s < hi and e > lo)])
-        if hi - since <= OFFLINE_AFTER + GRACE:
+        if not due:
             counts["offline_away"] += 1
         elif not ((offline["occurred_at"] - lo).abs() < pd.Timedelta(seconds=1)).any():
             suspects.append(Suspect(unit.household, "1시간 넘게 끊겼는데 끊김 알림 없음", lo, hi))
@@ -407,26 +432,29 @@ def analyze(t: Tables, first_day: dt.date = PILOT[0], last_day: dt.date = PILOT[
     labels = {h: f"가구 {i}" for i, h in enumerate(order, start=1)}
     alerts, test_alerts = label_alerts(t, start, limit_end, labels)
 
-    units, suspects, counts, seen = [], [], Counter(), set()
+    units, suspects, counts, seen, in_period = [], [], Counter(), set(), False
     for a in t.assignments.sort_values("valid_from", kind="stable").itertuples():
         lo = max(start, a.valid_from)
         hi = end if pd.isna(a.valid_to) else min(end, a.valid_to)
-        dev = usable[(usable["device_id"] == a.device_id) & (usable["time"] >= lo) & (usable["time"] < hi)]
+        # 기간 앞의 기록은 기기 상태를 이어받는 데만 쓴다.
+        dev = usable[(usable["device_id"] == a.device_id) & (usable["time"] >= a.valid_from) & (usable["time"] < hi)]
         if lo >= hi:
             continue
         seen.add(labels[a.household_id])
         if dev.empty:
             continue
+        in_period |= bool((dev["time"] >= lo).any())
         periods = settings_periods(t.settings[t.settings["household_id"] == a.household_id])
-        unit = Unit(labels[a.household_id], a.device_id, dev["time"].iloc[0], hi)
+        unit = Unit(labels[a.household_id], a.device_id, max(lo, dev["time"].min()), hi)
         known = [(s, s + SLOT) for s in slots.get(a.device_id, [])]
         units.append(observe(dev, known, periods, unit))
         received = t.records.loc[t.records["device_id"] == a.device_id, "received_at"]
+        received = received[(received >= max(a.valid_from, dev["time"].min())) & (received < hi)]
         idle_misses(unit, periods, suspects, counts)
         temperature_misses(dev, unit, suspects, counts)
         event_misses(dev, unit, t, suspects, counts)
-        offline_misses(sorted(received[(received >= unit.start) & (received < hi)].unique()), unit, t, suspects, counts)
-    if not units:
+        offline_misses(sorted(received.unique()), unit, periods, t, suspects, counts)
+    if not in_period:
         raise InputError(
             f"{first_day}~{last_day}에 가구에 배정된 기기의 실제 모드 기록이 없습니다.\n"
             "- 기간(--from, --to), 기기의 시험 모드, 기기 등록(가구 배정) 시각을 확인하세요."
