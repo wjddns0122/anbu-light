@@ -42,8 +42,9 @@ jobs:
       - name: pgTAP 시험
         run: supabase test db --workdir software/backend
 
-  # 함수 단위 시험 (DB·FCM·기상청은 흉내 낸다). B6 push, I2 수신(ingest), B10 특보(weather), B13 음성 바로 보내기(voice-push)
-  # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts
+  # 함수 단위 시험 (DB·FCM·기상청은 흉내 낸다). B6 push, I2 수신(ingest), B10 특보(weather), B13 음성 바로 보내기(voice-push),
+  # AI 브리핑·채팅의 안쪽 코드(_shared/briefing, 가짜 AI만 쓴다. 진짜 Gemini 평가 briefing-eval.ts는 돌리지 않는다)
+  # 로컬: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts software/backend/supabase/functions/tests/briefing-facts-test.ts software/backend/supabase/functions/tests/briefing-summary-test.ts software/backend/supabase/functions/tests/briefing-chat-test.ts
   function-test:
     name: 함수 시험 (Deno)
     runs-on: ubuntu-latest
@@ -63,7 +64,7 @@ jobs:
           deno check --config software/backend/supabase/functions/voice-push/deno.json software/backend/supabase/functions/voice-push/index.ts
 
       - name: 단위 시험
-        run: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts
+        run: deno test software/backend/supabase/functions/tests/push-test.ts software/backend/supabase/functions/tests/ingest-test.ts software/backend/supabase/functions/tests/weather-test.ts software/backend/supabase/functions/tests/voice-push-test.ts software/backend/supabase/functions/tests/briefing-facts-test.ts software/backend/supabase/functions/tests/briefing-summary-test.ts software/backend/supabase/functions/tests/briefing-chat-test.ts
 
   changes:
     name: 반영할 변경 확인
