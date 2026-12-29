@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import bisect
 import datetime as dt
 import math
 import sys
@@ -67,10 +68,11 @@ def runs_of(units: list[Unit]) -> tuple[pd.DataFrame, pd.DataFrame]:
     """A4가 센 무동작 구간을 날짜와 함께 표로. 자정을 넘는 구간은 시작한 날의 것이다."""
     runs, bridged = [], []
     for u in units:
+        starts = [lo for lo, _ in u.what_if]
         for s, e in u.what_if_bridged:
             asked = any(s <= c.start <= e for c in u.checks)
             bridged.append((s.date(), e - s, asked))
-            for lo, hi in u.what_if:
+            for lo, hi in u.what_if[bisect.bisect_left(starts, s) : bisect.bisect_right(starts, e)]:
                 if s <= lo and hi <= e:
                     cut = (lo, hi) != (s, e) or lo == u.start or hi == u.end
                     runs.append((lo.date(), lo, hi, hi - lo, asked, cut))
@@ -110,7 +112,7 @@ def homes_of(r: Result) -> list[Home]:
         runs, bridged = (x[x["date"] >= first_day] for x in (runs, bridged))
         # 자료가 끝난 날은 낮이 다 지났을 때만 쓴다. 덜 지난 날의 가장 긴 구간은 더 길어질 수 있다.
         end = max(u.end for u in units)
-        midnight = end.normalize() + DAY
+        midnight = end.ceil("D")  # 자정에 끝났으면 그 자정이다. 시작하지 않은 날을 세지 않는다
         nights, away = night_and_away(periods, end, midnight)
         today = (end if gaps([*nights, *away], end, midnight) else midnight).date()
         start = max(first_day, today - dt.timedelta(days=WINDOW_DAYS))
@@ -177,6 +179,39 @@ def day_list(home: Home, kind: str) -> str:
     return f"{len(dates)}일" + (f" ({', '.join(dates)})" if dates else "")
 
 
+def bridged_value(home: Home) -> pd.Timedelta | None:
+    """끊긴 동안에도 움직임이 없었다고 쳤을 때의 값. 계산한 값보다 클 때만 낸다."""
+    if home.bridged.empty:
+        return None
+    value = choice(limited(home.bridged["length"].max()))
+    return value if home.runs.empty or value > choice(limited(home.runs["length"].max())) else None
+
+
+def look_also(home: Home) -> str:
+    """계산한 값을 그대로 믿으면 안 되는 까닭. 해당할 때만 쓴다."""
+    out = []
+    if value := bridged_value(home):
+        missing = sum(kind == "missing" for kind in home.days.values())
+        out.append((f"빠진 날 {missing}일. " if missing else "") + f"끊긴 동안 움직임이 없었다면 {span(value)}")
+    if home.stuck:
+        out.append(f"센서가 오래 켜진 때 {home.stuck}번. 1절을 먼저 본다")
+    return ". ".join(out) or "-"
+
+
+def cautions(r: Result, homes: list[Home]) -> list[str]:
+    """보고서 첫머리와 화면에 함께 내는 경고. A4의 것에, 기간의 앞뒤가 빈 가구를 더한다."""
+    out = notices(r)
+    check = "records 파일이 모두 있는지 본다. 파일이 맞다면"
+    for h in homes:
+        if h.first_day is None:
+            continue
+        if before := (h.first_day - r.first_day).days:
+            out.append(f"{h.name}은 기간의 앞 {before}일에 자료가 없다. {check} {h.first_day:%m-%d}부터 기록이 시작된 것이다.")
+        if after := (r.last_day - h.today).days + 1:
+            out.append(f"{h.name}은 기간의 뒤 {after}일에 자료가 없거나 낮이 끝나지 않았다. {check} 그때 기록이 끝난 것이다.")
+    return out
+
+
 def computed(homes: list[Home]) -> list[str]:
     rows = []
     for h in homes:
@@ -186,8 +221,8 @@ def computed(homes: list[Home]) -> list[str]:
             longest, rest = f"{top['date']:%m-%d} {span(top['length'])}", pick(without_longest(h.runs))
             if top["asked"] or top["cut"]:
                 longest += " (실제 길이 모름)"
-        rows.append([h.name, f"{h.data_days}일", longest, pick(h.runs), rest, span(h.now)])
-    return table(["가구", "자료가 있는 날", "가장 긴 무동작", "계산한 값", "가장 긴 하나를 빼면", "지금 설정"], rows)
+        rows.append([h.name, f"{h.data_days}일", longest, pick(h.runs), rest, look_also(h)])
+    return table(["가구", "자료가 있는 날", "가장 긴 무동작", "계산한 값", "가장 긴 하나를 빼면", "함께 볼 것"], rows)
 
 
 def conclusion(homes: list[Home]) -> list[str]:
@@ -195,30 +230,35 @@ def conclusion(homes: list[Home]) -> list[str]:
     for h in homes:
         value, reason, *_ = decide(h.runs, h.first_day, h.today)
         by_reason[reason].append(h)
-        why = "낮 무동작 구간이 없어 8시간을 그대로 쓴다"
+        why = "낮 무동작을 셀 수 없어 8시간을 그대로 쓴다. 까닭은 1절"
         if reason == "first_14_days":
             why = f"처음 14일은 8시간이다. 첫 기록 {h.first_day:%m-%d}, 낮이 끝난 날까지 {(h.today - h.first_day).days}일"
         elif reason == "personal":
             why = f"최근 14일로 계산했다. 자료가 있는 날 {h.data_days}일"
-        rows.append([h.name, f"**{span(choice(value))}**", why])
+        if reason != "personal" and h.now != FIXED:
+            why += ". 8시간은 자료로 낸 값이 아니다. 지금 설정을 바꿀 근거가 없다"
+        rows.append([h.name, f"**{span(choice(value))}**", span(h.now), why])
     early, personal = by_reason["first_14_days"], by_reason["personal"]
     out = ["## 결론", "", "### 규칙대로의 값", ""]
     if len(early) == len(homes):
-        out += ["**모든 가구가 8시간이다.** 규칙은 처음 14일에 8시간을 쓰는데, 아직 14일이 차지 않았다.", ""]
-    out += table(["가구", "제안하는 확인 시작", "까닭"], rows)
+        out += ["**모든 가구가 8시간이다.** 아직 14일이 차지 않아 규칙의 처음 값을 그대로 쓴 것이다.", ""]
+    out += table(["가구", "규칙대로의 값", "지금 설정", "까닭"], rows)
     if personal:
         out += computed(personal)
     if early:
         out += [
             "### 지금까지의 자료로 미리 계산하면",
             "",
-            "규칙대로의 값이 아니다. 14일이 차지 않은 가구를 지금 있는 날만으로 미리 본 것이다. 더 긴 날을 아직 못 봤을 수 있다.",
+            "규칙대로의 값이 아니다. 14일이 차지 않은 가구를 지금 있는 날만으로 미리 본 것이다.",
             "",
             *computed(early),
         ]
     if early or personal:
         out += [
-            "가장 긴 하나를 뺐을 때 값이 달라지면 그 하루가 값을 정한 것이다. 그날 외출을 설정하지 않고 집을 비웠는지 물어보고, 뺄지는 사람이 정한다 (날짜는 1절).",
+            "- **값이 클수록 늦게 묻는다.** 밤이 22~7시면 12시간은 아침 10시 뒤에 움직임이 멈춘 날 **다음 날 19시에**, 8시간은 14시 뒤에 멈춘 날 다음 날 15시에 묻는다.",
+            "- 가장 긴 하나를 빼서 값이 달라지면 그 구간 하나가 값을 정한 것이다. **달라지지 않아도 튼튼한 값이라는 뜻이 아니다.** 1절의 긴 무동작 세 개가 외출이었는지 모두 묻는다. "
+            "둘 이상이 외출이었으면 이 보고서로는 값을 정할 수 없다. 8시간으로 두고, 외출을 설정하며 다시 14일을 본다.",
+            "- \"실제 길이 모름\"은 더 길었을 수 있다는 뜻이다. 14일이 찼어도 더 긴 날을 아직 못 봤을 수 있다.",
             "",
         ]
     return out
@@ -290,26 +330,29 @@ def check_section(homes: list[Home]) -> list[str]:
     return [
         *out,
         "- **표본이 아주 작다.** 하루만 달라도 결과가 바뀐다. 어느 쪽이 낫다고 말할 근거가 되지 못한다.",
-        "- 질문이 적다고 더 좋은 값인 것은 아니다. 값이 크면 질문이 줄지만, 도움이 필요할 때 묻는 것도 그만큼 늦다.",
+        "- 질문이 적다고 더 좋은 값인 것은 아니다. 값이 크면 질문이 줄지만, 도움이 필요할 때 묻는 것도 늦다 (결론의 예).",
         "- \"모름\"은 실제 질문 뒤에 끝났거나 기록이 끊겨, 그 값이었으면 질문이 나갔을지 알 수 없는 날이다. \"없음\"으로 세지 않는다.",
         "",
     ]
 
 
-def render(r: Result, *, demo: bool = False, made_at: dt.datetime | None = None) -> str:
-    homes = homes_of(r)
+def render(r: Result, homes: list[Home] | None = None, *, demo: bool = False, made_at: dt.datetime | None = None) -> str:
+    homes = homes_of(r) if homes is None else homes
+    seen = [(h.today - h.first_day).days for h in homes if h.first_day]
     made = made_at or dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
     out = ["# A2 개인 기준값 제안", ""]
     if demo:
         out += ["> **지어낸 자료로 만든 연습 보고서다. 실제 결과가 아니다.**", ""]
-    for line in notices(r):
+    for line in cautions(r, homes):
         out += [f"> **먼저 확인:** {line}", ""]
     out += [
         f"만든 때 {made:%Y-%m-%d %H:%M}. 기간 {r.first_day}~{r.last_day} (한국 시간), 자료는 {r.data_end:%Y-%m-%d %H:%M}까지. 가구 {len(r.households)}곳.",
         "",
+        "가구 1은 `assignments.csv`에서 `valid_from`이 가장 이른 집이다. 묻거나 바꾸기 전에 어느 집인지 팀장과 확인한다.",
+        "",
         "이 보고서로 말할 수 있는 것:",
         "",
-        "- \"이 자료에서는 이랬다\"까지다. 시범 운영은 두 집, 13일이고, 보호자 역할을 맡은 팀원의 집이다. 어르신 댁이나 다른 집에도 맞는 값이라고 말할 수 없다.",
+        f"- \"이 자료에서는 이랬다\"까지다. 기록이 있는 집 {len(seen)}곳, 길어야 {max(seen, default=0)}일의 자료이고, 보호자 역할을 맡은 팀원의 집이다. 어르신 댁이나 다른 집에도 맞는 값이라고 말할 수 없다.",
         "- 위험을 더 빨리 찾는다는 말은 할 수 없다. 실제 사고와 견준 자료가 아니다.",
         "- 학습 모델이 아니라 규칙이다. 최근 14일 낮의 가장 긴 무동작에 여유를 더하고, 4~12시간으로 제한한 뒤, 고를 수 있는 4·6·8·12시간 가운데 크거나 같은 가장 가까운 값으로 올린다.",
         "- 제안일 뿐이다. 기기와 서버의 값은 바뀌지 않는다. 사람이 보고 생활 시간의 \"확인 시작\"에서 고른다.",
@@ -347,10 +390,11 @@ def main(argv: list[str] | None = None) -> int:
     except InputError as error:
         print(error, file=sys.stderr)
         return 1
+    homes = homes_of(result)
     args.out.mkdir(parents=True, exist_ok=True)
     path = args.out / ("A2_연습_보고서.md" if args.demo else "A2_보고서.md")
-    path.write_text(render(result, demo=args.demo), encoding="utf-8")
-    for line in notices(result):
+    path.write_text(render(result, homes, demo=args.demo), encoding="utf-8")
+    for line in cautions(result, homes):
         print(f"먼저 확인: {line}")
     print(f"보고서를 만들었습니다: {path}")
     return 0

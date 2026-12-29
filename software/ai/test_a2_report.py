@@ -1,6 +1,7 @@
 """A2 보고서 시험: 가구마다의 밤·외출·끊김, 14일 규칙, 올림과 제한, 맞춰 보기 (PRD A2). 입력은 모두 지어낸 값이다."""
 
 import contextlib
+import copy
 import datetime as dt
 import io
 import tempfile
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from a2_report import Home, homes_of, main, outcome, pick, render, span, trials, without_longest
+from a2_report import Home, cautions, homes_of, main, outcome, pick, render, span, trials, without_longest
 from a2_threshold import choice, decide, limited
 from a4_analysis import Result, analyze
 from a4_load import load_tables
@@ -104,6 +105,7 @@ class HomeTest(unittest.TestCase):
         self.assertEqual((one.data_days, value(one)), (2, 4 * H))
         text = render(run(cloud, "2027-01-01"))
         self.assertIn("빠진 날 1일 (12-31)", text)
+        self.assertIn("| 빠진 날 1일. 끊긴 동안 움직임이 없었다면 12시간 |", text)
         self.assertIn("끊긴 동안에도 움직임이 없었다면 가장 긴 것이 15시간이고, 그때의 값은 12시간이다", text)
 
     def test_first_day_is_the_first_record_in_the_period(self):
@@ -114,6 +116,24 @@ class HomeTest(unittest.TestCase):
         one = only(cloud, "2027-01-01")
         self.assertEqual((one.first_day, list(one.days.values())), (dt.date(2027, 1, 1), ["full"]))
         self.assertEqual(one.bridged["length"].max(), one.runs["length"].max())  # 첫날 앞의 끊김은 세지 않는다
+
+    def test_empty_ends_of_the_period_are_warned(self):
+        cloud = one_house(home("dev-a", "2027-01-01 00:00", "2027-01-02 23:00"))
+        cloud.add_household("house-b", "dev-b")  # 기록이 없는 가구는 건너뛴다
+        r = run(cloud, "2027-01-05")
+        front, back = (line for line in cautions(r, homes_of(r)) if line.startswith("가구") and "기간의" in line)
+        self.assertRegex(front, "^가구 1은 기간의 앞 2일에 자료가 없다.*01-01부터 기록이 시작된 것이다")
+        self.assertRegex(back, "^가구 1은 기간의 뒤 3일에 자료가 없거나")
+        self.assertIn(f"> **먼저 확인:** {front}", render(r))
+        full = run(one_house(home("dev-a", f"{DAY} 00:00", "2026-12-31 00:00")))
+        self.assertNotIn("기간의 앞", render(full))
+        self.assertNotIn("기간의 뒤", render(full))
+
+    def test_default_value_is_no_reason_to_change_the_setting(self):
+        cloud = one_house(home("dev-a", f"{DAY} 00:00", "2026-12-31 00:00"))
+        self.assertNotIn("바꿀 근거가 없다", render(run(cloud)))
+        cloud.rows["settings"][-1].update(idle_limit_min=360)
+        self.assertRegex(render(run(cloud)), r"\| 가구 1 \| \*\*8시간\*\* \| 6시간 \| .*지금 설정을 바꿀 근거가 없다 \|")
 
     def test_day_in_progress_is_left_out(self):
         boot = home("dev-a", f"{DAY} 00:00", "2026-12-31 15:00", [("2026-12-31 08:00", "2026-12-31 15:00")])
@@ -133,8 +153,8 @@ class HomeTest(unittest.TestCase):
         self.assertEqual(decide(b.runs, b.first_day, FIRST + dt.timedelta(days=14))[:2], (8 * H, "no_data"))
         self.assertEqual(decide(c.runs, c.first_day, c.today)[:2], (8 * H, "no_data"))
         text = render(r)
-        self.assertIn("| 가구 2 | 1일 | - | 구간이 없어 계산할 수 없음 | - | 8시간 |", text)
-        self.assertIn("| 가구 3 | **8시간** | 낮 무동작 구간이 없어 8시간을 그대로 쓴다 |", text)
+        self.assertIn("| 가구 2 | 1일 | - | 구간이 없어 계산할 수 없음 | - | 센서가 오래 켜진 때 1번. 1절을 먼저 본다 |", text)
+        self.assertIn("| 가구 3 | **8시간** | 8시간 | 낮 무동작을 셀 수 없어 8시간을 그대로 쓴다. 까닭은 1절 |", text)
 
     def test_length_after_a_question_is_unknown(self):
         boot = home("dev-a", f"{DAY} 00:00", "2026-12-31 00:00", [(f"{DAY} 08:00", f"{DAY} 16:30")])
@@ -153,8 +173,8 @@ class FourteenDaysTest(unittest.TestCase):
         quiet = [(f"{DAY} 08:00", f"{DAY} 18:00"), ("2027-01-05 10:00", "2027-01-05 15:00")]
         cls.cloud = one_house(home("dev-a", f"{DAY} 00:00", "2027-01-14 00:00", quiet))
 
-    def decided(self, last: str):
-        self.result = run(self.cloud, last)
+    def decided(self, last: str, cloud: Cloud | None = None):
+        self.result = run(cloud or self.cloud, last)
         one = homes_of(self.result)[0]
         return one, decide(one.runs, one.first_day, one.today)[:3]
 
@@ -164,12 +184,19 @@ class FourteenDaysTest(unittest.TestCase):
         rule, early = text.split("### 지금까지의 자료로 미리 계산하면")
         self.assertIn("**모든 가구가 8시간이다.**", rule)
         self.assertNotIn("올리기 전", rule)
-        self.assertIn("| 가구 1 | 13일 | 12-30 10시간 | **12시간** (올리기 전 11시간) | **6시간** (올리기 전 6시간) | 8시간 |", early)
+        self.assertIn("| 가구 1 | 13일 | 12-30 10시간 | **12시간** (올리기 전 11시간) | **6시간** (올리기 전 6시간) | - |", early)
+
+    def test_outing_after_the_period_does_not_add_a_day(self):
+        """자료가 자정에 끝나고 다음 날이 종일 외출이어도, 시작하지 않은 그날은 세지 않는다."""
+        for last, away, reason in (("2027-01-11", "2027-01-12", "first_14_days"), ("2027-01-12", "2027-01-13", "personal")):
+            cloud = copy.deepcopy(self.cloud).add_settings("house-a", f"{last} 23:00", f"{away} 23:00")
+            one, decided = self.decided(last, cloud)
+            self.assertEqual((decided[1], min(one.days), str(max(one.days))), (reason, FIRST, last))
 
     def test_14_days_use_the_personal_value(self):
         self.assertEqual(self.decided("2027-01-12")[1], (11 * H - 10 * S, "personal", 10 * H - 10 * S))
         text = render(self.result)
-        self.assertIn("| 가구 1 | **12시간** | 최근 14일로 계산했다. 자료가 있는 날 14일 |", text)
+        self.assertIn("| 가구 1 | **12시간** | 8시간 | 최근 14일로 계산했다. 자료가 있는 날 14일 |", text)
         self.assertNotIn("미리 계산하면", text)
 
     def test_only_the_last_14_days_count(self):
