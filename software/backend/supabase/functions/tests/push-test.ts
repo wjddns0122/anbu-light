@@ -106,7 +106,11 @@ function fakeDeps(opts: {
     },
     now: () => clock.ms,
   };
-  return { deps, calls, deleted, actions, sleeps, claims, delivered, clock };
+  // 비상 버튼을 다시 눌러 새 차례가 시작된 것으로 한다 (alert_pushes.repeated_at 흉내). 때와 간격은 b6_push_repeat.test.sql이 본다.
+  const repeat = () => {
+    delivered.length = 0;
+  };
+  return { deps, calls, deleted, actions, sleeps, claims, delivered, clock, repeat };
 }
 
 const fcmError = (status: number, code: string, field?: string, headers?: HeadersInit) =>
@@ -130,7 +134,7 @@ const webhook = (id: string, secret = SECRET, method = "POST", type = "INSERT") 
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
     body: method === "POST" ? JSON.stringify({ type, table: "alerts", schema: "public", record: { id } }) : undefined,
   });
-// 예약 작업(private.retry_alert_pushes)의 다시 보내기 요청
+// 예약 작업(private.retry_alert_pushes)의 다시 보내기와, 비상 버튼을 다시 눌렀을 때(private.request_repeated_emergency_push)의 요청
 const retryWebhook = (id: string) => webhook(id, SECRET, "POST", "RETRY");
 
 Deno.test("메시지: 제목·본문·data·Android 우선순위와 채널", () => {
@@ -416,6 +420,75 @@ Deno.test("다시 보내기: 시험 알림은 [시험]을 붙이고, 무효 토�
   assertEquals(await res.json(), { alert_id: ALERT.id, sent: 1, removed: 1, failed: 0 });
   assertEquals(f.deleted, [["gone"]]);
   assertEquals(f.calls[1].body.message.notification.title, "[시험] 비상 버튼");
+});
+
+// 비상 버튼을 다시 누르면 다시 알리기 (B6 문서 2.3절)
+Deno.test("다시 알리기: 이미 받은 휴대폰에도 첫 푸시와 같은 메시지를 다시 보내고, 처리 기록을 차례마다 남긴다", async () => {
+  const f = fakeDeps({ tokens: ["tok-1", "tok-2"] });
+  await handle(webhook(ALERT.id), f.deps, SECRET);
+  f.clock.ms += 60_000;
+  const unchanged = await handle(retryWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals((await unchanged.json()).skipped, "nothing_to_send", "다시 누르지 않았으면(간격 안에 누른 것도) 보내지 않는다");
+
+  f.repeat();
+  const again = await handle(retryWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await again.json(), { alert_id: ALERT.id, sent: 2, removed: 0, failed: 0 });
+  assertEquals(f.calls.slice(2).map((c) => c.body), [buildMessage(ALERT, "tok-1"), buildMessage(ALERT, "tok-2")]);
+  assertEquals(f.actions, [[ALERT.id, "notified_guardian"], [ALERT.id, "notified_guardian"]]);
+
+  const overlapped = await handle(retryWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals((await overlapped.json()).skipped, "nothing_to_send", "같은 차례의 겹친 호출은 다시 울리지 않는다");
+  assertEquals(f.calls.length, 4);
+});
+
+Deno.test("다시 알리기: 일부 휴대폰에만 갔으면 다음 호출은 못 간 휴대폰에만 보낸다", async () => {
+  const f = fakeDeps({ tokens: ["ok", "down"] });
+  await handle(webhook(ALERT.id), f.deps, SECRET);
+  f.clock.ms += 60_000;
+  f.repeat();
+  const failing = f.deps.fetch;
+  f.deps.fetch = async (input, init) => {
+    const res = await failing(input, init);
+    return JSON.parse(String(init?.body)).message.token === "down" ? fcmError(503, "UNAVAILABLE") : res;
+  };
+  assertEquals(await (await handle(retryWebhook(ALERT.id), f.deps, SECRET)).json(), {
+    alert_id: ALERT.id,
+    sent: 1,
+    removed: 0,
+    failed: 1,
+  });
+  f.deps.fetch = failing;
+  f.clock.ms += 60_000;
+  const before = f.calls.length;
+  assertEquals((await (await handle(retryWebhook(ALERT.id), f.deps, SECRET)).json()).sent, 1);
+  assertEquals(f.calls.slice(before).map((c) => c.token), ["down"]);
+});
+
+Deno.test("다시 알리기: 요청이 온 사이 확인·방문 요청·종료된 알림은 보내지 않는다", async () => {
+  for (const state of ["acknowledged", "visit_requested", "closed"]) {
+    const f = fakeDeps({ tokens: ["tok-1"] });
+    await handle(webhook(ALERT.id), f.deps, SECRET);
+    f.clock.ms += 60_000;
+    f.repeat();
+    f.deps.loadAlert = () => Promise.resolve({ ...ALERT, state });
+    assertEquals((await (await handle(retryWebhook(ALERT.id), f.deps, SECRET)).json()).sent, 0, state);
+    assertEquals(f.calls.length, 1, state);
+  }
+});
+
+Deno.test("다시 알리기: 시험 알림은 첫 푸시와 같이 [시험]을 붙여 보내고, 보내지 않기로 하면 건너뛴다", async () => {
+  const f = fakeDeps({ alert: { ...ALERT, test_mode: true }, tokens: ["tok-1"] });
+  await handle(webhook(ALERT.id), f.deps, SECRET);
+  f.clock.ms += 60_000;
+  f.repeat();
+  await handle(retryWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(f.calls.map((c) => c.body.message.notification.title), ["[시험] 비상 버튼", "[시험] 비상 버튼"]);
+
+  f.clock.ms += 60_000;
+  f.repeat();
+  const off = await handle(retryWebhook(ALERT.id), { ...f.deps, sendTestModeAlerts: false }, SECRET);
+  assertEquals((await off.json()).skipped, "test_mode");
+  assertEquals(f.calls.length, 2);
 });
 
 // 방문 결과 푸시 (I3 9절). 본문은 {type: INSERT·UPDATE, table: visit_results, record: {alert_id}}.
