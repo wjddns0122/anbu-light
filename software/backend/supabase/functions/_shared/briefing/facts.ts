@@ -537,16 +537,31 @@ function silentFact(rows: HouseholdRow[], now: Date): FactDraft[] {
 
 // ---------- 채팅이 쓰는 묶음 ----------
 
-/** 지금 확인이 필요한 집 (열린 기관 단계 알림이 있는 집). */
+/**
+ * 지금 확인이 필요한 집 (열린 기관 단계 알림이 있는 집).
+ * 없을 때 "없습니다"만 주면 이상 없음으로 읽힌다. 무엇을 센 것인지 밝히고 보호자 단계의 열린 알림을 함께 준다.
+ * 기록이 오지 않는 집은 있든 없든 적는다.
+ */
 export function attentionFacts(data: BriefingData, now: Date): FactDraft[] {
   const rows = sortHouseholds(data.households, data).filter((row) => needsAttention(row, data));
-  if (rows.length === 0) return [draft(null, "지금 확인이 필요한 집은 없습니다.", ["no_attention"])];
+  const silent = silentFact(sortHouseholds(data.households, data), now);
+  if (rows.length === 0) {
+    const early = sortHouseholds(data.households, data)
+      .map((row) => ({ row, facts: openAlertFacts(row, data, now) })).filter(({ facts }) => facts.length > 0);
+    return [
+      draft(null, "기관 단계 알림이 열린 집은 없습니다.", ["no_attention"]),
+      ...silent,
+      ...(early.length > 0 ? [draft(null, `보호자 단계 알림이 열린 집은 ${early.length}곳입니다.`, ["guardian_stage", "unclosed"])] : []),
+      ...early.flatMap(({ facts }) => facts),
+    ];
+  }
   return [
     draft(null, `지금 확인이 필요한 집은 ${rows.length}곳입니다.`, ["attention"]),
     ...rows.flatMap((row) => [
       ...openAlertFacts(row, data, now),
       ...deviceFacts(row, now).filter((f) => f.tags.includes("disconnected")),
     ]),
+    ...silent,
   ];
 }
 
@@ -570,13 +585,18 @@ export function visitPendingFacts(data: BriefingData, only: HouseholdRow[] | nul
   return only ? facts : [draft(null, `방문 결과가 아직 없는 집은 ${homes}곳입니다.`, ["visit_pending"]), ...facts];
 }
 
-/** 최근 7일의 알림. 가구를 주면 그 가구만 센다. */
+/** 최근 7일의 알림. 가구를 주면 그 가구만 센다. 0건이면 기록이 오지 않는 집을 함께 적는다. 적지 않으면 이상 없음으로 읽힌다. */
 export function weeklyAlertFacts(data: BriefingData, now: Date, only: HouseholdRow | null): FactDraft[] {
   const rows = only ? [only] : data.households;
   const range = weekRange(now);
   const prefix = only ? `${only.alias}: ` : "";
   const id = only?.household_id ?? null;
-  return [...alertStatFacts(rows, data, range, prefix, id), ...ackFact(rows, data, range, prefix, id)];
+  const stats = alertStatFacts(rows, data, range, prefix, id);
+  if (!stats[0].tags.includes("no_alert")) return [...stats, ...ackFact(rows, data, range, prefix, id)];
+  const silent = only
+    ? deviceFacts(only, now).filter((f) => f.tags.some((tag) => tag === "disconnected" || tag === "never_seen" || tag === "no_device"))
+    : silentFact(sortHouseholds(rows, data), now);
+  return [...stats, ...silent];
 }
 
 // ---------- 브리핑 ----------

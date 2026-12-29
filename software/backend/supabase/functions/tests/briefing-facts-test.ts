@@ -248,7 +248,7 @@ Deno.test("질문의 별칭은 띄어쓰기와 대소문자가 달라도 가리�
   assertEquals(mask.question("공릉동b 는?"), { text: "가구 C 는?", householdIds: [idOf("emergency")], unknownNames: [], unclear: [] });
   assertEquals(mask.question("상계 111호는?").householdIds, []);
   // 직접 쓴 "가구 B"가 다른 집으로 읽히지 않는다.
-  assertEquals(mask.question("가구 B는 어때?"), { text: "어느 집는 어때?", householdIds: [], unknownNames: [], unclear: [] });
+  assertEquals(mask.question("가구 B는 어때?"), { text: "어느 집는 어때?", householdIds: [], unknownNames: ["가구 B"], unclear: [] });
 });
 
 Deno.test("전화번호 모양을 가린다", () => {
@@ -349,4 +349,40 @@ Deno.test("별칭 뒤에 흔한 말이 붙어도 찾고, 정하지 못하면 분
     assertEquals([found.householdIds, found.unclear], [[], [{ alias, ids: [idOf("quiet")], likely }]], text);
   }
   assertEquals(ask("101-1204", "010-101-1204 누구야").text, "(번호) 누구야");
+});
+
+// ---------- PR #100 검토에서 나온 입력 (2026-12-29) ----------
+
+Deno.test("확인이 필요한 집이 없어도 기록이 오지 않는 집과 보호자 단계 알림을 함께 준다", () => {
+  const data = pick("quiet", "noRecord", "offlineEarly");
+  assertEquals(attentionFacts(data, NOW).map((f) => f.text), [
+    "기관 단계 알림이 열린 집은 없습니다.",
+    "기기에서 지금 기록이 오지 않는 집은 2곳입니다: 중계 7호, 하계 13호.",
+    "보호자 단계 알림이 열린 집은 1곳입니다.",
+    "하계 13호: 마지막 수신 12월 28일 8시 40분 뒤에 생긴 연결 끊김 알림이 보호자 단계이고, 아직 아무도 확인하지 않았습니다.",
+  ]);
+  assertEquals(attentionFacts(pick("quiet"), NOW).map((f) => f.text), ["기관 단계 알림이 열린 집은 없습니다."]);
+  // 확인이 필요한 집이 있을 때도 기록이 오지 않는 다른 집을 빠뜨리지 않는다.
+  const some = attentionFacts(pick("noResponse", "noRecord"), NOW).map((f) => f.text);
+  assertEquals([some[0], some.at(-1)], ["지금 확인이 필요한 집은 1곳입니다.", "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 중계 7호."]);
+});
+
+Deno.test("최근 7일 알림이 0건이면 기록이 오지 않는 집을 함께 준다", () => {
+  const data = pick("quiet", "noRecord");
+  const week = "최근 7일(12월 22일부터 12월 28일까지) 알림이 없었습니다.";
+  const lines = (only: BriefingData["households"][number] | null) => weeklyAlertFacts(data, NOW, only).map((f) => f.text);
+  assertEquals(lines(null), [week, "기기에서 지금 기록이 오지 않는 집은 1곳입니다: 중계 7호."]);
+  assertEquals(lines(data.households[0]), [`상계 11호: ${week}`]);
+  assertEquals(lines(data.households[1]), [`중계 7호: ${week}`, "중계 7호: 기기가 아직 한 번도 기록을 보내지 않았습니다."]);
+  data.households[0].last_seen_at = "2026-12-28T09:30:00+09:00";
+  assertStringIncludes(lines(data.households[0])[1], "상계 11호: 기기 연결이 끊겨 있습니다.");
+  data.households[0].has_device = false;
+  assertEquals(lines(data.households[0])[1], "상계 11호: 등록된 기기가 없습니다.");
+});
+
+Deno.test("보이지 않는 글자가 끼어도 별칭을 가린다", () => {
+  const mask = createMask(pick("noResponse").households);
+  for (const hidden of ["\u200b", "\u00ad", "\u2060", "\ufeff", "\u3164"]) {
+    assertEquals(mask.question(`상${hidden}계${hidden}1${hidden}호 어때?`).text, "가구 A 어때?", hidden.codePointAt(0)!.toString(16));
+  }
 });

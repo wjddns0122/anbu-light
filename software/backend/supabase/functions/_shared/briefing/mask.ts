@@ -11,11 +11,14 @@ export function letters(index: number): string {
   return text;
 }
 
+/** 글자 모양을 하나로 맞추고 보이지 않는 글자를 지운다. 남겨 두면 별칭 사이에 낀 채로 가려지지 않고 나간다. */
+export const cleanText = (text: string) => text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").normalize("NFKC");
+
 export type MaskedQuestion = {
   text: string;
   /** 질문에 나온 등록된 가구 (나온 순서, 겹치지 않게). */
   householdIds: string[];
-  /** 집 이름처럼 쓴, 등록되지 않은 말 ("상계 9호"). 글에서는 "어느 집"으로 바꾼다. */
+  /** 집 이름처럼 쓴, 등록되지 않은 말 ("상계 9호", 직접 쓴 "가구 B"). 글에서는 "어느 집"으로 바꾼다. */
   unknownNames: string[];
   /** 별칭이 느슨하게 남아 있지만 그 집이라고 정하지 못한 것. 있으면 글을 밖으로 보내지 않는다. */
   unclear: { alias: string; ids: string[]; /** 낱말을 넘지 않아 정말 그 이름일 가능성이 큰지. */ likely: boolean }[];
@@ -114,7 +117,7 @@ export function createMask(rows: HouseholdRow[]): Mask {
         return alias + (particle ? fitParticle(alias, particle) : "");
       }),
     question(raw) {
-      const text = raw.normalize("NFKC");
+      const text = cleanText(raw);
       const found: string[] = [];
       const unknownNames: string[] = [];
       // 전화번호를 먼저, 그다음 별칭과 질문한 사람이 직접 쓴 "가구 B"를 한 번에 찾는다.
@@ -129,7 +132,8 @@ export function createMask(rows: HouseholdRow[]): Mask {
           found.push(...same.ids);
           return label(same.ids[0]);
         }
-        if (groups.name !== undefined) unknownNames.push(groups.name.trim());
+        const unknown = groups.name ?? groups.typed;
+        if (unknown !== undefined) unknownNames.push(unknown.trim());
         const index = patterns.findIndex((_, i) => groups[`h${i}`] !== undefined);
         if (index < 0) return "어느 집";
         found.push(...patterns[index].ids);

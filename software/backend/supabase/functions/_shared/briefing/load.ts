@@ -27,6 +27,8 @@ const PAGE = 1000;
 export async function readAll<T>(table: string, query: PageQuery, keyOf?: (row: T) => string): Promise<T[]> {
   const page = async (from: number) => {
     const { data, error, count } = await query(from, from + PAGE - 1);
+    // 앞쪽을 읽는 사이에 줄이 줄어 이 자리가 없어졌다 (HTTP 416). 줄이 바뀐 것이므로 처음부터 다시 읽는다.
+    if (error?.code === "PGRST103" && from > 0) return { rows: [], count: -1 };
     if (error) throw new LoadError(table, error.code);
     if (!Array.isArray(data) || count === null) throw new LoadError(table, "no_count");
     return { rows: data as T[], count };
