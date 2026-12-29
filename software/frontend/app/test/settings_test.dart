@@ -593,7 +593,7 @@ void main() {
       expect(find.text('어르신 댁 기기가 모으는 것'), findsOneWidget);
       await tester.ensureVisible(find.text('얼마나 보관하나요'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('지금은 기록을 지우지 않아요.'), findsOneWidget);
+      expect(find.text('보관 기간은 아직 정하지 않았어요'), findsOneWidget);
       await tap(tester, find.byTooltip('뒤로'));
       expect(locationOf(router), Routes.settings);
     });
