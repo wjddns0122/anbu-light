@@ -250,9 +250,13 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
   /// 저장을 마쳤으면 나간다. 가려져 있으면 위에 있는 화면이 닫히므로 다시 보일 때 나간다.
   void _finish() {
     if (_step != _Step.saved || !_visible || _asking || _left) return;
+    _tellSaved();
+    _leave();
+  }
+
+  void _tellSaved() {
     _left = true;
     showAppMessage(context, '목소리를 저장했어요.');
-    _leave();
   }
 
   bool get _unsaved => _recording != null || _wav.isNotEmpty;
@@ -263,15 +267,20 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
     if (await _confirmLeave() && mounted) leave();
   }
 
-  /// 하단 탭을 눌렀을 때. 설정 탭을 다시 누르면 이 화면이 닫히므로 묻는다.
+  /// 하단 탭을 눌렀을 때. 설정 탭을 다시 누르면 이 화면이 (위에 열린 알림과 함께) 닫히므로 묻는다.
   /// 다른 탭으로 가면 녹음이 뒤에 그대로 남으므로 묻지 않는다.
   Future<bool> _leaveTab({required int from, required int to}) async {
     if (from != AppShell.settingsTab || to != from || _left) return true;
-    return _confirmLeave();
+    // 알림에 가려져 아직 나가지 못했을 뿐 저장은 끝났다
+    if (_step == _Step.saved && !_asking) {
+      _tellSaved();
+      return true;
+    }
+    return _confirmLeave(byTab: true);
   }
 
   /// 나가도 되면 true
-  Future<bool> _confirmLeave() async {
+  Future<bool> _confirmLeave({bool byTab = false}) async {
     if (_asking) return false;
     if (!_unsaved) return true;
     _asking = true;
@@ -304,6 +313,11 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
     _asking = false;
     if (!mounted) return false;
     if (_step == _Step.saved) {
+      // 묻는 동안 저장이 끝났다. 탭으로 나가기로 했으면 그 탭으로 보낸다.
+      if (byTab && (out ?? false)) {
+        _tellSaved();
+        return true;
+      }
       _finish();
       return false;
     }

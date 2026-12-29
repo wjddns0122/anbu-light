@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:anbu_guardian/core/router/app_router.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
 import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
@@ -552,7 +553,9 @@ void main() {
     });
 
     testWidgets('설정 탭을 다시 눌러 닫기 전에 묻고, 다른 탭으로 가면 녹음이 남는다', (tester) async {
-      final router = await open(tester, location: Routes.voiceRecord);
+      final router = await open(tester, location: Routes.voice);
+      unawaited(router.push(Routes.voiceRecord));
+      await tester.pumpAndSettle();
       await recorded(tester);
       await tap(tester, find.text('활동'));
       expect(find.text('녹음을 지우고 나갈까요?'), findsNothing);
@@ -571,6 +574,43 @@ void main() {
       // 나간 화면이 남아서 또 묻지 않는다 (설정 화면의 제목과 하단 탭 가운데 탭)
       await tap(tester, find.text('설정').last);
       expect(find.text('녹음을 지우고 나갈까요?'), findsNothing);
+    });
+
+    testWidgets('알림에 가려진 사이 저장이 끝났으면 설정 탭에서 묻지 않고 저장했다고 한다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await open(tester, location: Routes.voice);
+      unawaited(router.push(Routes.voiceRecord));
+      await tester.pumpAndSettle();
+      await recorded(tester);
+      await tap(tester, find.text('이 목소리로 저장'));
+      pushAlertDetail(router, 'a-102');
+      await tester.pumpAndSettle();
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDetailScreen), findsOneWidget);
+      await tap(tester, find.text('설정'));
+      expect(find.text('녹음을 지우고 나갈까요?'), findsNothing);
+      expect(find.byType(AlertDetailScreen), findsNothing);
+      expect(find.text('목소리를 저장했어요.'), findsOneWidget);
+      expect(locationOf(router), Routes.settings);
+    });
+
+    testWidgets('알림 위에서 묻는 동안 저장이 끝나도 나가기가 듣는다', (tester) async {
+      repo.saving = Completer<void>();
+      final router = await open(tester, location: Routes.voice);
+      unawaited(router.push(Routes.voiceRecord));
+      await tester.pumpAndSettle();
+      await recorded(tester);
+      await tap(tester, find.text('이 목소리로 저장'));
+      pushAlertDetail(router, 'a-102');
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('설정'));
+      expect(find.text('아직 저장하고 있어요'), findsOneWidget);
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('나가기'));
+      expect(find.text('목소리를 저장했어요.'), findsOneWidget);
+      expect(locationOf(router), Routes.settings);
     });
 
     testWidgets('녹음하지 않았으면 설정 탭으로 묻지 않고 나간다', (tester) async {
