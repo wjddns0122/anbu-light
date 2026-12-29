@@ -581,6 +581,23 @@ void main() {
       expect(find.text('어르신 전화번호'), findsNothing);
     });
 
+    testWidgets('개인정보 · 수집 항목을 열어 끝까지 읽고 설정으로 돌아온다', (tester) async {
+      final router = await pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settings,
+      );
+      await tap(tester, find.text('개인정보 · 수집 항목'));
+      expect(locationOf(router), Routes.settingsPrivacy);
+      expect(find.text('어르신 댁 기기가 모으는 것'), findsOneWidget);
+      await tester.ensureVisible(find.text('얼마나 보관하나요'));
+      await tester.pumpAndSettle();
+      expect(find.text('보관 기간은 아직 정하지 않았어요'), findsOneWidget);
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(locationOf(router), Routes.settings);
+    });
+
     testWidgets('이름과 연락처를 저장하면 설정에 바로 보인다', (tester) async {
       final router = await pumpApp(
         tester,

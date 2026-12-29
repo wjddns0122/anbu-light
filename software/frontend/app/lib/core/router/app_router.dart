@@ -21,6 +21,7 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/life_settings/presentation/life_settings_screen.dart';
 import '../../features/onboarding/presentation/notification_permission_screen.dart';
 import '../../features/settings/presentation/my_profile_screen.dart';
+import '../../features/settings/presentation/privacy_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/text_size/presentation/text_size_providers.dart';
 import '../../features/text_size/presentation/text_size_screen.dart';
@@ -188,6 +189,10 @@ final _routes = <RouteBase>[
                 path: 'notifications',
                 builder: (_, _) =>
                     const NotificationPermissionScreen(fromSettings: true),
+              ),
+              GoRoute(
+                path: 'privacy',
+                builder: (_, _) => const PrivacyScreen(),
               ),
               GoRoute(
                 path: 'voice',

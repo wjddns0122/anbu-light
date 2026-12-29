@@ -50,6 +50,7 @@ void _screens(double scale, TextSize size, String name) {
     Routes.settingsProfile,
     Routes.settingsTextSize,
     Routes.settingsLife,
+    Routes.settingsPrivacy,
   ];
 
   for (final path in signedOut) {
