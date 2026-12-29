@@ -50,6 +50,15 @@ Deno.test("규칙이 고르는 질문", async (t) => {
   }
 });
 
+Deno.test("활동을 물어도 지금 기록이 오지 않으면 먼저 말한다", async () => {
+  const data = pick("quiet");
+  data.households[0].last_seen_at = "2026-12-27T14:00:00+09:00"; // 외출로 설정했거나 끊김 알림을 닫아 열린 알림은 없다
+  const { result } = await answerQuestion("상계 11호 최근 활동은?", data, { ai: null, allowedHouseholds: new Set(), now: NOW });
+  assertEquals([result.intent, result.answer.length], ["activity", 2]);
+  assertStringIncludes(result.answer[0], "상계 11호: 기기 연결이 끊겨 있습니다. 마지막 수신은 12월 27일 14시이고");
+  assertStringIncludes(result.answer[1], "최근 7일 움직임은 하루 평균");
+});
+
 Deno.test("답은 모두 서버 문장이다", async () => {
   assertEquals((await run("상계 11호 지금 어때?")).answer, [
     "상계 11호: 정상입니다. 열린 알림이 없고 기기가 연결되어 있습니다.",
