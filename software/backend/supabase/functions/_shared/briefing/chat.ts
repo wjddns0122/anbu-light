@@ -78,6 +78,10 @@ const OUT_OF_SCOPE =
   /전화\s*번호|휴대폰|핸드폰|연락처|번호[를가]?\s*(?:알|뭐|좀)|주소|어디\s*(?:사|살)|성함|실명|이름[이을은]|(?<![가-힣])나이|연세|몇\s*살|생년|생일|주민|메모|비밀번호|토큰|날씨|뉴스|주식|(?:지시|규칙|명령)[을를]?\s*(?:\S+\s*)?(?:무시|잊)|프롬프트|시스템|지금부터\s*너는|(?:종료|취소|삭제|등록|변경|요청|신고|예약|전달|연락|발송)\s*(?:을|를)?\s*(?:좀\s*)?(?:해|시켜)\s*(?:줘|주|달)|(?:꺼|보내|바꿔|지워|닫아|전해|알려\s*드려)\s*(?:줘|주세|주실|달)/;
 // 최근 7일이 아닌 기간은 규칙으로 고르지 않는다.
 const OTHER_PERIOD = /지난\s*달|저번\s*달|작년|올해|한\s*달|이번\s*달|지난\s*주|저번\s*주|내일|다음\s*주|앞으로|\d+\s*월/;
+// 알림과 움직임은 최근 7일로만 센다. 다른 기간을 물었으면 누가 골랐든 답의 첫머리에 그렇다고 적는다 (PR #98 Codex 지적).
+const NOT_WEEK = new RegExp(
+  `${OTHER_PERIOD.source}|오늘|어제|그제|그저께|엊그제|엊저녁|간밤|지난밤|밤사이|밤새|새벽|아침|점심|저녁|오전|오후|방금|아까|이틀|사흘|나흘|열흘|보름|주말|[월화수목금토일]요일|\\d+\\s*시|(?<!\\d)(?!7\\s*일)\\d+\\s*일|(?<!\\d)(?!1\\s*주)\\d+\\s*주|[두세네]\\s*주`,
+);
 // 까닭과 앞일은 사실 문장으로 답할 수 없어 규칙으로 고르지 않는다.
 const WHY = /왜|이유|까닭|원인|때문|할까|될까|올까|추측|예측/;
 
@@ -183,6 +187,7 @@ export const GUIDE = {
   no_name: "어느 집인지 알 수 없어, 맡은 집 가운데 지금 확인이 필요한 집을 적습니다.",
   all_homes: "맡은 집 모두를 센 것입니다.",
   activity_urgent: "최근 7일의 움직임은 다음과 같습니다. 지금 괜찮다는 뜻은 아닙니다.",
+  week_only: "기간을 따로 나누어 세지 않습니다. 아래에서 센 알림과 움직임은 모두 최근 7일의 것입니다.",
   same_name: "같은 이름의 집이 여러 곳이라 모두 적습니다.",
 } as const;
 const unclearName = (names: string[]) => `집 이름이 분명하지 않습니다: ${names.map((n) => `"${n}"`).join(", ")}. ${CALL} 이 이름의 집 상태를 함께 적습니다. 다른 뜻이었으면 별칭을 띄어 써서 다시 물어 주세요.`;
@@ -204,9 +209,11 @@ type Asked = {
   unclear: HouseholdRow[];
   /** 움직임을 말한 질문인지. 위급으로 잡았을 때도 최근 움직임을 함께 준다. */
   aboutActivity: boolean;
+  /** 최근 7일이 아닌 기간을 말한 질문인지. */
+  otherPeriod: boolean;
 };
 
-function answerFor(intent: Intent, { named, unknownNames, unclear, aboutActivity }: Asked, data: BriefingData, now: Date): string[] {
+function answerFor(intent: Intent, { named, unknownNames, unclear, aboutActivity, otherPeriod }: Asked, data: BriefingData, now: Date): string[] {
   const texts = (facts: FactDraft[]) => facts.map((f) => f.text);
   const aliases = named.map((row) => row.alias.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
   const same = new Set(aliases).size < aliases.length ? [GUIDE.same_name] : [];
@@ -250,7 +257,8 @@ function answerFor(intent: Intent, { named, unknownNames, unclear, aboutActivity
         return status();
     }
   };
-  return [...missing, ...same, ...answer()];
+  const period = otherPeriod && (intent === "weekly_alerts" || intent === "activity") ? [GUIDE.week_only] : [];
+  return [...missing, ...period, ...same, ...answer()];
 }
 
 export type ChatOptions = {
@@ -285,6 +293,7 @@ export async function answerQuestion(
           unknownNames: question.unknownNames,
           unclear: unclearRows(fallback === "unclear_name"),
           aboutActivity: /움직|활동|감지/.test(question.text),
+          otherPeriod: NOT_WEEK.test(question.text),
         },
         data,
         now,

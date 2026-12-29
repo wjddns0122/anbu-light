@@ -68,6 +68,21 @@ Deno.test("답은 모두 서버 문장이다", async () => {
   assertEquals((await run("상계 1호랑 하계 8호 활동은?")).answer.filter((line) => line.includes("최근 7일 움직임")).length, 2);
 });
 
+Deno.test("최근 7일이 아닌 기간을 물으면 최근 7일을 센 것이라고 먼저 말한다", async () => {
+  for (const [question, intent] of [
+    ["오늘 알림 몇 건?", "weekly_alerts"], ["하계 8호 오늘 알림 몇 건이야?", "weekly_alerts"], ["상계 1호 오늘 움직임은 어때?", "activity"],
+    ["어제 알림 몇 건이야?", "weekly_alerts"], ["지난주 알림 정리해 줘", "weekly_alerts"], ["12월 26일 알림 몇 건이야?", "weekly_alerts"],
+    ["최근 3일 알림 몇 건이야?", "weekly_alerts"], ["17일 알림 있었어?", "weekly_alerts"], ["2주 동안 알림 몇 건이야?", "weekly_alerts"],
+    ["토요일에 울린 알림 있어?", "weekly_alerts"], ["상계 1호 새벽에 움직임이 많았어?", "activity"],
+  ]) {
+    const result = await run(question, choosing(intent).ai);
+    assertEquals([result.intent, result.answer[0]], [intent, GUIDE.week_only], question);
+  }
+  for (const question of ["이번 주 알림 몇 건이야?", "최근 7일 알림 몇 건이야?", "일주일 동안 알림 몇 건이야?", "하계 8호 이번 주 알림 정리해 줘", "상계 1호 최근 활동은?"]) {
+    assertFalse((await run(question)).answer.includes(GUIDE.week_only), question);
+  }
+});
+
 Deno.test("위급은 119 안내와 지금 상태를 주고, 추측하지 않는다", async () => {
   const named = await run("상계 1호 쓰러지신 거야?");
   assertEquals(named.answer[0], GUIDE.emergency);
