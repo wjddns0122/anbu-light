@@ -123,6 +123,9 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
   /// 저장했고 아직 알리지 않았는지
   bool _saved = false;
 
+  /// 저장하는 동안 홈의 "외출 중이에요"로 다시 열었는지. 이어서 고치려는 것이므로 저장이 끝나도 머문다.
+  bool _reopened = false;
+
   /// 방금 저장한 값. 다시 읽은 값이 올 때까지 이것과 견준다 (가려진 화면은 늦게 읽는다).
   LifeSettings? _savedValue;
 
@@ -170,6 +173,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     if (path == Routes.settingsLife &&
         extra is RegisteredHousehold &&
         extra.householdId == widget.openedFor) {
+      _reopened = _busy;
       return true;
     }
     final closes = to == from;
@@ -352,6 +356,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     }
     setState(() {
       _busy = true;
+      _reopened = false;
       _error = null;
     });
     // 고친 칸만 바꾼다. 나머지는 저장 직전에 다시 읽은 값을 그대로 둔다.
@@ -389,12 +394,12 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     }
   }
 
-  /// 저장했다고 알리고 설정으로 간다. 다른 화면을 보고 있으면 그 화면을 바꾸지 않는다.
+  /// 저장했다고 알리고 설정으로 간다. 다른 화면을 보고 있거나 다시 열었으면 화면을 바꾸지 않는다.
   void _finish({bool go = true}) {
     if (!_saved || _asking) return;
     _saved = false;
     showAppMessage(context, '저장했어요. 기기는 다음 소식을 보낼 때 받아요.');
-    if (go && _visible) context.go(Routes.settings);
+    if (go && !_reopened && _visible) context.go(Routes.settings);
   }
 
   @override
