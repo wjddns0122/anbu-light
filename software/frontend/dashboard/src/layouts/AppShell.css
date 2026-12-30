@@ -27,14 +27,6 @@
   margin-bottom: 16px;
 }
 
-.sidebar-logo {
-  display: flex;
-  padding: 6px;
-  color: var(--primary-foreground);
-  background: var(--primary);
-  border-radius: 8px;
-}
-
 .sidebar-brand-text,
 .sidebar-user-text {
   display: flex;

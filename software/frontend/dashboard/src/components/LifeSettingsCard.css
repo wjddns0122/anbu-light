@@ -1,0 +1,127 @@
+/* D3 가구 상세의 생활 시간 카드 (F15) */
+
+.life-card {
+  flex: 1;
+}
+
+.life-card-edit {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  color: var(--foreground);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.life-card-edit:hover:not(:disabled) {
+  background: var(--muted);
+}
+
+.life-card-edit:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ---------- 세 값 ---------- */
+
+.life-tiles {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.life-tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--zinc-50);
+  border-radius: 10px;
+}
+
+.life-tile-label,
+.life-tile-description {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.life-tile-value {
+  font-size: 18px;
+  font-weight: var(--font-bold);
+  white-space: nowrap;
+}
+
+/* 외출·부재 중 */
+.life-tile-value--away {
+  color: var(--blue-700);
+}
+
+/* ---------- 상태 줄 ---------- */
+
+.life-card-loading {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.life-card-error {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+  border-radius: 6px;
+}
+
+.life-card-error p {
+  flex: 1;
+}
+
+.life-card-retry {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--foreground);
+  cursor: pointer;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.life-card-retry:hover {
+  background: var(--zinc-50);
+}
+
+/* 서버에 아직 생활 시간 기능이 없을 때 */
+.life-card-not-ready {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border: 1px solid var(--amber-200);
+  border-radius: 8px;
+}
+
+.life-card-saved {
+  font-size: 12px;
+  color: var(--green-700);
+}

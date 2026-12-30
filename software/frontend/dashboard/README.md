@@ -18,6 +18,7 @@ npm install      # 처음 한 번
 npm run dev      # 개발 서버 (http://localhost:5173)
 npm run build    # 타입 검사 + 빌드 (dist/)
 npm run lint     # oxlint
+npm test         # 시험 (vitest, jsdom). Node 22.22 이상
 ```
 
 ## 서버에 연결하기
@@ -37,7 +38,7 @@ npm run lint     # oxlint
 |---|---|---|---|
 | `/login` | 로그인 (이메일 → 6자리 코드, 담당자 확인) | D1 | F2 |
 | `/` | 가구 목록. 아무도 확인하지 않은 비상 알림이 있으면 어느 화면에서든 비상 창이 뜬다 | D2, D8 | F6 |
-| `/households/:id` | 가구 상세, 방문 결과 입력 | D3, D4 | F6 |
+| `/households/:id` | 가구 상세, 방문 결과 입력, 생활 시간 보기·바꾸기 | D3, D4 | F6, F15 |
 | `/alerts` | 알림 이력 | D5 | F6 |
 | `/stats` | 통계 | D6 | F11 |
 | `/devices` | 기기 관리 | D7 | |
@@ -75,6 +76,7 @@ src/
 | `AuthProvider.tsx`, `auth-context.ts` | 로그인 상태와 담당자 확인 |
 | `alert-view.ts`, `household-view.ts`, `activity.ts` | 표시 규칙: 알림 통계 정의(I3 5절·10절 9번), 가구 상태 표시(I3 3절), 시간 칸 규칙(A1 설계 5.3절) |
 | `household-detail-view.ts`, `stats-view.ts`, `device-view.ts`, `device-rules.ts` | 화면별 계산: 가구 상세(방문 시각 확인, 결과 입력 대기), 통계(기간, 값 계산), 기기 관리(연결 띠, 끊김 단계) |
+| `life-settings.ts` | 생활 시간(F15, PRD D23): 기본값, 서버 함수와 같은 값 검사(10분 단위, 밤 3~14시간, 확인 시작 4·6·8·12시간, 부재 30일 안), 외출·부재 빠른 선택, 표시 글 |
 | `format.ts`, `status.ts`, `alert-labels.ts`, `thresholds.ts`, `errors.ts` | 시각·숫자 표시(한국 시간), 이름표, 기준값, 오류 글 |
 
 서버가 주는 값만 보인다. I3가 주지 않는 것(Wi-Fi 신호 세기, 최신 펌웨어 여부, 판정값 반영 여부)은 화면에서 뺐다.
@@ -86,6 +88,8 @@ src/
 - **아이콘**: `src/assets/icons/`에 SVG를 넣고 `components/icons.ts`에 등록한 뒤 `<Icon name="…" size={16} />`로 쓴다. 파일은 고치지 않는다. 글자색을 따라간다.
 - **상태 표시**: 색만으로 구분하지 않는다. 글자와 아이콘을 같이 쓴다 (`StatusBadge`).
 - **모든 화면 맨 위에** `EmergencyNotice`("위급하면 119", F7)를 둔다. 야간·휴일 안내(PRD D6)는 사이드바에 있다.
+- **로고**는 "집 + 빛"(PRD D20)이다. `BrandMark`(청록 바탕 + Figma 「로고 시안」에서 내려받은 `assets/logo/` 심볼)를 쓰고, 파비콘(`public/favicon.svg`)도 같은 모양이다.
+- **시험**은 `src/` 안에 `*.test.ts(x)`로 둔다 (vitest + Testing Library, jsdom).
 - **차트**는 그림 파일이 아니라 데이터로 그린다.
 
 ## 예시 자료
@@ -102,7 +106,9 @@ src/
 - 기기 관리의 연결 띠는 배정됐지만 첫 수신 전이던 시간을 "연결"로 그린다 (I3에 첫 수신 시각이 없다).
 - 비상 창의 알림음과 브라우저 알림(지금은 화면 안 표시만).
 - 로그인의 코드 입력 단계는 Figma에 없어 같은 양식 모양으로 만들었다.
-- 화면 시험(단위·화면 자동 시험). CI는 `npm run lint`와 `npm run build`만 돌린다.
+- 생활 시간(F15)은 서버 B14(`household_settings`, 기본값 뷰 `household_settings_effective`, `update_household_settings`)가 들어와야 실제로 읽고 쓴다. 그 전의 서버에서는 카드가 기본값(22:00~07:00, 8시간, 부재 없음)을 읽기만 하고 "아직 준비 중"을 보이며 "바꾸기"를 막는다. 기본값 뷰가 없고 표만 있으면 표를 읽는다 (행이 없으면 기본값).
+- 생활 시간 대화상자와 로그인의 새 로고 크기(48)는 Figma에 대시보드용 화면이 없어, 보호자 앱 C6과 D4 대화상자 모양, 「로고 시안」의 "작은 크기 48"을 따라 만들었다.
+- 시험은 표시 규칙·서버 연결 일부와 생활 시간 카드·대화상자만 있다. 다른 화면의 자동 시험은 아직 없다.
 
 ## 올리지 않는 것
 

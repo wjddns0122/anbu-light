@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
+import BrandMark from '../components/BrandMark.tsx'
 import Icon from '../components/Icon.tsx'
 import type { IconName } from '../components/icons.ts'
 import { isMockMode } from '../data/api.ts'
@@ -109,9 +110,7 @@ function LoginPage() {
     <div className="login-page">
       <section className="login-intro" aria-label="안부등 소개">
         <div className="login-brand">
-          <span className="login-logo">
-            <Icon name="bell" size={18} />
-          </span>
+          <BrandMark size={48} />
           <div className="login-brand-text">
             <strong>안부등</strong>
             <span>기관 대시보드</span>

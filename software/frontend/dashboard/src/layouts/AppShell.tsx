@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import BrandMark from '../components/BrandMark.tsx'
 import EmergencyWatcher from '../components/EmergencyWatcher.tsx'
 import Icon from '../components/Icon.tsx'
 import type { IconName } from '../components/icons.ts'
@@ -54,9 +55,7 @@ function AppShell() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <span className="sidebar-logo">
-            <Icon name="bell" size={16} />
-          </span>
+          <BrandMark size={32} />
           <div className="sidebar-brand-text">
             <strong>안부등</strong>
             <span>기관 대시보드</span>

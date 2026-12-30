@@ -1,0 +1,367 @@
+/* 생활 시간 바꾸기 대화상자 (F15). 크기·색은 D4 방문 결과 입력과 맞춘다. */
+
+.life-dialog {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  padding: 24px;
+  overflow: auto;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px 0 rgb(0 0 0 / 18%);
+}
+
+.life-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.life-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ---------- 머리 ---------- */
+
+.life-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.life-dialog-heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.life-dialog-title {
+  font-size: 20px;
+  font-weight: var(--font-bold);
+  white-space: nowrap;
+}
+
+.life-dialog-summary,
+.life-dialog-lead {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.life-dialog-close {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+.life-dialog-close:hover {
+  background: var(--muted);
+}
+
+/* ---------- 입력 묶음 ---------- */
+
+.life-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.life-label {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+
+.life-label-note {
+  font-size: 12px;
+  font-weight: var(--font-regular);
+  color: var(--muted-foreground);
+}
+
+.life-hint {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* 아이콘을 첫 줄 글자 높이에 맞춘다. */
+.life-hint .icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.life-error {
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--red-700);
+}
+
+.life-save-error {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+  border-radius: 8px;
+}
+
+/* ---------- 주무시는 시간 ---------- */
+
+.life-night {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+
+.life-night-sep {
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+.life-clock {
+  display: flex;
+  gap: 4px;
+}
+
+.life-select {
+  height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 10px;
+}
+
+.life-select[aria-invalid='true'] {
+  border-color: var(--red-600);
+}
+
+/* ---------- 확인 시작 (공용 구간 선택을 대화상자 크기에 맞춘다) ---------- */
+
+.life-dialog .segmented {
+  width: 100%;
+  border-radius: 10px;
+}
+
+.life-dialog .segmented-option {
+  flex: 1;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: var(--font-medium);
+  border-radius: 8px;
+}
+
+.life-dialog .segmented-option[aria-pressed='true'] {
+  font-weight: var(--font-semibold);
+}
+
+/* ---------- 외출·부재 ---------- */
+
+.life-away {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.life-away-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.life-away-until {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+}
+
+.life-away-until--on {
+  color: var(--blue-700);
+}
+
+.life-away-end {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.life-away-end:hover {
+  background: var(--muted);
+}
+
+.life-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.life-chip {
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.life-chip:hover {
+  background: var(--muted);
+}
+
+.life-chip[aria-pressed='true'] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.life-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.life-custom-label {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.life-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  color: var(--muted-foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: 10px;
+}
+
+.life-input:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.life-input:has(input[aria-invalid='true']) {
+  border-color: var(--red-600);
+}
+
+.life-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--foreground);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.life-input input::placeholder {
+  color: var(--muted-foreground);
+}
+
+/* ---------- 아래 줄 ---------- */
+
+.life-divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  background: var(--border);
+  border: 0;
+}
+
+.life-dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.life-dialog-note {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.life-dialog-spacer {
+  flex: 1;
+}
+
+.life-button {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  border: 0;
+  border-radius: 10px;
+}
+
+.life-button--outline {
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+
+.life-button--outline:hover {
+  background: var(--muted);
+}
+
+.life-button--primary {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.life-button--primary:hover {
+  background: var(--zinc-700);
+}
+
+/* 저장하는 중에는 막는다. */
+.life-button:disabled,
+.life-dialog-close:disabled,
+.life-chip:disabled,
+.life-away-end:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

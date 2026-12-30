@@ -9,10 +9,12 @@ import type {
   DeviceRow,
   DeviceStatusRow,
   HourlyActivityRow,
+  HouseholdSettingsRow,
   HouseholdStatusRow,
   MemberRow,
   VisitResultRow,
 } from '../db.ts'
+import { quickAwayUntil } from '../life-settings.ts'
 import type { AlertKind, AlertStage, AlertState, CloseReason } from '../types.ts'
 
 const MINUTE_MS = 60 * 1000
@@ -227,6 +229,36 @@ export const offlineSpans: DeviceOfflineSpanRow[] = [
   { id: 3, device_id: 'anbu-005', household_id: H.E, started_at: ago(1040), ended_at: ago(1015), test_mode: false },
   // 중계동 B: 이틀 전 40분 끊김.
   { id: 4, device_id: 'anbu-002', household_id: H.B, started_at: ago(2 * DAY_MIN + 200), ended_at: ago(2 * DAY_MIN + 160), test_mode: false },
+]
+
+// ---------------------------------------------------------------------------
+// 생활 시간 (`household_settings`, B14). 행이 없는 가구는 기본값(22:00~07:00, 8시간)이다.
+// ---------------------------------------------------------------------------
+
+/** 하계동 E의 외출·부재 끝: 기준 시각에서 사흘 뒤 저녁 18시 (보호자 앱의 "3일"). */
+const awayEnd = quickAwayUntil('three_days', new Date(loadedAt)) as Date
+
+export const householdSettings: HouseholdSettingsRow[] = [
+  // 중계동 B: 보호자2가 어제 바꿨다. 늦게 주무시고 일찍 일어나신다.
+  {
+    household_id: H.B,
+    night_from: '23:00:00',
+    night_to: '06:30:00',
+    idle_limit_min: 480,
+    away_until: null,
+    updated_at: ago(DAY_MIN - 30),
+    updated_by: guardianId(2),
+  },
+  // 하계동 E: 보호자5가 외출·부재를 사흘로 정했다.
+  {
+    household_id: H.E,
+    night_from: '22:00:00',
+    night_to: '07:00:00',
+    idle_limit_min: 360,
+    away_until: awayEnd.toISOString(),
+    updated_at: ago(90),
+    updated_by: guardianId(5),
+  },
 ]
 
 // ---------------------------------------------------------------------------

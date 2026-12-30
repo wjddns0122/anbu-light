@@ -11,12 +11,14 @@ import type {
   DeviceStatusRow,
   Guardian,
   HourlyActivityRow,
+  HouseholdSettingsRow,
   HouseholdStatusRow,
   MemberRole,
   MemberRow,
   VisitResultRow,
 } from './db.ts'
-import { isMissingOnServer, toAppError, toAuthError } from './errors.ts'
+import { SETTINGS_RPC_MESSAGES, isMissingOnServer, toAppError, toAuthError } from './errors.ts'
+import { defaultSettings } from './life-settings.ts'
 
 type QueryResult = { data: unknown; error: { code?: string; message?: string } | null }
 
@@ -78,10 +80,49 @@ type RawGuardianHousehold = {
     | null
 }
 
+const SETTINGS_FALLBACK = '생활 시간을 불러오지 못했어요.'
+
+/** 뷰·표의 행을 화면이 쓰는 모양으로. 뷰에 없는 열은 기본값(바꾼 사람·시각은 null)으로 둔다. */
+function toSettings(raw: Partial<HouseholdSettingsRow>, householdId: string): HouseholdSettingsRow {
+  const base = defaultSettings(householdId)
+  return {
+    household_id: householdId,
+    night_from: raw.night_from ?? base.night_from,
+    night_to: raw.night_to ?? base.night_to,
+    idle_limit_min: raw.idle_limit_min ?? base.idle_limit_min,
+    away_until: raw.away_until ?? null,
+    updated_at: raw.updated_at ?? null,
+    updated_by: raw.updated_by ?? null,
+  }
+}
+
 export function createSupabaseData(client: SupabaseClient): DataApi {
-  async function call(fn: string, args: Record<string, unknown>, fallback: string): Promise<void> {
+  async function call(
+    fn: string,
+    args: Record<string, unknown>,
+    fallback: string,
+    messages?: Record<string, string>,
+  ): Promise<void> {
     const { error } = await client.rpc(fn, args)
-    if (error) throw toAppError(error, fallback)
+    if (error) throw toAppError(error, fallback, messages)
+  }
+
+  /** 가구 하나의 생활 시간 행. 그 뷰·표가 서버에 없으면 'missing', 행이 없으면 null. */
+  async function settingsFrom(
+    source: string,
+    householdId: string,
+  ): Promise<Partial<HouseholdSettingsRow> | null | 'missing'> {
+    // 뷰의 열 구성이 조금 달라도 읽히게 열 이름을 적지 않는다.
+    const { data, error } = await client
+      .from(source)
+      .select('*')
+      .eq('household_id', householdId)
+      .maybeSingle()
+    if (error) {
+      if (isMissingOnServer(error)) return 'missing'
+      throw toAppError(error, SETTINGS_FALLBACK)
+    }
+    return data as Partial<HouseholdSettingsRow> | null
   }
 
   return {
@@ -192,6 +233,25 @@ export function createSupabaseData(client: SupabaseClient): DataApi {
       return (data ?? []) as VisitResultRow[]
     },
 
+    async householdSettings(householdId) {
+      // 기본값까지 채운 뷰를 먼저 읽고, 뷰가 없으면 표를 읽는다 (행이 없으면 기본값).
+      let raw = await settingsFrom('household_settings_effective', householdId)
+      if (raw === 'missing') raw = await settingsFrom('household_settings', householdId)
+      // 둘 다 없으면 생활 시간(B14)이 들어오기 전의 서버다. 화면은 기본값을 읽기만 한다.
+      if (raw === 'missing') return { ready: false }
+
+      const settings = toSettings(raw ?? {}, householdId)
+      if (settings.updated_by === null) return { ready: true, settings, editor: null }
+      // 바꾼 사람의 이름. 같은 가구의 구성원만 읽히므로, 지금 가구에 없으면 null이다.
+      const { data, error } = await client
+        .from('members')
+        .select('id, role, display_name')
+        .eq('id', settings.updated_by)
+        .maybeSingle()
+      if (error) throw toAppError(error, SETTINGS_FALLBACK)
+      return { ready: true, settings, editor: data as MemberRow | null }
+    },
+
     ackAlert(alertId) {
       return call('ack_alert', { p_alert_id: alertId }, '확인을 남기지 못했어요.')
     },
@@ -220,6 +280,21 @@ export function createSupabaseData(client: SupabaseClient): DataApi {
           p_notify_guardian: input.notifyGuardian,
         },
         '방문 결과를 저장하지 못했어요.',
+      )
+    },
+
+    updateHouseholdSettings(input) {
+      return call(
+        'update_household_settings',
+        {
+          p_household_id: input.householdId,
+          p_night_from: input.nightFrom,
+          p_night_to: input.nightTo,
+          p_idle_limit_min: input.idleLimitMin,
+          p_away_until: input.awayUntil,
+        },
+        '생활 시간을 저장하지 못했어요.',
+        SETTINGS_RPC_MESSAGES,
       )
     },
   }
