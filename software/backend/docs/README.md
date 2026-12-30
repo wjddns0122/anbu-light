@@ -211,7 +211,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 기기 기록 가운데 알림이 필요한 사건으로 알림(`alerts`)을 만든다. 수신 함수가 `records`에 넣는 문장 안에서 DB 트리거(`records_create_alert`, 함수 `private.create_alert_from_record`)가 처리한다. 사건별 처리와 I2 응답 제안은 [I2_응답_제안.md](I2_응답_제안.md)에 있다.
 
-- [x] `emergency`로 비상 알림을 만든다. 처음부터 기관 단계(`agency`)로 만들어 B4의 단계 올림을 거치지 않는다 (PRD S3의 동시 알림은 보호자 푸시 B6, 기관 대시보드의 위험 표시 B7). 기기가 아직 비상 상태일 때 다시 온 비상은 그 알림에 처리 기록만 남기고, 보호자가 닫은 뒤 다시 누르면 새 알림을 만든다
+- [x] `emergency`로 비상 알림을 만든다. 처음부터 기관 단계(`agency`)로 만들어 B4의 단계 올림을 거치지 않는다 (PRD S3의 동시 알림은 보호자 푸시 B6, 기관 대시보드의 위험 표시 B7). 기기가 아직 비상 상태일 때 다시 온 비상은 그 알림에 처리 기록만 남기고, 보호자가 닫은 뒤 다시 누르면 새 알림을 만든다. 확인만 하고 닫지 않은 비상은 마지막 사람 처리에서 10분이 지나면 합치지 않고 새 알림을 만든다 (2026-12-29, [B6 문서](B6_푸시.md) 2.4절)
 - [x] `check_no_response`로 보호자 단계 무응답 알림을 만든다
 - [x] `temp_high`·`temp_low`로 보호자 단계 온도 알림을 만든다. `temp_normal`이 오면 아무도 처리하지 않은 온도 알림을 종료(사유 `normal`)로 닫고, 사람이 처리 중인 알림에는 처리 기록만 남긴다
 - [x] `check_ok_late`가 오면 바로 앞 무응답 알림에 처리 기록만 남긴다. 둘 사이에 기기 상태를 바꾸는 기록이 있으면 짝이 아니다. 종료 사유는 보호자가 정한다
@@ -230,7 +230,7 @@ Realtime과 Storage의 권한은 이 시험이 다루지 않는다. 쓰게 되�
 
 시험은 `tests/database/b3_alerts.test.sql`이다. 비상 합치기, `temp_normal`, `check_ok_late`의 조건(기기·부팅·가구·상태·기록 순서)과 `t_ms` 범위는 하나만 빠져도 시험이 실패하도록 미끼를 둔다.
 
-I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫힌 알림 뒤 다시 누름, 다른 부팅, 등록되지 않은 기기, 보호자가 없는 가구, 같은 묶음 다시 보냄, 온도 알림)과 `functions/tests/ingest-test.ts`(수신 함수가 응답을 I2 모양으로 전하는지)다. 함수 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/ingest-test.ts`. CI는 `backend.yml`의 함수 시험이다.
+I2 응답 시험은 `tests/database/i2_response.test.sql`(비상 합치기, 닫힌 알림 뒤 다시 누름, 확인한 지 10분이 지난 뒤 다시 누름, 다른 부팅, 등록되지 않은 기기, 보호자가 없는 가구, 같은 묶음 다시 보냄, 온도 알림)과 `functions/tests/ingest-test.ts`(수신 함수가 응답을 I2 모양으로 전하는지)다. 함수 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/ingest-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 
 알고 있는 한계:
 
@@ -278,9 +278,10 @@ Firebase는 푸시(FCM) 전용으로 쓴다 (PRD D11, 2026-12-16 다시 정함).
 - [x] 시험 모드 알림은 `[시험]`을 붙여 보낸다 (2026-12-17 확정. 바꿀 때는 `push.ts`의 `SEND_TEST_MODE_ALERTS` 하나만 바꾼다)
 - [x] 방문 결과 푸시 (2026-12-22): "보호자에게 알림"을 켠 방문 결과가 저장되면 트리거(`visit_results_request_push`)가 같은 함수를 부른다. 보낸 기록 `visit_result_pushes`로 한 결과에 한 번만 보내고, 한 명에게도 못 보냈으면 다시 저장할 때 다시 시도한다 (지금 대시보드 화면에서는 다시 저장할 수 없다. B6 문서 7절). 메시지는 `data.type`(`alert`·`visit_result`)으로 가른다 (B6 문서 2.1절)
 - [x] 못 간 알림 푸시 다시 보내기 (2026-12-28): 1분 예약 작업(`b6-retry-alert-pushes`)이 못 간 휴대폰에만 다시 보낸다. 간격은 1·2·4·8분, 최대 10분이고 1시간이 지나거나 누가 확인하면 그만둔다. 보낼 것이 없으면 함수를 부르지 않는다. 보낸 기록은 `alert_push_deliveries`, 다음 시각은 `alert_pushes`에 두고 앱에 열지 않는다 (B6 문서 2.2절. 시험 `b6_push_retry.test.sql`, `push-test.ts`)
+- [x] 비상 버튼을 다시 누르면 다시 알리기 (2026-12-29): 아무도 확인하지 않은(`open`) 비상에 `emergency_repeated`가 남으면 트리거(`alert_actions_request_repeated_push`)가 보호자 휴대폰 모두에 다시 보낸다. 최소 간격은 1분이고, 확인·방문 요청된 지 10분이 안 된 알림은 처리 기록만 남긴다. 메시지 모양은 그대로다 (B6 문서 2.3절. 시험 `b6_push_repeat.test.sql`, `push-test.ts`)
 - [ ] 클라우드 설정 (Firebase 프로젝트, 함수 비밀값, Vault)과 실제 폰 도착 확인 (통합 테스트 1)
 
-트리거 함수 `private.request_alert_push`와 `private.request_visit_result_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.
+트리거 함수 `private.request_alert_push`, `private.request_visit_result_push`, `private.request_repeated_emergency_push`는 Vault를 읽으려고 `security definer`로 실행한다. 트리거라 호출자의 가구를 확인하지 않는다 (B2 규칙의 예외). 앱 사용자는 실행할 수 없다.
 
 함수 단위 시험은 Deno 2로 돈다 (Docker 없이): `deno test software/backend/supabase/functions/tests/push-test.ts`. CI는 `backend.yml`의 함수 시험이다.
 

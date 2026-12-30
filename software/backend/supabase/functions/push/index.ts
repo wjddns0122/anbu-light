@@ -1,6 +1,7 @@
 // B6 보호자 앱 푸시. 새 알림이 생기거나(private.request_alert_push) "보호자에게 알림"을 켠 방문 결과가
 // 저장되면(private.request_visit_result_push) DB 트리거가 pg_net으로 부른다. 못 간 알림 푸시는 1분 예약 작업
-// (private.retry_alert_pushes)이 다시 부른다.
+// (private.retry_alert_pushes)이 다시 부르고, 확인하지 않은 비상의 버튼을 다시 누르면 트리거
+// (private.request_repeated_emergency_push)가 부른다.
 // Supabase JWT 검사는 끄고(verify_jwt=false) Vault와 같은 비밀값 PUSH_WEBHOOK_SECRET으로 호출자를 확인한다.
 // 비밀값: FCM_SERVICE_ACCOUNT(서비스 계정 JSON 전체), PUSH_WEBHOOK_SECRET. 설계는 software/backend/docs/B6_푸시.md
 import { createClient } from "@supabase/supabase-js";

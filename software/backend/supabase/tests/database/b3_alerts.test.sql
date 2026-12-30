@@ -4,7 +4,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다. 개수는 이 시험의 기기로 좁혀 센다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(50);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 기기 b3-dev-a·b3-dev-a2·b3-dev-move·b3-dev-c·b3-dev-late / 가구 B: 기기 b3-dev-b
@@ -119,7 +119,7 @@ select results_eq(
 );
 
 -- b3-dev-a 부팅 7: 비상 1 → 다시 2 → (보호자가 1을 닫음) → 비상 3 → 기기가 알림 상태를 풂 4 → 비상 5
---                  → (보호자가 5를 확인함) → 다시 6
+--                  → (보호자가 5를 방금 확인함) → 다시 6. 확인한 지 10분이 지난 비상은 1-1절에서 본다.
 select pg_temp.b3_event('b3-dev-a', 7, 1, 'emergency', null, false);
 select pg_temp.b3_event('b3-dev-a', 7, 2, 'emergency', null, false);
 reset role;
@@ -131,17 +131,83 @@ select pg_temp.b3_event('b3-dev-a', 7, 4, 'alert_closed', null, false);
 select pg_temp.b3_event('b3-dev-a', 7, 5, 'emergency', null, false);
 reset role;
 update public.alerts set state = 'acknowledged' where device_id = 'b3-dev-a' and boot_id = 7 and seq = 5;
+insert into public.alert_actions (alert_id, actor, member_id, type)
+select id, 'member', '00000000-0000-0000-0000-0000000003a1', 'acknowledged'
+from public.alerts where device_id = 'b3-dev-a' and boot_id = 7 and seq = 5;
 set local role service_role;
 select pg_temp.b3_event('b3-dev-a', 7, 6, 'emergency', null, false);
 select set_eq(
   $$
     select a.seq, a.state, x.type
-    from public.alerts a left join public.alert_actions x on x.alert_id = a.id and x.type <> 'notified_agency'
+    from public.alerts a left join public.alert_actions x on x.alert_id = a.id and x.type not in ('notified_agency', 'acknowledged')
     where a.device_id = 'b3-dev-a' and a.boot_id = 7
   $$,
   $$ values (1::bigint, 'closed', 'emergency_repeated'), (3, 'open', null), (5, 'acknowledged', 'emergency_repeated') $$,
-  'emergency: 보호자가 닫았거나 기기가 알림 상태를 풀었으면 새 알림을 만들고, 다시 온 비상은 가장 나중 비상 알림(확인함 포함)에 합친다'
+  'emergency: 보호자가 닫았거나 기기가 알림 상태를 풀었으면 새 알림을 만들고, 다시 온 비상은 가장 나중 비상 알림(방금 확인함 포함)에 합친다'
 );
+
+
+-- 1-1. 확인만 하고 닫지 않은 비상 (B6_푸시.md 2.4절). 기기 b3-dev-h는 가구 B의 기기다.
+-- 부팅마다 비상 1을 만들고 사람이 처리한 뒤(p_ago 전) 비상 2를 누른다.
+reset role;
+insert into public.devices (device_id, token_hash, household_id) values
+  ('b3-dev-h', 'test-hash', '10000000-0000-0000-0000-0000000003bb');
+create function pg_temp.b3_handled(p_boot bigint, p_type text, p_ago interval)
+returns void
+language sql
+as $$
+  update public.alerts set state = p_type where device_id = 'b3-dev-h' and boot_id = p_boot and seq = 1;
+  insert into public.alert_actions (alert_id, actor, member_id, type, created_at)
+  select id, 'member', '00000000-0000-0000-0000-0000000003a1', p_type, now() - p_ago
+  from public.alerts where device_id = 'b3-dev-h' and boot_id = p_boot and seq = 1
+$$;
+-- 그 부팅의 비상 알림(seq)과 알림마다 emergency_repeated 수
+create function pg_temp.b3_emergencies(p_boot bigint)
+returns table (seq bigint, repeated bigint)
+language sql
+as $$
+  select a.seq, (select count(*) from public.alert_actions x where x.alert_id = a.id and x.type = 'emergency_repeated')
+  from public.alerts a where a.device_id = 'b3-dev-h' and a.boot_id = p_boot order by a.seq
+$$;
+
+select pg_temp.b3_event('b3-dev-h', b, 1, 'emergency', null, false) from generate_series(1, 8) b;
+select pg_temp.b3_handled(1, 'acknowledged', '9 minutes 59 seconds');
+select pg_temp.b3_handled(2, 'acknowledged', '10 minutes');
+select pg_temp.b3_handled(3, 'visit_requested', '9 minutes 59 seconds');
+select pg_temp.b3_handled(4, 'visit_requested', '10 minutes');
+select pg_temp.b3_handled(5, 'acknowledged', '3 days');
+select pg_temp.b3_handled(5, 'visit_requested', '5 minutes');
+select pg_temp.b3_handled(6, 'acknowledged', '3 days');
+insert into public.alert_actions (alert_id, actor, type)
+select id, 'system', 'notified_guardian' from public.alerts where device_id = 'b3-dev-h' and boot_id = 6;
+update public.alerts set created_at = now() - interval '3 days' where device_id = 'b3-dev-h' and boot_id = 7;
+update public.alerts set state = 'acknowledged' where device_id = 'b3-dev-h' and boot_id = 8;
+set local role service_role;
+select pg_temp.b3_event('b3-dev-h', b, 2, 'emergency', null, false) from generate_series(1, 8) b;
+
+select results_eq($$ select * from pg_temp.b3_emergencies(1) $$, $$ values (1::bigint, 1::bigint) $$,
+  '확인한 지 10분이 안 된 비상에는 합친다');
+select results_eq($$ select * from pg_temp.b3_emergencies(2) $$, $$ values (1::bigint, 0::bigint), (2, 0) $$,
+  '확인한 지 10분이 지났으면 새 비상 알림을 만든다');
+select results_eq($$ select * from pg_temp.b3_emergencies(3) $$, $$ values (1::bigint, 1::bigint) $$,
+  '방문을 요청한 지 10분이 안 된 비상에는 합친다');
+select results_eq($$ select * from pg_temp.b3_emergencies(4) $$, $$ values (1::bigint, 0::bigint), (2, 0) $$,
+  '방문을 요청한 지 10분이 지났으면 새 비상 알림을 만든다');
+select results_eq($$ select * from pg_temp.b3_emergencies(5) $$, $$ values (1::bigint, 1::bigint) $$,
+  '사람 처리가 여럿이면 마지막 처리부터 10분을 센다');
+select results_eq($$ select * from pg_temp.b3_emergencies(6) $$, $$ values (1::bigint, 0::bigint), (2, 0) $$,
+  '시스템 기록은 사람 처리로 세지 않는다');
+select results_eq($$ select * from pg_temp.b3_emergencies(7) $$, $$ values (1::bigint, 1::bigint) $$,
+  '아무도 확인하지 않은 비상에는 오래됐어도 합친다 (B6가 다시 알린다)');
+select results_eq($$ select * from pg_temp.b3_emergencies(8) $$, $$ values (1::bigint, 0::bigint), (2, 0) $$,
+  '확인됨인데 사람의 처리 기록이 없으면 새 비상 알림을 만든다');
+select pg_temp.b3_event('b3-dev-h', 2, 1, 'emergency', null, false);
+select pg_temp.b3_event('b3-dev-h', 2, 2, 'emergency', null, false);
+select results_eq($$ select * from pg_temp.b3_emergencies(2) $$, $$ values (1::bigint, 0::bigint), (2, 0) $$,
+  '기기가 같은 기록을 다시 보내도 새 알림이나 처리 기록이 생기지 않는다');
+select pg_temp.b3_event('b3-dev-h', 2, 3, 'emergency', null, false);
+select results_eq($$ select * from pg_temp.b3_emergencies(2) $$, $$ values (1::bigint, 0::bigint), (2, 1) $$,
+  '새 알림이 생긴 뒤의 누름은 새 알림에 합친다');
 
 -- 미끼 (비상 합치기의 기기·부팅 조건): 같은 가구 다른 기기 b3-dev-a2 부팅 8의 열린 비상 1, b3-dev-a 부팅 2의 열린 비상 1,
 -- 다른 기기의 alert_closed(부팅 8의 3), 다른 부팅의 alert_closed(부팅 9의 3), 같은 묶음에서 뒤에 오는 alert_closed(부팅 8의 6)
@@ -423,6 +489,7 @@ select is_empty(
     select x.id
     from public.alert_actions x join public.alerts a on a.id = x.alert_id
     where a.device_id like 'b3-dev-%'
+      and x.type not in ('acknowledged', 'visit_requested') -- 사람 처리로 시험이 넣은 기록
       and (x.actor is distinct from 'system' or x.member_id is not null)
   $$,
   '트리거가 남긴 처리 기록은 모두 시스템 기록(actor = system, member_id 없음)이다'

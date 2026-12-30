@@ -5,7 +5,7 @@
 -- 시험 데이터는 이 트랜잭션 안에서만 만들고 끝나면 되돌린다.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(40);
 
 -- 준비 (postgres 권한)
 -- 가구 A: 보호자 A, 담당자 S, 기기 i2-dev-a / 가구 C: 담당자 S만, 기기 i2-dev-c / 가구에 등록되지 않은 기기 i2-dev-none
@@ -204,6 +204,50 @@ select is(
   public.ingest_response('i2-dev-a', 1, array[21]::bigint[]) -> 'commands',
   '[]'::jsonb,
   'check_ok_late가 가장 나중 기록이면 명령을 주지 않는다'
+);
+
+
+-- 3-1. 확인만 하고 닫지 않은 비상 뒤의 새 비상 (i2-dev-a 부팅 4, B6_푸시.md 2.4절)
+select pg_temp.i2_record('i2-dev-a', 4, 1, 'emergency');
+reset role;
+update public.alerts set state = 'acknowledged' where id = pg_temp.i2_alert('i2-dev-a', 4, 1);
+insert into public.alert_actions (alert_id, actor, member_id, type, created_at)
+values (pg_temp.i2_alert('i2-dev-a', 4, 1), 'member', '00000000-0000-0000-0000-0000000012a1', 'acknowledged', now() - interval '11 minutes');
+set local role service_role;
+select pg_temp.i2_record('i2-dev-a', 4, 2, 'emergency');
+select results_eq(
+  $$ select r -> 'alerts', r -> 'commands' from public.ingest_response('i2-dev-a', 4, array[1, 2]::bigint[]) r $$,
+  $$ values (jsonb_build_array(
+    pg_temp.i2_item(1, pg_temp.i2_alert('i2-dev-a', 4, 1), true), pg_temp.i2_item(2, pg_temp.i2_alert('i2-dev-a', 4, 2), true)
+  ), '[]'::jsonb) $$,
+  '확인한 지 10분이 지난 비상 뒤에 누르면 새 알림의 ID와 notified true를 준다'
+);
+reset role;
+select pg_temp.i2_close('i2-dev-a', 4, 1);
+set local role service_role;
+select is(
+  public.ingest_response('i2-dev-a', 4, '{}'::bigint[]) -> 'commands', '[]'::jsonb,
+  '옛 알림을 나중에 닫아도 새 비상을 푸는 명령을 주지 않는다'
+);
+select pg_temp.i2_record('i2-dev-a', 4, 3, 'emergency');
+select is(
+  public.ingest_response('i2-dev-a', 4, array[3]::bigint[]) -> 'alerts',
+  jsonb_build_array(pg_temp.i2_item(3, pg_temp.i2_alert('i2-dev-a', 4, 2), true)),
+  '그 뒤에 누른 비상은 새 알림의 ID를 받는다'
+);
+select pg_temp.i2_record('i2-dev-a', 4, 2, 'emergency');
+select is(
+  public.ingest_response('i2-dev-a', 4, array[2]::bigint[]) -> 'alerts',
+  jsonb_build_array(pg_temp.i2_item(2, pg_temp.i2_alert('i2-dev-a', 4, 2), true)),
+  '같은 기록을 다시 보내면 같은 새 알림의 ID를 준다'
+);
+reset role;
+select pg_temp.i2_close('i2-dev-a', 4, 2);
+set local role service_role;
+select is(
+  public.ingest_response('i2-dev-a', 4, '{}'::bigint[]) -> 'commands',
+  jsonb_build_array(jsonb_build_object('type', 'alert_closed', 'boot_id', 4, 'seq', 3)),
+  '새 알림을 닫으면 가장 나중 비상 기록(3)으로 명령을 준다'
 );
 
 

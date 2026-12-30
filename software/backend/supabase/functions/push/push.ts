@@ -50,10 +50,11 @@ export type PushDeps = {
   releaseVisitResultPush(alertId: string): Promise<void>;
   // 그 가구에 연결된 보호자(members.role = 'guardian')의 토큰. 담당자는 대시보드로 본다.
   loadGuardianTokens(householdId: string): Promise<string[]>;
-  // 알림 푸시를 보낼 토큰을 잡는다. 이미 보냈거나 다른 호출이 보내는 중인 토큰은 빠진다.
-  // retry이면 누가 확인했거나 만든 지 1시간이 지난 알림의 토큰도 주지 않는다.
+  // 알림 푸시를 보낼 토큰을 잡는다. 이번 차례에 이미 보냈거나 다른 호출이 보내는 중인 토큰은 빠진다.
+  // 차례는 알림이 만들어질 때와, 비상 버튼을 다시 눌러 다시 알릴 때 시작한다 (B6 문서 2.3절).
+  // retry이면 누가 확인했거나 이번 차례가 시작된 지 1시간이 지난 알림의 토큰도 주지 않는다.
   claimAlertPush(alertId: string, retry: boolean): Promise<string[]>;
-  // FCM이 받은 토큰을 적는다. 그 알림에서 처음이면 notified_guardian 처리 기록도 남긴다. 다시 불러도 결과가 같다.
+  // FCM이 받은 토큰을 적는다. 이번 차례에 처음이면 notified_guardian 처리 기록도 남긴다. 다시 불러도 결과가 같다.
   markAlertPushSent(alertId: string, token: string): Promise<void>;
   deleteTokens(tokens: string[]): Promise<void>;
   recordAction(alertId: string, type: string): Promise<void>;
@@ -117,7 +118,8 @@ export function parseServiceAccount(json: string | undefined): ServiceAccount | 
 }
 
 // 데이터베이스 웹훅 모양의 본문({type, table, record: {id}})에서 알림 ID를 꺼낸다.
-// type은 새 알림이면 INSERT, 예약 작업(private.retry_alert_pushes)이 다시 부르면 RETRY다.
+// type은 새 알림이면 INSERT, 예약 작업(private.retry_alert_pushes)이 다시 부르거나 비상 버튼을 다시 눌렀으면
+// (private.request_repeated_emergency_push) RETRY다.
 export function parseAlertId(body: unknown): string | null {
   const b = body as { type?: unknown; table?: unknown; record?: { id?: unknown } } | null;
   if ((b?.type !== "INSERT" && b?.type !== "RETRY") || b?.table !== "alerts") return null;
@@ -267,7 +269,7 @@ async function sendOne(deps: PushDeps, build: Build, token: string, deadline = I
   return "failed";
 }
 
-// 새 알림의 첫 푸시와 다시 보내기(retry). 어느 휴대폰에 보낼지는 DB가 정한다 (claimAlertPush).
+// 새 알림의 첫 푸시와 다시 보내기·다시 알리기(retry). 어느 휴대폰에 보낼지는 DB가 정한다 (claimAlertPush).
 // 실패는 따로 적지 않는다. 잡아 둔 시간이 지나면 예약 작업이 다시 부른다.
 export async function pushAlert(deps: PushDeps, alert: Alert, retry = false): Promise<PushResult> {
   const result: PushResult = { alert_id: alert.id, sent: 0, removed: 0, failed: 0 };
