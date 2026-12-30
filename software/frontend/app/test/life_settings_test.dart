@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:anbu_guardian/core/router/app_router.dart';
+import 'package:anbu_guardian/core/router/app_shell.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/core/widgets/charts/app_bar_chart.dart';
 import 'package:anbu_guardian/features/activity/data/activity_presenter.dart';
@@ -12,6 +13,7 @@ import 'package:anbu_guardian/features/activity/domain/activity_models.dart';
 import 'package:anbu_guardian/features/activity/presentation/activity_providers.dart';
 import 'package:anbu_guardian/features/alerts/data/alert_rows.dart';
 import 'package:anbu_guardian/features/alerts/presentation/alert_detail_screen.dart';
+import 'package:anbu_guardian/features/device_registration/domain/registration_models.dart';
 import 'package:anbu_guardian/features/home/data/home_presenter.dart';
 import 'package:anbu_guardian/features/home/data/home_rows.dart';
 import 'package:anbu_guardian/features/home/data/mock_home_repository.dart';
@@ -1153,6 +1155,104 @@ void main() {
       await goTo(tester, c, Routes.home);
       expect(find.textContaining('이미 여쭤보기 시작한 확인은 끝까지 해요'), findsOneWidget);
       expect(find.textContaining('이 동안은 여쭤보지 않고'), findsNothing);
+    });
+
+    testWidgets('저장하지 못한 채 홈에서 같은 집을 다시 열면 묻지 않고, 다른 집이면 묻는다', (tester) async {
+      final home = _ChangingHome()..id = MockHomeRepository.checkingId;
+      final c = container(
+        more: [homeRepositoryProvider.overrideWithValue(home)],
+      );
+      final router = await pumpApp(
+        tester,
+        c,
+        signedIn: true,
+        location: Routes.home,
+      );
+      repo.saveError = Exception('offline');
+      // 저장하는 동안 홈으로 갔고 저장은 실패한다
+      Future<void> failBehindHome() async {
+        repo.saving = Completer<void>();
+        await tap(tester, find.text('저장'));
+        await tap(tester, find.text('홈'));
+        repo.saving!.complete();
+        await tester.pumpAndSettle();
+        expect(locationOf(router), Routes.home);
+      }
+
+      await tap(tester, find.text('외출 중이에요'));
+      await tap(tester, find.text('4시간'));
+      await failBehindHome();
+
+      await tap(tester, find.text('외출 중이에요'));
+      expect(find.text('저장하지 않고 나갈까요?'), findsNothing);
+      expect(locationOf(router), Routes.settingsLife);
+      // 고치던 값이 그대로 있어 다시 저장할 수 있다
+      await failBehindHome();
+      expect(repo.saves.length, 2);
+      expect(repo.saves.last.$2.idleLimitMin, 240);
+
+      unawaited(
+        openInSettings(
+          tester.element(find.text('외출 중이에요')),
+          Routes.settingsLife,
+          extra: const RegisteredHousehold(householdId: 'h9', alias: '월계동 C'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('저장하지 않고 나갈까요?'), findsOneWidget);
+    });
+
+    testWidgets('저장하는 동안 홈에서 같은 집을 다시 열면 저장이 끝나도 머물러 외출을 켤 수 있다', (tester) async {
+      final home = _ChangingHome()..id = MockHomeRepository.checkingId;
+      final router = await pumpApp(
+        tester,
+        container(more: [homeRepositoryProvider.overrideWithValue(home)]),
+        signedIn: true,
+        location: Routes.home,
+      );
+      await tap(tester, find.text('외출 중이에요'));
+      await tap(tester, find.text('4시간'));
+      repo.saving = Completer<void>();
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.text('홈'));
+      await tap(tester, find.text('외출 중이에요'));
+      expect(find.text('아직 저장하고 있어요'), findsNothing);
+      expect(find.text('저장하고 있어요'), findsOneWidget);
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('저장했어요.'), findsOneWidget);
+      expect(locationOf(router), Routes.settingsLife);
+
+      // 다음 저장은 전처럼 끝나면 설정으로 간다
+      repo.saving = null;
+      await tap(tester, find.byType(Switch));
+      await tap(tester, find.text('저장'));
+      final saved = repo.saves.last.$2;
+      expect((saved.idleLimitMin, saved.awayUntil != null), (240, true));
+      expect(locationOf(router), Routes.settings);
+    });
+
+    testWidgets('저장하는 동안 다시 연 뒤 나가기로 했으면 저장이 끝난 뒤에도 나간다', (tester) async {
+      final home = _ChangingHome()..id = MockHomeRepository.checkingId;
+      final router = await pumpApp(
+        tester,
+        container(more: [homeRepositoryProvider.overrideWithValue(home)]),
+        signedIn: true,
+        location: Routes.home,
+      );
+      await tap(tester, find.text('외출 중이에요'));
+      await tap(tester, find.text('4시간'));
+      repo.saving = Completer<void>();
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.text('홈'));
+      await tap(tester, find.text('외출 중이에요'));
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('아직 저장하고 있어요'), findsOneWidget);
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('나가기'));
+      expect(find.textContaining('저장했어요.'), findsOneWidget);
+      expect(locationOf(router), Routes.settings);
     });
 
     testWidgets('끊김 홈에도 외출 줄을 보인다', (tester) async {

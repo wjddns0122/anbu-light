@@ -269,7 +269,12 @@ class _VoiceRecordScreenState extends ConsumerState<VoiceRecordScreen>
 
   /// 하단 탭을 눌렀을 때. 설정 탭을 다시 누르면 이 화면이 (위에 열린 알림과 함께) 닫히므로 묻는다.
   /// 다른 탭으로 가면 녹음이 뒤에 그대로 남으므로 묻지 않는다.
-  Future<bool> _leaveTab({required int from, required int to}) async {
+  Future<bool> _leaveTab({
+    required int from,
+    required int to,
+    String? path,
+    Object? extra,
+  }) async {
     if (from != AppShell.settingsTab || to != from || _left) return true;
     // 알림에 가려져 아직 나가지 못했을 뿐 저장은 끝났다
     if (_step == _Step.saved && !_asking) {

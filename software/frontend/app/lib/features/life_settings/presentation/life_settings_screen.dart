@@ -72,6 +72,7 @@ class _LifeSettingsScreenState extends ConsumerState<LifeSettingsScreen> {
               value: ref.watch(lifeSettingsProvider(home.householdId)),
               builder: (settings) => _LifeForm(
                 key: _form,
+                openedFor: widget.home?.householdId,
                 householdId: home.householdId,
                 alias: home.alias,
                 settings: settings,
@@ -87,11 +88,14 @@ void _goBack(BuildContext context) =>
 class _LifeForm extends ConsumerStatefulWidget {
   const _LifeForm({
     super.key,
+    required this.openedFor,
     required this.householdId,
     required this.alias,
     required this.settings,
   });
 
+  /// 화면을 열 때 받은 가구. 라우터가 이것으로 같은 화면인지 가른다. 받지 못했으면 null.
+  final String? openedFor;
   final String householdId;
   final String alias;
   final LifeSettings settings;
@@ -118,6 +122,9 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
 
   /// 저장했고 아직 알리지 않았는지
   bool _saved = false;
+
+  /// 저장하는 동안 홈의 "외출 중이에요"로 다시 열었는지. 이어서 고치려는 것이므로 저장이 끝나도 머문다.
+  bool _reopened = false;
 
   /// 방금 저장한 값. 다시 읽은 값이 올 때까지 이것과 견준다 (가려진 화면은 늦게 읽는다).
   LifeSettings? _savedValue;
@@ -156,7 +163,19 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
 
   /// 하단 탭을 눌렀을 때. 이 화면 위에 알림이 열려 있어도 함께 닫히므로 묻는다.
   /// 다른 탭으로 가면 이 화면이 뒤에 남아 저장한 결과를 알리므로, 저장 중에는 묻지 않는다.
-  Future<bool> _leaveTab({required int from, required int to}) async {
+  /// 홈의 "외출 중이에요"로 같은 집을 다시 열면 고치던 화면이 그대로 보이므로 묻지 않는다.
+  Future<bool> _leaveTab({
+    required int from,
+    required int to,
+    String? path,
+    Object? extra,
+  }) async {
+    if (path == Routes.settingsLife &&
+        extra is RegisteredHousehold &&
+        extra.householdId == widget.openedFor) {
+      _reopened = _busy;
+      return true;
+    }
     final closes = to == from;
     if (from != AppShell.settingsTab || _busy && !closes) return true;
     if (!await _confirmLeave()) return false;
@@ -209,6 +228,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     // 묻는 동안 저장이 끝났으면 나가는 대신 그 결과를 알린다.
     // 답하지 않고 닫혔으면(누른 알림이 열릴 때) 지금 화면을 바꾸지 않는다.
     if (busy && !_busy) {
+      if (out ?? false) _reopened = false;
       _finish(go: out != null);
       return false;
     }
@@ -337,6 +357,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     }
     setState(() {
       _busy = true;
+      _reopened = false;
       _error = null;
     });
     // 고친 칸만 바꾼다. 나머지는 저장 직전에 다시 읽은 값을 그대로 둔다.
@@ -374,12 +395,12 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     }
   }
 
-  /// 저장했다고 알리고 설정으로 간다. 다른 화면을 보고 있으면 그 화면을 바꾸지 않는다.
+  /// 저장했다고 알리고 설정으로 간다. 다른 화면을 보고 있거나 다시 열었으면 화면을 바꾸지 않는다.
   void _finish({bool go = true}) {
     if (!_saved || _asking) return;
     _saved = false;
     showAppMessage(context, '저장했어요. 기기는 다음 소식을 보낼 때 받아요.');
-    if (go && _visible) context.go(Routes.settings);
+    if (go && !_reopened && _visible) context.go(Routes.settings);
   }
 
   @override
@@ -567,7 +588,10 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
             Text(e, style: red),
             const SizedBox(height: AppSpace.s8),
           ],
-          AppButton(label: '저장', onPressed: _busy ? null : _save),
+          AppButton(
+            label: _busy ? '저장하고 있어요' : '저장',
+            onPressed: _busy ? null : _save,
+          ),
         ],
       ),
     );
