@@ -1,5 +1,6 @@
 // 화면에서 쓰는 조회·처리 훅. 서버 값은 1분마다 다시 읽는다 (I3 1절 4번: 실시간 구독은 쓰지 않는다).
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { BriefingKind } from './ai.ts'
 import { data } from './api.ts'
 import type { HouseholdSettingsInput, VisitResultInput } from './db.ts'
 import { startOfKstHour } from './format.ts'
@@ -106,6 +107,32 @@ export function useUpdateHouseholdSettings() {
     mutationFn: (input: HouseholdSettingsInput) => data.updateHouseholdSettings(input),
     onSuccess: (_result, input) =>
       client.invalidateQueries({ queryKey: ['household-settings', input.householdId] }),
+  })
+}
+
+/**
+ * 오늘·주간 브리핑. 부를 때마다 AI를 쓸 수 있으므로 화면을 열 때와 사람이 새로 고칠 때(refetch)만 읽는다.
+ * 오늘과 주간을 오갈 때는 읽어 둔 것을 보인다.
+ */
+export function useBriefing(kind: BriefingKind) {
+  return useQuery({
+    queryKey: ['briefing', kind],
+    queryFn: () => data.briefing(kind),
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: 'always',
+    staleTime: Infinity,
+    retry: false,
+  })
+}
+
+/** 질문 하나를 묻는다. 저절로 다시 묻지 않고, 화면을 떠나면 질문과 답을 남기지 않는다. */
+export function useAskQuestion() {
+  return useMutation({
+    mutationFn: (question: string) => data.chat(question),
+    retry: false,
+    gcTime: 0,
   })
 }
 

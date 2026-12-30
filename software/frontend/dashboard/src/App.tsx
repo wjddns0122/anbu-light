@@ -32,6 +32,7 @@ const router = createBrowserRouter([
       { path: 'alerts', lazy: page(() => import('./pages/AlertHistoryPage.tsx')) },
       { path: 'stats', lazy: page(() => import('./pages/StatsPage.tsx')) },
       { path: 'devices', lazy: page(() => import('./pages/DevicesPage.tsx')) },
+      { path: 'briefing', lazy: page(() => import('./pages/BriefingPage.tsx')) },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
