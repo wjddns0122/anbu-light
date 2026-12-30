@@ -1,8 +1,8 @@
 # AI 브리핑·채팅
 
-상태: PRD 번호 없음 (2026-12-28 구승민 결정으로 진행). 1단계(문장, Gemini, 검사)와 2단계(DB 조회, `briefing`·`chat` 함수), 5단계(`mcp` 함수)를 만들었다. 대시보드 화면은 아직 없다.
+상태: PRD 번호 없음 (2026-12-28 구승민 결정으로 진행). 1단계(문장, Gemini, 검사)와 2단계(DB 조회, `briefing`·`chat` 함수), 5단계(`mcp` 함수)를 만들었다. 대시보드 화면은 "브리핑·채팅"(`/briefing`, PR #112)이다.
 
-- 화면을 만들 때는 [7절 대시보드에서 부르기](#7-대시보드에서-부르기)만 보면 된다.
+- 화면을 고칠 때는 [7절 대시보드에서 부르기](#7-대시보드에서-부르기)만 보면 된다.
 - 켜고 끄는 법과 문제가 생겼을 때 볼 곳은 [8절](#8-켜기-끄기-문제-찾기)이다.
 - 같은 조회 도구를 MCP로 여는 함수와 시연 순서는 [9절](#9-mcp로-여는-조회-도구)이다.
 - 화면 약속(I3)에 넣는 것은 프론트 합의 뒤에 한다. 그 전까지 요청과 응답의 기준은 이 문서다.
@@ -360,9 +360,15 @@ type AiErrorCode =
      refetchOnReconnect: false,
      staleTime: Infinity, // 새로 고침은 버튼의 refetch()로 한다
      retry: false,
+     networkMode: 'always',
    })
-   useMutation({ mutationFn: (question: string) => callAi<ChatResult>('chat', { question }) })
+   useMutation({
+     mutationFn: (question: string) => callAi<ChatResult>('chat', { question }),
+     networkMode: 'always',
+   })
    ```
+
+   `networkMode: 'always'`가 없으면 오프라인일 때 부르지 않고 멈춰 둔다. 오류가 나지 않아 다시 시도를 보일 수 없고, 채팅은 연결이 돌아왔을 때 질문이 저절로 나간다.
 
 ## 8. 켜기, 끄기, 문제 찾기
 
