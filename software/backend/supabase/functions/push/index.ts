@@ -1,5 +1,6 @@
 // B6 보호자 앱 푸시. 새 알림이 생기거나(private.request_alert_push) "보호자에게 알림"을 켠 방문 결과가
-// 저장되면(private.request_visit_result_push) DB 트리거가 pg_net으로 부른다.
+// 저장되면(private.request_visit_result_push) DB 트리거가 pg_net으로 부른다. 못 간 알림 푸시는 1분 예약 작업
+// (private.retry_alert_pushes)이 다시 부른다.
 // Supabase JWT 검사는 끄고(verify_jwt=false) Vault와 같은 비밀값 PUSH_WEBHOOK_SECRET으로 호출자를 확인한다.
 // 비밀값: FCM_SERVICE_ACCOUNT(서비스 계정 JSON 전체), PUSH_WEBHOOK_SECRET. 설계는 software/backend/docs/B6_푸시.md
 import { createClient } from "@supabase/supabase-js";
@@ -67,6 +68,15 @@ const deps: PushDeps = {
     if (tokens.error) throw new Error(`push_tokens: ${tokens.error.code}`);
     return tokens.data.map((t) => t.token as string);
   },
+  async claimAlertPush(alertId, retry) {
+    const { data, error } = await db.rpc("claim_alert_push", { p_alert_id: alertId, p_retry: retry });
+    if (error) throw new Error(`claim_alert_push: ${error.code}`);
+    return data as string[];
+  },
+  async markAlertPushSent(alertId, token) {
+    const { error } = await db.rpc("mark_alert_push_sent", { p_alert_id: alertId, p_token: token });
+    if (error) throw new Error(`mark_alert_push_sent: ${error.code}`);
+  },
   async deleteTokens(tokens) {
     const { error } = await db.from("push_tokens").delete().in("token", tokens);
     if (error) console.error("push_tokens delete", error.code);
@@ -88,6 +98,7 @@ const deps: PushDeps = {
     : null,
   fetch: (input, init) => fetch(input, init),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
 };
 
 const webhookSecret = Deno.env.get("PUSH_WEBHOOK_SECRET") ?? "";

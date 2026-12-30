@@ -13,6 +13,7 @@ import {
   parseServiceAccount,
   parseVisitResultAlertId,
   type PushDeps,
+  SEND_BUDGET_MS,
   type VisitResult,
 } from "../push/push.ts";
 
@@ -42,7 +43,8 @@ function fakeDeps(opts: {
   alert?: Alert | null;
   visit?: VisitResult | null;
   tokens?: string[];
-  responses?: Record<string, Response[]>; // 토큰별로 차례로 돌려줄 응답. 없으면 200
+  // 토큰별로 차례로 돌려줄 응답. 없으면 200. Error면 요청이 그 오류로 끝난다 (시간 초과 등)
+  responses?: Record<string, (Response | Error)[]>;
   fcm?: boolean;
 }) {
   const calls: Call[] = [];
@@ -51,6 +53,10 @@ function fakeDeps(opts: {
   const sleeps: number[] = [];
   const claims: string[] = [];
   const queues = opts.responses ?? {};
+  // alert_push_deliveries 흉내. 규칙(누구에게 다시 보내나, 확인·1시간)은 b6_push.test.sql이 실제 DB로 본다.
+  const claimedUntil = new Map<string, number>();
+  const delivered: string[] = [];
+  const clock = { ms: 0 };
   const deps: PushDeps = {
     loadAlert: (id) => Promise.resolve(opts.alert === undefined ? { ...ALERT, id } : opts.alert),
     loadVisitResult: () => Promise.resolve(opts.visit === undefined ? VISIT : opts.visit),
@@ -65,6 +71,18 @@ function fakeDeps(opts: {
       return Promise.resolve();
     },
     loadGuardianTokens: () => Promise.resolve(opts.tokens ?? []),
+    claimAlertPush: () => {
+      const free = [...new Set(opts.tokens ?? [])].filter((t) =>
+        !delivered.includes(t) && (claimedUntil.get(t) ?? 0) <= clock.ms
+      );
+      for (const t of free) claimedUntil.set(t, clock.ms + 50_000);
+      return Promise.resolve(free);
+    },
+    markAlertPushSent: (id, token) => {
+      if (delivered.length === 0) actions.push([id, "notified_guardian"]);
+      delivered.push(token);
+      return Promise.resolve();
+    },
     deleteTokens: (t) => {
       deleted.push(t);
       return Promise.resolve();
@@ -78,14 +96,17 @@ function fakeDeps(opts: {
       const body = JSON.parse(String(init?.body));
       const token = body.message.token as string;
       calls.push({ url: String(input), token, body, auth: new Headers(init?.headers).get("Authorization") ?? "" });
-      return Promise.resolve(queues[token]?.shift() ?? new Response("{}", { status: 200 }));
+      assert(init?.signal, "FCM 요청에는 시간 제한이 있다");
+      const next = queues[token]?.shift() ?? new Response("{}", { status: 200 });
+      return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
     },
     sleep: (ms) => {
       sleeps.push(ms);
       return Promise.resolve();
     },
+    now: () => clock.ms,
   };
-  return { deps, calls, deleted, actions, sleeps, claims };
+  return { deps, calls, deleted, actions, sleeps, claims, delivered, clock };
 }
 
 const fcmError = (status: number, code: string, field?: string, headers?: HeadersInit) =>
@@ -103,12 +124,14 @@ const fcmError = (status: number, code: string, field?: string, headers?: Header
     { status, headers },
   );
 
-const webhook = (id: string, secret = SECRET, method = "POST") =>
+const webhook = (id: string, secret = SECRET, method = "POST", type = "INSERT") =>
   new Request("http://localhost/functions/v1/push", {
     method,
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: method === "POST" ? JSON.stringify({ type: "INSERT", table: "alerts", schema: "public", record: { id } }) : undefined,
+    body: method === "POST" ? JSON.stringify({ type, table: "alerts", schema: "public", record: { id } }) : undefined,
   });
+// 예약 작업(private.retry_alert_pushes)의 다시 보내기 요청
+const retryWebhook = (id: string) => webhook(id, SECRET, "POST", "RETRY");
 
 Deno.test("메시지: 제목·본문·data·Android 우선순위와 채널", () => {
   const m = buildMessage(ALERT, "tok-1").message;
@@ -154,6 +177,7 @@ Deno.test("호출 확인: Bearer 비밀값이 같아야 한다", () => {
 
 Deno.test("본문: 웹훅 모양에서 알림 ID를 꺼낸다", () => {
   assertEquals(parseAlertId({ type: "INSERT", table: "alerts", record: { id: ALERT.id } }), ALERT.id);
+  assertEquals(parseAlertId({ type: "RETRY", table: "alerts", record: { id: ALERT.id } }), ALERT.id);
   assertEquals(parseAlertId({ type: "UPDATE", table: "alerts", record: { id: ALERT.id } }), null);
   assertEquals(parseAlertId({ type: "INSERT", table: "records", record: { id: ALERT.id } }), null);
   assertEquals(parseAlertId({ type: "INSERT", table: "alerts", record: { id: "1; drop" } }), null);
@@ -283,6 +307,115 @@ Deno.test("요청 거절: 비밀값 틀림 401, GET 405, 본문 오류 400, 없�
   const missing = fakeDeps({ alert: null });
   assertEquals((await handle(webhook(ALERT.id), missing.deps, SECRET)).status, 404);
   assertEquals(f.calls, []);
+});
+
+// 알림 푸시 다시 보내기 (B6 문서 2.2절)
+Deno.test("다시 보내기: 일부 휴대폰에만 갔으면 못 간 휴대폰에만 보내고, 처리 기록은 한 번만 남긴다", async () => {
+  const f = fakeDeps({
+    tokens: ["ok", "down"],
+    responses: { down: [fcmError(503, "UNAVAILABLE"), fcmError(503, "UNAVAILABLE")] },
+  });
+  const first = await handle(webhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await first.json(), { alert_id: ALERT.id, sent: 1, removed: 0, failed: 1 });
+  assertEquals(f.delivered, ["ok"]);
+
+  f.clock.ms += 60_000;
+  const again = await handle(retryWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await again.json(), { alert_id: ALERT.id, sent: 1, removed: 0, failed: 0 });
+  assertEquals(f.calls.map((c) => c.token).filter((t) => t === "ok").length, 1);
+  assertEquals(f.calls.at(-1)!.body, buildMessage(ALERT, "down"), "메시지 모양은 첫 푸시와 같다");
+  assertEquals(f.actions, [[ALERT.id, "notified_guardian"]]);
+});
+
+Deno.test("다시 보내기: 시간 초과로 끝난 토큰은 failed로 세고 다음 호출이 보낸다", async () => {
+  const timeout = () => new DOMException("timed out", "TimeoutError");
+  const f = fakeDeps({ tokens: ["slow"], responses: { slow: [timeout(), timeout()] } });
+  const first = await handle(webhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await first.json(), { alert_id: ALERT.id, sent: 0, removed: 0, failed: 1 });
+  assertEquals(f.actions, []);
+  f.clock.ms += 60_000;
+  assertEquals((await (await handle(retryWebhook(ALERT.id), f.deps, SECRET)).json()).sent, 1);
+  assertEquals(f.actions, [[ALERT.id, "notified_guardian"]]);
+});
+
+Deno.test("다시 보내기: 다른 호출이 보내는 중이거나 이미 보낸 휴대폰에는 보내지 않는다", async () => {
+  const f = fakeDeps({ tokens: ["tok-1"] });
+  const results = await Promise.all([
+    handle(webhook(ALERT.id), f.deps, SECRET),
+    handle(retryWebhook(ALERT.id), f.deps, SECRET),
+  ]);
+  const bodies = await Promise.all(results.map((r) => r.json()));
+  assertEquals(bodies.map((b) => b.sent).sort(), [0, 1]);
+  assertEquals(bodies.find((b) => b.sent === 0).skipped, "nothing_to_send");
+  f.clock.ms += 60_000;
+  assertEquals((await (await handle(retryWebhook(ALERT.id), f.deps, SECRET)).json()).skipped, "nothing_to_send");
+  assertEquals(f.calls.length, 1);
+});
+
+Deno.test("다시 보내기: 받은 휴대폰은 다른 토큰의 결과를 기다리지 않고 바로 적는다 (함수가 도중에 멈춘 경우)", async () => {
+  const f = fakeDeps({ tokens: ["ok", "stuck"], responses: { stuck: [fcmError(503, "UNAVAILABLE")] } });
+  let stopped = () => {};
+  const waiting = new Promise<void>((resolve) => stopped = resolve);
+  // "stuck"이 다시 보내기를 기다리는 동안 함수가 멈춘 것으로 본다 (끝나지 않는 sleep).
+  f.deps.sleep = () => {
+    stopped();
+    return new Promise(() => {});
+  };
+  handle(webhook(ALERT.id), f.deps, SECRET);
+  await waiting;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(f.delivered, ["ok"]);
+
+  f.clock.ms += 60_000;
+  assertEquals((await (await handle(retryWebhook(ALERT.id), f.deps, SECRET)).json()).sent, 1);
+  assertEquals(f.calls.map((c) => c.token), ["ok", "stuck", "stuck"]);
+});
+
+Deno.test("다시 보내기: 잡아 둔 시간이 끝나기 전에 보내기를 멈춘다", async () => {
+  const f = fakeDeps({ tokens: ["tok-1"] });
+  f.deps.fcm = {
+    projectId: "anbu-test",
+    accessToken: () => {
+      f.clock.ms += SEND_BUDGET_MS; // 인증이 오래 걸렸다
+      return Promise.resolve("access-1");
+    },
+  };
+  const res = await handle(webhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await res.json(), { alert_id: ALERT.id, sent: 0, removed: 0, failed: 1 });
+  assertEquals(f.calls, []);
+});
+
+Deno.test("다시 보내기: 보냄을 적지 못하면 두 번 더 시도하고, FCM에는 다시 보내지 않는다", async () => {
+  const f = fakeDeps({ tokens: ["tok-1"] });
+  const mark = f.deps.markAlertPushSent;
+  let failures = 2;
+  f.deps.markAlertPushSent = (id, token) => failures-- > 0 ? Promise.reject(new Error("db")) : mark(id, token);
+  const res = await handle(webhook(ALERT.id), f.deps, SECRET);
+  assertEquals((await res.json()).sent, 1);
+  assertEquals(f.delivered, ["tok-1"]);
+  assertEquals(f.calls.length, 1);
+});
+
+Deno.test("다시 보내기: 확인했거나 닫힌 알림은 보내지 않는다. 첫 푸시는 확인한 알림에도 보낸다", async () => {
+  for (const [state, skipped] of [["acknowledged", "acknowledged"], ["visit_requested", "acknowledged"], ["closed", "closed"]]) {
+    const f = fakeDeps({ alert: { ...ALERT, state }, tokens: ["tok-1"] });
+    assertEquals((await (await handle(retryWebhook(ALERT.id), f.deps, SECRET)).json()).skipped, skipped);
+    assertEquals(f.calls, []);
+  }
+  const first = fakeDeps({ alert: { ...ALERT, state: "acknowledged" }, tokens: ["tok-1"] });
+  assertEquals((await (await handle(webhook(ALERT.id), first.deps, SECRET)).json()).sent, 1);
+});
+
+Deno.test("다시 보내기: 시험 알림은 [시험]을 붙이고, 무효 토큰은 지운다", async () => {
+  const f = fakeDeps({
+    alert: { ...ALERT, test_mode: true },
+    tokens: ["gone", "ok"],
+    responses: { gone: [fcmError(404, "UNREGISTERED")] },
+  });
+  const res = await handle(retryWebhook(ALERT.id), f.deps, SECRET);
+  assertEquals(await res.json(), { alert_id: ALERT.id, sent: 1, removed: 1, failed: 0 });
+  assertEquals(f.deleted, [["gone"]]);
+  assertEquals(f.calls[1].body.message.notification.title, "[시험] 비상 버튼");
 });
 
 // 방문 결과 푸시 (I3 9절). 본문은 {type: INSERT·UPDATE, table: visit_results, record: {alert_id}}.
