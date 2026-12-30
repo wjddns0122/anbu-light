@@ -34,4 +34,16 @@ describe('예시 자료의 브리핑과 채팅', () => {
     expect(mockChat('쓰러지신 것 같아요').answer[0]).toContain('119에 전화')
     expect(mockChat('점심 뭐 먹지').intent).toBe('unknown')
   })
+
+  it.each([
+    ['하계동 E 어르신이 넘어져서 못 일어나신대요', 'emergency'],
+    ['하계동 E 가슴이 아프시대요', 'emergency'],
+    ['하계동 E 치매인가요?', 'unknown'],
+    ['하계동 E 어르신이 이상해요, 지금 상태는?', 'unknown'],
+    ['어르신이 아프신지 확인해 주세요', 'unknown'],
+  ])('"%s"에는 상태로 답하지 않고 119를 먼저 안내한다', (question, intent) => {
+    const result = mockChat(question)
+    expect(result.intent).toBe(intent)
+    expect(result.answer[0]).toContain('119에 전화')
+  })
 })

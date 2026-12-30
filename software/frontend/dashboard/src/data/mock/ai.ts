@@ -225,9 +225,21 @@ const EXAMPLES = [
   '- 방문 결과가 아직 없는 집은?',
 ]
 
+/** 정해진 질문의 모양 (별칭, 빈칸, 문장 부호를 뺀 글). 이 모양이 아니면 답하지 않고 119가 있는 안내를 준다. */
+const QUESTIONS = {
+  attention: /^(지금)?확인(이필요한|할)(집|가구|곳)(은|이)?(어디야|어디예요)?$/,
+  weekly_alerts: /^(이번주|최근7일)?알림(을|은)?(정리|요약)?(해줘|해주세요|알려줘)?$/,
+  visit_pending: /^방문결과가(아직)?없는(집|가구|곳)(은|이)?$/,
+  household_status: /^(의|은|는)?(지금|현재)?(상태(는|가)?)?(어때|어때요|알려줘)?$/,
+  activity: /^(의|은|는)?(최근|요즘)?(활동|움직임)(은|이)?(어때|어때요|줄었어|알려줘)?$/,
+}
+
 export function mockChat(question: string, now: Date = new Date()): ChatResult {
   const rows = householdStatusRows(now.getTime())
   const named = rows.filter((row) => question.includes(row.alias))
+  const rest = named
+    .reduce((text, row) => text.replaceAll(row.alias, ''), question)
+    .replace(/[\s?!.,~]/g, '')
   const attention = () => {
     const todo = rows.filter(needsAttention)
     return [
@@ -245,13 +257,23 @@ export function mockChat(question: string, now: Date = new Date()): ChatResult {
     fallback: intent === 'unknown' ? 'no_key' : null,
   })
 
-  if (/119|쓰러|의식|숨|다치|다쳤|불이/.test(question)) {
+  if (/119|쓰러|넘어[지졌진]|못일어|의식|숨|가슴|다치|다쳤|불이/.test(rest)) {
     return reply('emergency', [
       '위급하면 지금 바로 119에 전화해 주세요. 이 서비스는 쓰러짐이나 몸 상태를 알 수 없습니다. 아래는 기기가 기록한 상태입니다.',
       ...(named.length > 0 ? named.flatMap((row) => statusTexts(row, now)) : attention()),
     ])
   }
-  if (/방문\s*결과/.test(question)) {
+  if (named.length > 0) {
+    if (QUESTIONS.activity.test(rest)) {
+      return reply(
+        'activity',
+        named.flatMap((row) => [...currentTexts(row, now), activityText(row, now)]),
+      )
+    }
+    if (QUESTIONS.household_status.test(rest)) {
+      return reply('household_status', named.flatMap((row) => statusTexts(row, now)))
+    }
+  } else if (QUESTIONS.visit_pending.test(rest)) {
     const waiting = alerts.filter(awaitsVisit)
     return reply(
       'visit_pending',
@@ -262,18 +284,11 @@ export function mockChat(question: string, now: Date = new Date()): ChatResult {
             return `${alias}: 방문을 요청했고 방문 결과는 아직 없습니다 (${KIND_TEXT[alert.kind]} 알림).`
           }),
     )
-  }
-  if (named.length > 0 && /활동|움직/.test(question)) {
-    return reply(
-      'activity',
-      named.flatMap((row) => [...currentTexts(row, now), activityText(row, now)]),
-    )
-  }
-  if (named.length > 0) return reply('household_status', named.flatMap((row) => statusTexts(row, now)))
-  if (/알림/.test(question)) {
+  } else if (QUESTIONS.weekly_alerts.test(rest)) {
     return reply('weekly_alerts', ['맡은 집 모두를 센 것입니다.', ...alertTexts(WEEK_DAYS, now)])
+  } else if (QUESTIONS.attention.test(rest)) {
+    return reply('attention', attention())
   }
-  if (/확인/.test(question)) return reply('attention', attention())
   return reply('unknown', [
     '무엇을 묻는지 알기 어렵습니다. 위급하면 지금 바로 119에 전화해 주세요. 집의 별칭과 궁금한 것을 넣어 다시 물어 주세요.',
     ...EXAMPLES,

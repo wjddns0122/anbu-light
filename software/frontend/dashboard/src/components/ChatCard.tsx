@@ -9,6 +9,8 @@ import {
   type ChatResult,
 } from '../data/ai.ts'
 import { describeError } from '../data/errors.ts'
+import { formatRecent } from '../data/format.ts'
+import { useNow } from '../data/now.ts'
 import { useAskQuestion, useHouseholdStatuses } from '../data/queries.ts'
 import AiProblem from './AiProblem.tsx'
 import { Card, CardHeader } from './Card.tsx'
@@ -20,14 +22,18 @@ type Exchange = {
   id: number
   question: string
   result?: ChatResult
+  /** 답을 받은 때. */
+  answeredAt?: Date
   error?: unknown
 }
 
 const isPending = (exchange: Exchange | undefined) =>
   exchange !== undefined && exchange.result === undefined && exchange.error === undefined
 
-function ExchangeView({ exchange, onRetry }: { exchange: Exchange; onRetry: () => void }) {
-  const { question, result, error } = exchange
+type ExchangeViewProps = { exchange: Exchange; now: Date; onRetry: () => void }
+
+function ExchangeView({ exchange, now, onRetry }: ExchangeViewProps) {
+  const { question, result, answeredAt, error } = exchange
   return (
     <div className="chat-exchange">
       <p className="chat-question">
@@ -49,6 +55,8 @@ function ExchangeView({ exchange, onRetry }: { exchange: Exchange; onRetry: () =
           )}
         </div>
       ) : null}
+      {/* 오래 열어 둔 화면의 답이 지금 상태로 읽히지 않게 한다. */}
+      {answeredAt ? <p className="chat-time">{formatRecent(answeredAt, now)} 기준</p> : null}
       {error !== undefined ? <AiProblem error={error} note={CALL_119} onRetry={onRetry} /> : null}
       {isPending(exchange) ? <p className="chat-waiting">답을 찾는 중이에요…</p> : null}
     </div>
@@ -78,25 +86,32 @@ function HouseholdQuestions({ busy, onAsk }: { busy: boolean; onAsk: (question: 
     return <p className="chat-hint">배정된 가구가 없어요. 기관 관리자에게 배정을 확인해 주세요.</p>
   }
 
-  const household = households.find((row) => row.household_id === picked) ?? households[0]
+  // 목록은 1분마다 위험한 순서로 바뀐다. 처음 집을 한 번만 정해, 고른 집이 저절로 바뀌지 않게 한다.
+  if (picked === null) setPicked(households[0].household_id)
+  const household = households.find((row) => row.household_id === picked)
   return (
     <div className="chat-household">
       <label htmlFor={selectId}>가구 고르기</label>
       <select
         id={selectId}
         className="chat-select"
-        value={household.household_id}
+        value={household?.household_id ?? ''}
         onChange={(event) => setPicked(event.target.value)}
       >
+        {household ? null : (
+          <option value="" disabled>
+            가구를 골라 주세요
+          </option>
+        )}
         {households.map((row) => (
           <option key={row.household_id} value={row.household_id}>
             {row.alias}
           </option>
         ))}
       </select>
-      {householdQuestions(household.alias).map((question) => (
+      {(household ? householdQuestions(household.alias) : []).map((question, index) => (
         <button
-          key={question}
+          key={index}
           type="button"
           className="ai-button chat-example"
           aria-disabled={busy}
@@ -117,6 +132,7 @@ type ChatCardProps = {
 /** 정해진 질문에 답하는 채팅. 질문 하나만 보내고, 주고받은 것은 이 화면을 떠나면 사라진다. */
 function ChatCard({ onNotStaff }: ChatCardProps) {
   const ask = useAskQuestion()
+  const now = useNow()
   const [text, setText] = useState('')
   /** 최근 것이 앞에 온다. */
   const [exchanges, setExchanges] = useState<Exchange[]>([])
@@ -134,11 +150,11 @@ function ChatCard({ onNotStaff }: ChatCardProps) {
     if (busy) return false
     const id = nextId.current
     nextId.current += 1
-    const settle = (outcome: Pick<Exchange, 'result' | 'error'>) =>
+    const settle = (outcome: Omit<Exchange, 'id' | 'question'>) =>
       setExchanges((list) => list.map((item) => (item.id === id ? { ...item, ...outcome } : item)))
     setExchanges((list) => [{ id, question }, ...list.filter((item) => item !== failed)])
     ask.mutate(question, {
-      onSuccess: (result) => settle({ result }),
+      onSuccess: (result) => settle({ result, answeredAt: new Date() }),
       onError: (error) => {
         settle({ error })
         if (isAiError(error, 'not_staff')) onNotStaff()
@@ -226,13 +242,18 @@ function ChatCard({ onNotStaff }: ChatCardProps) {
       {/* 답이 오면 화면 읽기 프로그램이 읽는다. 지난 것은 다시 읽지 않게 밖에 둔다. */}
       <div className="chat-latest" aria-live="polite">
         {latest ? (
-          <ExchangeView key={latest.id} exchange={latest} onRetry={() => retry(latest)} />
+          <ExchangeView key={latest.id} exchange={latest} now={now} onRetry={() => retry(latest)} />
         ) : null}
       </div>
       {earlier.length > 0 ? (
         <section className="chat-earlier" aria-label="앞서 물은 것">
           {earlier.map((exchange) => (
-            <ExchangeView key={exchange.id} exchange={exchange} onRetry={() => retry(exchange)} />
+            <ExchangeView
+              key={exchange.id}
+              exchange={exchange}
+              now={now}
+              onRetry={() => retry(exchange)}
+            />
           ))}
         </section>
       ) : null}

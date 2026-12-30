@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
   isWrittenByAi,
@@ -28,7 +29,7 @@ function linkLabel(fact: BriefingFact): string {
 }
 
 /** 요약(있을 때만)과 바로 옆의 notice, 그 아래 사실 문장. 사실 문장은 접거나 줄이지 않는다. */
-function BriefingBody({ briefing }: { briefing: BriefingResult }) {
+function BriefingBody({ briefing, noHomes }: { briefing: BriefingResult; noHomes: boolean }) {
   const { summary, facts, notice } = briefing
   const byAi = isWrittenByAi(briefing)
 
@@ -59,6 +60,13 @@ function BriefingBody({ briefing }: { briefing: BriefingResult }) {
             </p>
           ) : null}
         </div>
+      ) : null}
+
+      {noHomes ? (
+        <p className="briefing-notice" role="note">
+          <Icon name="triangle-alert" size={16} />
+          지금 맡은 집이 없습니다. 배정을 확인해 주세요.
+        </p>
       ) : null}
 
       <div className="briefing-facts">
@@ -92,20 +100,26 @@ type BriefingCardProps = {
   kind: BriefingKind
   onKindChange: (kind: BriefingKind) => void
   query: ReturnType<typeof useBriefing>
+  /** 맡은 가구가 하나도 없다. 서버의 "확인이 필요한 집은 없습니다"가 이상 없음으로 읽히지 않게 알린다. */
+  noHomes: boolean
 }
 
 /** 오늘·주간 브리핑. 화면을 열 때와 "새로 고침"을 누를 때만 읽는다. */
-function BriefingCard({ kind, onKindChange, query }: BriefingCardProps) {
+function BriefingCard({ kind, onKindChange, query, noHomes }: BriefingCardProps) {
   const now = useNow()
+  const refreshRef = useRef<HTMLButtonElement>(null)
   const { data, isFetching } = query
   const failed = query.isError && !isFetching
   const readAt = data ? formatRecent(new Date(query.dataUpdatedAt), now) : null
+
+  const readNote = data ? `아래는 ${readAt}에 읽은 내용이에요.` : undefined
 
   return (
     <Card className="briefing-card" gap={14}>
       <CardHeader title="브리핑" description="맡은 가구의 알림과 기기 상태를 모아 보여 줘요">
         <SegmentedControl label="브리핑 기간" options={KINDS} value={kind} onChange={onKindChange} />
         <button
+          ref={refreshRef}
           type="button"
           className="ai-button"
           aria-disabled={isFetching}
@@ -120,8 +134,8 @@ function BriefingCard({ kind, onKindChange, query }: BriefingCardProps) {
 
       <p className="briefing-status" role="status">
         {isFetching
-          ? `${KIND_LABEL[kind]} 브리핑을 불러오는 중이에요. 몇 초 걸릴 수 있어요.`
-          : failed
+          ? `${KIND_LABEL[kind]} 브리핑을 불러오는 중이에요. 몇 초 걸릴 수 있어요. ${readNote ?? ''}`
+          : failed || !data
             ? null
             : `${KIND_LABEL[kind]} 브리핑을 불러왔어요 · ${readAt} 기준 · 저절로 새로 고치지 않아요`}
       </p>
@@ -130,13 +144,17 @@ function BriefingCard({ kind, onKindChange, query }: BriefingCardProps) {
         <div role="alert">
           <AiProblem
             error={query.error}
-            note={data ? `아래는 ${readAt}에 읽은 내용이에요.` : undefined}
-            onRetry={() => void query.refetch()}
+            note={readNote}
+            onRetry={() => {
+              // 누른 단추가 사라지므로 초점을 새로 고침으로 옮긴다.
+              refreshRef.current?.focus()
+              void query.refetch()
+            }}
           />
         </div>
       ) : null}
 
-      {data ? <BriefingBody briefing={data} /> : null}
+      {data ? <BriefingBody briefing={data} noHomes={noHomes} /> : null}
     </Card>
   )
 }

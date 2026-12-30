@@ -124,6 +124,8 @@ export function useBriefing(kind: BriefingKind) {
     refetchOnMount: 'always',
     staleTime: Infinity,
     retry: false,
+    // 기본값은 오프라인이면 부르지 않고 멈춰 둔다. 오류가 나지 않아 다시 시도를 보일 수 없으므로 끈다.
+    networkMode: 'always',
   })
 }
 
@@ -132,6 +134,8 @@ export function useAskQuestion() {
   return useMutation({
     mutationFn: (question: string) => data.chat(question),
     retry: false,
+    // 오프라인에서 멈춰 두면 연결이 돌아왔을 때 질문이 저절로 나간다.
+    networkMode: 'always',
     gcTime: 0,
   })
 }

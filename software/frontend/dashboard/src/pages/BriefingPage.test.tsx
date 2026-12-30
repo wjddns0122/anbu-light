@@ -94,6 +94,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  fireEvent(window, new Event('online'))
   cleanup()
   queryClient.clear()
   vi.useRealTimers()
@@ -205,6 +206,43 @@ describe('브리핑', () => {
     expect(screen.getByText(FACT_1.text)).toBeTruthy()
   })
 
+  it('오프라인이면 멈춰 있지 않고 오류와 다시 시도를 보인다', async () => {
+    renderPage()
+    await screen.findByText(AI_SENTENCE)
+    briefingApi.mockRejectedValue(new AiError('network'))
+    fireEvent(window, new Event('offline'))
+    press('주간')
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByRole('button', { name: '다시 시도' })).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/불러왔어요|null/)
+  })
+
+  it('다시 시도를 누르면 초점을 새로 고침으로 옮긴다', async () => {
+    briefingApi.mockRejectedValueOnce(new AiError('network'))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '새로 고침' }))
+    await screen.findByText(AI_SENTENCE)
+  })
+
+  it('새로 읽는 동안 보이는 앞의 내용이 언제 것인지 밝힌다', async () => {
+    renderPage()
+    await screen.findByText(AI_SENTENCE)
+    briefingApi.mockReturnValue(new Promise(() => undefined))
+    press('새로 고침')
+    expect(await screen.findByText(/불러오는 중이에요.*아래는 .+에 읽은 내용이에요/)).toBeTruthy()
+    expect(screen.getByText(FACT_1.text)).toBeTruthy()
+  })
+
+  it('맡은 가구가 없으면 사실 문장 위에서 배정을 확인하게 한다', async () => {
+    householdsApi.mockResolvedValue([])
+    briefingApi.mockResolvedValue({ ...AI_OFF, facts: [COUNT_FACT] })
+    renderPage()
+    const note = await screen.findByText('지금 맡은 집이 없습니다. 배정을 확인해 주세요.')
+    const fact = screen.getByText(COUNT_FACT.text)
+    expect(note.compareDocumentPosition(fact) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('unauthorized면 다시 로그인하게 한다', async () => {
     briefingApi.mockRejectedValue(new AiError('unauthorized'))
     renderPage()
@@ -274,6 +312,45 @@ describe('채팅', () => {
     }
     // 질문 하나씩만 보낸다. 앞 대화는 보내지 않는다.
     expect(chatApi.mock.calls).toEqual(questions.map((question) => [question]))
+  })
+
+  it('답을 받은 시각을 함께 보인다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-28T14:30:05+09:00') })
+    renderPage()
+    press('지금 확인이 필요한 집은?')
+    await screen.findByText(EMERGENCY.answer[0])
+    expect(screen.getByText(/^14:30:\d\d 기준$/)).toBeTruthy()
+    // 날이 바뀌면 날짜까지 보인다.
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60 * 60 * 1000))
+    expect(screen.getByText('12.28 14:30 기준')).toBeTruthy()
+  })
+
+  it('목록의 순서가 바뀌어도 고른 가구가 그대로이고, 목록에서 빠지면 다시 고르게 한다', async () => {
+    const rows = householdStatusRows()
+    householdsApi.mockResolvedValue(rows)
+    renderPage()
+    const button = await screen.findByRole('button', { name: `${rows[0].alias}의 지금 상태는?` })
+    button.focus()
+    act(() => void queryClient.setQueryData(['household-status'], rows.toReversed()))
+    await waitFor(() => expect(screen.getAllByRole('option')[0].textContent).toBe(rows.at(-1)?.alias))
+    expect(document.activeElement).toBe(button)
+    expect(button.textContent).toBe(`${rows[0].alias}의 지금 상태는?`)
+
+    act(() => void queryClient.setQueryData(['household-status'], rows.slice(1)))
+    expect(await screen.findByRole('option', { name: '가구를 골라 주세요' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /의 (지금 상태|최근 활동)은?는?\?$/ })).toBeNull()
+  })
+
+  it('오프라인에서 물으면 오류와 119를 보이고, 화면을 떠난 뒤 연결이 돌아와도 다시 묻지 않는다', async () => {
+    chatApi.mockRejectedValue(new AiError('network'))
+    renderPage()
+    fireEvent(window, new Event('offline'))
+    press('지금 확인이 필요한 집은?')
+    expect(await screen.findByText(`불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요. ${CALL_119}`)).toBeTruthy()
+    cleanup()
+    fireEvent(window, new Event('online'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(chatApi).toHaveBeenCalledTimes(1)
   })
 
   it('기다리는 동안에는 또 묻지 않는다', async () => {

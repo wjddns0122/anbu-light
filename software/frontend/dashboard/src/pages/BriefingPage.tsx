@@ -3,7 +3,7 @@ import BriefingCard from '../components/BriefingCard.tsx'
 import ChatCard from '../components/ChatCard.tsx'
 import EmergencyNotice from '../components/EmergencyNotice.tsx'
 import { AiError, isAiError, type BriefingKind } from '../data/ai.ts'
-import { useBriefing } from '../data/queries.ts'
+import { useBriefing, useHouseholdStatuses } from '../data/queries.ts'
 import { PageHeader } from '../layouts/PageHeader.tsx'
 import './BriefingPage.css'
 
@@ -11,6 +11,7 @@ import './BriefingPage.css'
 function BriefingPage() {
   const [kind, setKind] = useState<BriefingKind>('daily')
   const briefing = useBriefing(kind)
+  const households = useHouseholdStatuses()
   const [chatDenied, setChatDenied] = useState(false)
   const notStaff = chatDenied || isAiError(briefing.error, 'not_staff')
 
@@ -25,7 +26,7 @@ function BriefingPage() {
           </p>
         ) : (
           <div className="briefing-columns">
-            <BriefingCard kind={kind} onKindChange={setKind} query={briefing} />
+            <BriefingCard kind={kind} onKindChange={setKind} query={briefing} noHomes={households.data?.length === 0} />
             <ChatCard onNotStaff={() => setChatDenied(true)} />
           </div>
         )}
