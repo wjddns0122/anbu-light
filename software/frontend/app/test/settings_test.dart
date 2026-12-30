@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:anbu_guardian/core/platform/app_version.dart';
 import 'package:anbu_guardian/core/platform/system_settings.dart';
 import 'package:anbu_guardian/core/router/routes.dart';
 import 'package:anbu_guardian/core/widgets/badges.dart';
@@ -579,6 +580,31 @@ void main() {
       );
       expect(find.text('기기 등록하기'), findsOneWidget);
       expect(find.text('어르신 전화번호'), findsNothing);
+    });
+
+    testWidgets('깔린 앱의 버전을 보이고, 읽지 못하면 줄을 두지 않는다', (tester) async {
+      Future<void> open() => pumpApp(
+        tester,
+        container(),
+        signedIn: true,
+        location: Routes.settings,
+      );
+      await open();
+      expect(find.text('개인정보 · 수집 항목'), findsOneWidget);
+      expect(find.text('앱 버전'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        appInfoChannel,
+        (call) async => call.method == 'version' ? '0.1.0-3c39801' : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(appInfoChannel, null),
+      );
+      await open();
+      expect(find.text('앱 버전'), findsOneWidget);
+      expect(find.text('0.1.0-3c39801'), findsOneWidget);
     });
 
     testWidgets('개인정보 · 수집 항목을 열어 끝까지 읽고 설정으로 돌아온다', (tester) async {
