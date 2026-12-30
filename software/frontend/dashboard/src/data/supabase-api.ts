@@ -1,6 +1,11 @@
 // Supabase로 읽고 쓰는 구현 (서버–앱 약속 I3: software/backend/docs/I3_조회_제안.md).
 // 읽기는 접근 정책(RLS)이 걸린 표·뷰 조회이고, 쓰기는 서버 함수(RPC)만 부른다.
-import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  FunctionsHttpError,
+  FunctionsRelayError,
+  type SupabaseClient,
+} from '@supabase/supabase-js'
+import { AiError, type BriefingResult, type ChatResult } from './ai.ts'
 import type { AuthApi, DataApi } from './api.ts'
 import type {
   AlertActionRow,
@@ -96,6 +101,22 @@ function toSettings(raw: Partial<HouseholdSettingsRow>, householdId: string): Ho
   }
 }
 
+/** 함수는 5초 안에 답한다. 처음 켜질 때를 생각해 15초까지 기다린다. */
+const AI_TIMEOUT_MS = 15_000
+
+/** 함수가 준 오류 코드. 플랫폼이 준 오류(HTML 등)에는 코드가 없으므로 unavailable로 본다. */
+async function aiErrorCode(error: unknown): Promise<string> {
+  if (!(error instanceof FunctionsHttpError || error instanceof FunctionsRelayError)) {
+    return 'network'
+  }
+  try {
+    const body = await error.context.json()
+    return typeof body?.error === 'string' ? body.error : 'unavailable'
+  } catch {
+    return 'unavailable'
+  }
+}
+
 export function createSupabaseData(client: SupabaseClient): DataApi {
   async function call(
     fn: string,
@@ -123,6 +144,19 @@ export function createSupabaseData(client: SupabaseClient): DataApi {
       throw toAppError(error, SETTINGS_FALLBACK)
     }
     return data as Partial<HouseholdSettingsRow> | null
+  }
+
+  /** AI 함수를 부른다. 보일 문장이 없는 답은 "이상 없음"으로 읽히지 않게 오류로 본다. */
+  async function callAi<T>(
+    name: 'briefing' | 'chat',
+    body: Record<string, string>,
+    lines: (result: Partial<T>) => unknown,
+  ): Promise<T> {
+    const { data, error } = await client.functions.invoke(name, { body, timeout: AI_TIMEOUT_MS })
+    if (error) throw new AiError(await aiErrorCode(error))
+    const list = typeof data === 'object' && data !== null ? lines(data as Partial<T>) : null
+    if (!Array.isArray(list) || list.length === 0) throw new AiError('unavailable')
+    return data as T
   }
 
   return {
@@ -250,6 +284,14 @@ export function createSupabaseData(client: SupabaseClient): DataApi {
         .maybeSingle()
       if (error) throw toAppError(error, SETTINGS_FALLBACK)
       return { ready: true, settings, editor: data as MemberRow | null }
+    },
+
+    briefing(kind) {
+      return callAi<BriefingResult>('briefing', { kind }, (result) => result.facts)
+    },
+
+    chat(question) {
+      return callAi<ChatResult>('chat', { question }, (result) => result.answer)
     },
 
     ackAlert(alertId) {

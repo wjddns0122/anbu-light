@@ -12,6 +12,7 @@ import {
   nightProblem,
   parseClock,
 } from '../life-settings.ts'
+import { mockBriefing, mockChat } from './ai.ts'
 import {
   MOCK_STAFF_ID,
   alertActions,
@@ -143,6 +144,9 @@ export function createMockData(): DataApi {
       const editor = members.find((member) => member.id === settings.updated_by) ?? null
       return respond({ ready: true, settings, editor })
     },
+
+    briefing: (kind) => respond(mockBriefing(kind)),
+    chat: (question) => respond(mockChat(question)),
 
     async ackAlert(alertId) {
       const alert = findAlert(alertId)

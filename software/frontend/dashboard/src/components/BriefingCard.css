@@ -1,0 +1,105 @@
+.briefing-status {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.briefing-heading {
+  font-size: 14px;
+  font-weight: var(--font-semibold);
+}
+
+/* ---------- 요약과 notice ---------- */
+
+.briefing-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  line-height: 1.55;
+  background: var(--zinc-50);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.briefing-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.briefing-ai-tag {
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  color: var(--blue-700);
+  background: var(--blue-50);
+  border: 1px solid var(--blue-200);
+  border-radius: 999px;
+}
+
+.briefing-ai-note {
+  font-size: 12px;
+  color: var(--zinc-700);
+}
+
+.briefing-notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  font-weight: var(--font-medium);
+  color: var(--amber-800);
+  background: var(--amber-50);
+  border: 1px solid var(--amber-200);
+  border-radius: 8px;
+}
+
+/* 아이콘을 첫 줄 글자 높이에 맞춘다. */
+.briefing-notice .icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+/* ---------- 사실 문장 ---------- */
+
+.briefing-facts ul {
+  padding: 0;
+  margin: 4px 0 0;
+  list-style: none;
+}
+
+.briefing-fact {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 5px 0;
+  line-height: 1.55;
+}
+
+/* 집이 바뀌는 곳에 줄을 긋는다. */
+.briefing-fact--start {
+  padding-top: 11px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.briefing-fact p {
+  flex: 1;
+  min-width: 0;
+}
+
+.briefing-fact-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: var(--font-medium);
+  color: var(--blue-700);
+  border-radius: 4px;
+}
+
+.briefing-fact-link:hover {
+  text-decoration: underline;
+}

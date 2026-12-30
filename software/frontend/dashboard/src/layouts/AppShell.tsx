@@ -41,6 +41,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: 'box',
     isActive: (pathname) => pathname.startsWith('/devices'),
   },
+  {
+    to: '/briefing',
+    label: '브리핑·채팅',
+    icon: 'info',
+    isActive: (pathname) => pathname.startsWith('/briefing'),
+  },
 ]
 
 /** 로그인 뒤 모든 화면의 틀: 왼쪽 사이드바 + 오른쪽 본문. */

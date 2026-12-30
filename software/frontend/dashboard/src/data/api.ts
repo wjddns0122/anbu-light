@@ -1,5 +1,6 @@
 // 화면이 자료를 읽고 상태를 바꾸는 창구.
 // 서버 주소·키가 있으면 Supabase(서버–앱 약속 I3), 없으면 지어낸 예시 자료를 쓴다.
+import type { BriefingKind, BriefingResult, ChatResult } from './ai.ts'
 import type {
   AlertWithActions,
   DeviceAssignmentRow,
@@ -51,6 +52,11 @@ export type DataApi = {
   visitResults(): Promise<VisitResultRow[]>
   /** 가구의 생활 시간 (주무시는 시간, 확인 시작, 외출·부재). */
   householdSettings(householdId: string): Promise<HouseholdSettingsResult>
+
+  /** 오늘·주간 브리핑. 오류는 AiError. 부를 때마다 AI를 쓸 수 있으므로 저절로 다시 부르지 않는다. */
+  briefing(kind: BriefingKind): Promise<BriefingResult>
+  /** 질문 하나의 답. 앞 대화는 보내지 않는다. 오류는 AiError. */
+  chat(question: string): Promise<ChatResult>
 
   /** 확인했다고 남긴다. */
   ackAlert(alertId: string): Promise<void>

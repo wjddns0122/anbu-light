@@ -1,0 +1,50 @@
+/* 브리핑·채팅의 단추와 오류 칸 */
+
+.ai-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+  color: var(--foreground);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.ai-button:hover {
+  background: var(--muted);
+}
+
+/* 누른 뒤에도 초점이 남게 disabled 대신 aria-disabled를 쓴다. */
+.ai-button[aria-disabled='true'] {
+  color: var(--muted-foreground);
+  cursor: default;
+  background: var(--background);
+}
+
+.ai-problem {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--red-700);
+  background: var(--red-50);
+  border: 1px solid var(--red-200);
+  border-radius: 8px;
+}
+
+.ai-problem .icon {
+  flex-shrink: 0;
+}
+
+.ai-problem p {
+  flex: 1;
+}
