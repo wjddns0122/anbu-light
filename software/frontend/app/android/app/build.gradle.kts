@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -9,6 +11,25 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// 어느 코드로 만든 APK인지 설정 화면에서 알 수 있게, 버전 뒤에 커밋을 붙인다 (예: 0.1.0-3c39801).
+// 커밋하지 않은 수정이 있으면 -dirty가 더 붙고, git을 쓸 수 없으면 버전만 남는다.
+val commit = runCatching {
+    providers.exec {
+        commandLine("git", "describe", "--always", "--dirty", "--exclude=*", "--abbrev=7")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("")
+
+// 배포용 서명. 저장소에 올리지 않으므로(.gitignore) 있을 때만 쓴다 (README "배포용 서명").
+val signing = rootProject.file("key.properties").takeIf { it.exists() }?.let { file ->
+    // 경로에 한글이 있어도 읽히게 UTF-8로 읽는다
+    Properties().apply { file.reader(Charsets.UTF_8).use { load(it) } }
+}
+
+fun signingValue(name: String): String =
+    signing?.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: error("android/key.properties에 $name 값이 없습니다.")
 
 android {
     namespace = "kr.anbulight.anbu_guardian"
@@ -24,7 +45,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "kr.anbulight.anbu_guardian"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -35,14 +55,24 @@ android {
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionName = listOf(flutter.versionName, commit).filter { it.isNotEmpty() }.joinToString("-")
+    }
+
+    signingConfigs {
+        if (signing != null) {
+            create("release") {
+                storeFile = file(signingValue("storeFile"))
+                storePassword = signingValue("storePassword")
+                keyAlias = signingValue("keyAlias")
+                keyPassword = signingValue("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 배포용 키가 없으면 디버그 키로 서명한다. 그 APK는 스토어에 올릴 수 없다.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }

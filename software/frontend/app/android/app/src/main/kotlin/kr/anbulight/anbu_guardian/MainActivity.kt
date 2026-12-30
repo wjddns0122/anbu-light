@@ -34,6 +34,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 깔린 앱의 버전 (lib/core/platform/app_version.dart)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kr.anbulight/app_info")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "version" -> result.success(packageManager.getPackageInfo(packageName, 0).versionName)
+                    else -> result.notImplemented()
+                }
+            }
         // 휴대폰 설정 화면 열기 (lib/core/platform/system_settings.dart)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "kr.anbulight/system_settings")
             .setMethodCallHandler { call, result ->

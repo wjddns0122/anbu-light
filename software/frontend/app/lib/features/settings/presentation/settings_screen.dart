@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/platform/app_version.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -34,6 +35,7 @@ class SettingsScreen extends ConsumerWidget {
     final home = ref.watch(homeStateProvider);
     final notifications = ref.watch(notificationStatusProvider).value;
     final textSize = ref.watch(textSizeProvider) ?? TextSize.normal;
+    final version = ref.watch(appVersionProvider).value;
     final noHousehold = home.error is NoHouseholdException;
     final household = noHousehold ? null : home.value;
     // 홈에는 한 집만 보이지만, 전화번호와 생활 시간은 맡은 집을 모두 고칠 수 있게 한다.
@@ -132,6 +134,14 @@ class SettingsScreen extends ConsumerWidget {
                 label: '개인정보 · 수집 항목',
                 onTap: () => context.go(Routes.settingsPrivacy),
               ),
+              if (version != null)
+                SettingsRow(
+                  icon: AppIcons.info,
+                  label: '앱 버전',
+                  showChevron: false,
+                  wideTrailing: true,
+                  trailing: Text(version, style: AppText.body13.muted),
+                ),
               SettingsRow(
                 icon: AppIcons.logOut,
                 label: '로그아웃',

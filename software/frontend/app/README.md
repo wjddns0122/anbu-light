@@ -50,10 +50,29 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 - A3 "알림 허용하고 계속"이 Android 13 이상의 알림 권한을 묻는다.
 - 서버 없이 폰이 받는지 보기: 디버그 빌드의 화면 목록(`/dev`) → "푸시 토큰 복사" → Firebase 콘솔 → Messaging → 새 캠페인(알림) → "테스트 메시지 전송"에 토큰을 넣는다. 이 메시지에는 `alert_id`가 없어 눌러도 상세는 열리지 않는다.
 
+## 배포용 서명
+
+`--release` APK는 `android/key.properties`가 있으면 배포용 키로, 없으면 디버그 키로 서명한다. 디버그 키로 서명한 APK는 스토어에 올릴 수 없다. Google Play의 새 앱은 APK 대신 `flutter build appbundle`로 만든 AAB를 올린다. 시범 운영과 시연의 APK는 디버그 키로 충분하다.
+
+1. 키를 저장소 밖에 한 번만 만든다. 비밀번호는 물으면 직접 정해 넣는다.
+
+   ```
+   mkdir "$HOME/anbu-secrets"
+   keytool -genkeypair -keystore "$HOME/anbu-secrets/anbu-release.jks" -alias anbu -dname "CN=anbu" -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+2. `android/key.properties.example`을 `android/key.properties`로 복사해 경로와 비밀번호를 넣는다 (`.gitignore`에 있음, 올리지 않는다). `keyPassword`는 `storePassword`와 같다.
+
+- 키 파일과 비밀번호를 잃으면 이미 나눠 준 앱을 업데이트할 수 없다. 다른 곳에도 보관한다.
+- 서명이 다른 APK는 덮어 설치되지 않는다. 디버그 키 앱을 지우고 설치해야 하고, 지우면 휴대폰에만 있는 것(어르신 전화번호, 글자 크기)이 사라진다. 디버그 키는 컴퓨터마다 달라서, 시범 운영 APK는 같은 컴퓨터에서 빌드한다.
+
 ## 개발 참고
+
+- 휴대폰에 깔린 APK가 어느 것인지는 설정(C5) "기타"의 "앱 버전"으로 본다. `0.1.0-3c39801`에서 뒤가 빌드한 커밋이고, `-dirty`가 붙으면 커밋하지 않은 수정이 있던 것이다.
 
 - 저장소 경로에 한글이 있으면(`C:\Users\김용현\...`) `flutter analyze`의 분석 서버가 멈춘다. `subst A: <저장소 경로>`로 영문 드라이브를 만들어 그 안에서 돌린다.
 - CI는 APK를 만들지 않는다 (analyze·test만). 폰에 설치해 볼 APK는 `flutter build apk --debug --dart-define-from-file=config/supabase.json`으로 직접 빌드한다. 설정 파일을 빼면 가짜 로그인으로 빌드된다.
+- 처음 빌드가 `Install Android SDK Platform 34`에서 오래 멎어 있으면 내려받기가 끊긴 것이다 (Firebase 플러그인이 34를 쓴다). 빌드를 멈추고 `sdkmanager "platforms;android-34"`나 Android Studio의 SDK Manager로 먼저 설치한다.
 - 디버그 빌드에서 첫 화면(A1)의 로고를 길게 누르면 **화면 목록(`/dev`)**이 열린다. 화면을 바로 열고, 홈 상태(정상·확인 중·끊김·알림·비상)를 바꿔 볼 수 있다. B4 푸시 알림은 여기서만 본다.
 
 ## 구조
@@ -64,7 +83,7 @@ lib/
   core/theme/     색·글자·간격·모서리 토큰 (Figma 변수 이름 그대로)
   core/widgets/   버튼, 카드, 배지, 119 띠, 입력칸, 상단 막대, 구간 선택, 전화, 위쪽 안내
   core/widgets/charts/  원형·막대·선 차트(fl_chart), 파형
-  core/platform/  휴대폰 설정 화면 열기 (`MainActivity.kt`)
+  core/platform/  휴대폰 설정 화면 열기, 앱 버전 (`MainActivity.kt`)
   core/router/    go_router 경로, 하단 탭 틀
   features/<기능>/{domain, data, presentation}
     calls(어르신께 전화) text_size(F13 글자 크기, A0) life_settings(F14 생활 시간, C6·B13)
@@ -107,6 +126,7 @@ test/             로그인(F2), 푸시(F5), 알림 서버 연결(F4), 홈 서�
 | C5 알림 | "알림 받기"·"밤에도 소리로 받기" 스위치 | 폰의 알림 상태(켜짐·꺼짐)를 보이고 A3과 같은 화면(허용·소리·배터리·시험 알림)을 엶. 밤 소리는 뺌 | `B6_푸시.md` (서버에 알림 끄기·밤 소리 설정이 없음) |
 | C5 내 정보 | 없음 | 이름·연락처를 고치는 화면을 더함 | I3 6절 `update_my_profile`·`update_my_phone` |
 | C5 개인정보 · 수집 항목 | 줄만 있음 | 누르면 모으는 것·보는 사람·서버로 보내지 않는 것·보관을 적은 화면을 엶. 서버가 모으는 것이나 읽는 사람이 바뀌면 `privacy_screen.dart`도 고친다 | PRD 7장, D2·D13·D14, I3 읽기 규칙 |
+| C5 앱 버전 | 없음 | 기타 카드에 버전과 빌드한 커밋을 보임. 휴대폰이 아니면 없음 | 시범 운영 중 어느 APK에서 생긴 문제인지 가르려고 |
 | C5 글자 크기 | 기타 카드 맨 위 "글자 크기 · 크게" | 같음. 누르면 A0를 뒤로 가기 막대와 "이 크기로 저장"으로 연다 | |
 | 전화 걸기 | 바로 전화 | 처음 한 번 어르신 번호를 받아 이 폰에만 저장 | I3 10절 1번 (어르신 번호는 서버에 두지 않음) |
 | 방문 결과 | 없음 | B5·B6·B8에 카드로 보임 | I3 5절 `visit_results` |
