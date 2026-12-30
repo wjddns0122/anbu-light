@@ -52,7 +52,7 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
 
 ## 배포용 서명
 
-`--release` APK는 `android/key.properties`가 있으면 배포용 키로, 없으면 디버그 키로 서명한다. 디버그 키로 서명한 APK는 스토어에 올릴 수 없다. 시범 운영과 시연의 APK는 디버그 키로 충분하다.
+`--release` APK는 `android/key.properties`가 있으면 배포용 키로, 없으면 디버그 키로 서명한다. 디버그 키로 서명한 APK는 스토어에 올릴 수 없다. Google Play의 새 앱은 APK 대신 `flutter build appbundle`로 만든 AAB를 올린다. 시범 운영과 시연의 APK는 디버그 키로 충분하다.
 
 1. 키를 저장소 밖에 한 번만 만든다. 비밀번호는 물으면 직접 정해 넣는다.
 

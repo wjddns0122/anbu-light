@@ -589,18 +589,26 @@ void main() {
         signedIn: true,
         location: Routes.settings,
       );
+      final messenger = tester.binding.defaultBinaryMessenger;
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(appInfoChannel, null),
+      );
+      messenger.setMockMethodCallHandler(
+        appInfoChannel,
+        (_) async => throw PlatformException(code: 'error'),
+      );
       await open();
       expect(find.text('개인정보 · 수집 항목'), findsOneWidget);
       expect(find.text('앱 버전'), findsNothing);
+      final read = ProviderScope.containerOf(
+        tester.element(find.text('개인정보 · 수집 항목')),
+      ).read(appVersionProvider);
+      expect((read.hasValue, read.value), (true, null));
 
       await tester.pumpWidget(const SizedBox());
-      final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(
         appInfoChannel,
         (call) async => call.method == 'version' ? '0.1.0-3c39801' : null,
-      );
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(appInfoChannel, null),
       );
       await open();
       expect(find.text('앱 버전'), findsOneWidget);
