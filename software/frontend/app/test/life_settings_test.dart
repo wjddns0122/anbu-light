@@ -1217,6 +1217,7 @@ void main() {
       await tap(tester, find.text('홈'));
       await tap(tester, find.text('외출 중이에요'));
       expect(find.text('아직 저장하고 있어요'), findsNothing);
+      expect(find.text('저장하고 있어요'), findsOneWidget);
       repo.saving!.complete();
       await tester.pumpAndSettle();
       expect(find.textContaining('저장했어요.'), findsOneWidget);
@@ -1228,6 +1229,29 @@ void main() {
       await tap(tester, find.text('저장'));
       final saved = repo.saves.last.$2;
       expect((saved.idleLimitMin, saved.awayUntil != null), (240, true));
+      expect(locationOf(router), Routes.settings);
+    });
+
+    testWidgets('저장하는 동안 다시 연 뒤 나가기로 했으면 저장이 끝난 뒤에도 나간다', (tester) async {
+      final home = _ChangingHome()..id = MockHomeRepository.checkingId;
+      final router = await pumpApp(
+        tester,
+        container(more: [homeRepositoryProvider.overrideWithValue(home)]),
+        signedIn: true,
+        location: Routes.home,
+      );
+      await tap(tester, find.text('외출 중이에요'));
+      await tap(tester, find.text('4시간'));
+      repo.saving = Completer<void>();
+      await tap(tester, find.text('저장'));
+      await tap(tester, find.text('홈'));
+      await tap(tester, find.text('외출 중이에요'));
+      await tap(tester, find.byTooltip('뒤로'));
+      expect(find.text('아직 저장하고 있어요'), findsOneWidget);
+      repo.saving!.complete();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('나가기'));
+      expect(find.textContaining('저장했어요.'), findsOneWidget);
       expect(locationOf(router), Routes.settings);
     });
 

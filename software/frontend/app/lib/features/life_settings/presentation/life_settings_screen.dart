@@ -228,6 +228,7 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
     // 묻는 동안 저장이 끝났으면 나가는 대신 그 결과를 알린다.
     // 답하지 않고 닫혔으면(누른 알림이 열릴 때) 지금 화면을 바꾸지 않는다.
     if (busy && !_busy) {
+      if (out ?? false) _reopened = false;
       _finish(go: out != null);
       return false;
     }
@@ -587,7 +588,10 @@ class _LifeFormState extends ConsumerState<_LifeForm> {
             Text(e, style: red),
             const SizedBox(height: AppSpace.s8),
           ],
-          AppButton(label: '저장', onPressed: _busy ? null : _save),
+          AppButton(
+            label: _busy ? '저장하고 있어요' : '저장',
+            onPressed: _busy ? null : _save,
+          ),
         ],
       ),
     );
