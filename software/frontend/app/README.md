@@ -61,12 +61,12 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
    keytool -genkeypair -keystore "$HOME/anbu-secrets/anbu-release.jks" -alias anbu -dname "CN=anbu" -keyalg RSA -keysize 2048 -validity 10000
    ```
 
-   `keytool`을 찾지 못하면 Android Studio 폴더의 `jbr/bin`에 있는 것을 쓴다.
+   `keytool`을 찾지 못하면 Android Studio 폴더의 `jbr/bin`에 있는 것을 쓴다. PowerShell에서는 `& "C:/Program Files/Android/Android Studio/jbr/bin/keytool.exe" -genkeypair ...`처럼 앞에 `&`를 붙인다.
 
 2. `android/key.properties.example`을 `android/key.properties`로 복사해 경로와 비밀번호를 넣는다 (`.gitignore`에 있음, 올리지 않는다). `keyPassword`는 `storePassword`와 같다.
 
 - 키 파일과 비밀번호를 잃으면 이미 나눠 준 앱을 업데이트할 수 없다. 다른 곳에도 보관한다.
-- 서명이 다른 APK는 덮어 설치되지 않는다. 디버그 키 앱을 지우고 설치해야 하고, 지우면 로그인이 풀리고 휴대폰에만 있는 것(어르신 전화번호, 글자 크기)도 사라진다. 보호자가 이메일 코드로 다시 로그인하고 알림을 허용해야 알림이 다시 온다. 디버그 키는 컴퓨터마다 달라서, 시범 운영 APK는 같은 컴퓨터에서 빌드한다.
+- 서명이 다른 APK는 덮어 설치되지 않는다. 디버그 키 앱을 지우고 설치해야 하고, 지우면 로그인이 풀리고 휴대폰에만 있는 것(어르신 전화번호, 글자 크기)도 사라진다. 보호자가 쓰던 이메일로 다시 로그인하고 알림을 허용해야 알림이 다시 온다 (다른 이메일을 넣으면 맡은 집이 없는 새 계정이 된다). 디버그 키는 컴퓨터마다 달라서, 시범 운영 APK는 같은 컴퓨터에서 빌드한다.
 
 ## 개발 참고
 
