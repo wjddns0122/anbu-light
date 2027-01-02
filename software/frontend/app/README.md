@@ -61,15 +61,16 @@ flutter build apk --release --dart-define-from-file=config/supabase.json
    keytool -genkeypair -keystore "$HOME/anbu-secrets/anbu-release.jks" -alias anbu -dname "CN=anbu" -keyalg RSA -keysize 2048 -validity 10000
    ```
 
+   `keytool`을 찾지 못하면 Android Studio 폴더의 `jbr/bin`에 있는 것을 쓴다. PowerShell에서는 `& "C:/Program Files/Android/Android Studio/jbr/bin/keytool.exe" -genkeypair ...`처럼 앞에 `&`를 붙인다.
+
 2. `android/key.properties.example`을 `android/key.properties`로 복사해 경로와 비밀번호를 넣는다 (`.gitignore`에 있음, 올리지 않는다). `keyPassword`는 `storePassword`와 같다.
 
 - 키 파일과 비밀번호를 잃으면 이미 나눠 준 앱을 업데이트할 수 없다. 다른 곳에도 보관한다.
-- 서명이 다른 APK는 덮어 설치되지 않는다. 디버그 키 앱을 지우고 설치해야 하고, 지우면 휴대폰에만 있는 것(어르신 전화번호, 글자 크기)이 사라진다. 디버그 키는 컴퓨터마다 달라서, 시범 운영 APK는 같은 컴퓨터에서 빌드한다.
+- 서명이 다른 APK는 덮어 설치되지 않는다. 디버그 키 앱을 지우고 설치해야 하고, 지우면 로그인이 풀리고 휴대폰에만 있는 것(어르신 전화번호, 글자 크기)도 사라진다. 보호자가 쓰던 이메일로 다시 로그인하고 알림을 허용해야 알림이 다시 온다 (다른 이메일을 넣으면 맡은 집이 없는 새 계정이 된다). 디버그 키는 컴퓨터마다 달라서, 시범 운영 APK는 같은 컴퓨터에서 빌드한다.
 
 ## 개발 참고
 
 - 휴대폰에 깔린 APK가 어느 것인지는 설정(C5) "기타"의 "앱 버전"으로 본다. `0.1.0-3c39801`에서 뒤가 빌드한 커밋이고, `-dirty`가 붙으면 커밋하지 않은 수정이 있던 것이다.
-
 - 저장소 경로에 한글이 있으면(`C:\Users\김용현\...`) `flutter analyze`의 분석 서버가 멈춘다. `subst A: <저장소 경로>`로 영문 드라이브를 만들어 그 안에서 돌린다.
 - CI는 APK를 만들지 않는다 (analyze·test만). 폰에 설치해 볼 APK는 `flutter build apk --debug --dart-define-from-file=config/supabase.json`으로 직접 빌드한다. 설정 파일을 빼면 가짜 로그인으로 빌드된다.
 - 처음 빌드가 `Install Android SDK Platform 34`에서 오래 멎어 있으면 내려받기가 끊긴 것이다 (Firebase 플러그인이 34를 쓴다). 빌드를 멈추고 `sdkmanager "platforms;android-34"`나 Android Studio의 SDK Manager로 먼저 설치한다.
